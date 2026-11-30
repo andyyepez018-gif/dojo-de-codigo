@@ -186,13 +186,23 @@ const CINTURONES = [
   { n: '5.º kyū', c: '#7A4FB0' }, { n: '4.º kyū', c: '#A0703F' }, { n: '3.er kyū', c: '#7D5230' }, { n: '2.º kyū', c: '#5E3B22' }, { n: '1.er kyū', c: '#4A2E1A' }, { n: 'Shodan', c: '#16161B' }];
 const cinturon = (i, grande) => { const c = CINTURONES[Math.min(i, 10)]; return h('span', { class: 'cinturon' + (grande ? ' grande' : ''), style: `background:${c.c}`, role: 'img', 'aria-label': 'Cinturón ' + c.n, title: c.n }); };
 /* ── Rangos: una insignia hexagonal por rango, del gris del Aprendiz al negro y oro del Ingeniero de élite ── */
-const COLORES_RANGO = ['#6B7587', '#3F7D69', '#2C7D49', '#23709F', '#2B4C9B', '#55409E', '#8E4426', '#7C5A12', '#9A6B08', '#16161B'];
+/* Emblemas de rango: tres niveles. Aprendizaje (1–5): hexágono de color. Profesional (6–10): borde dorado.
+   Maestría (11 en adelante): doble anillo dorado; el último, estrella. Todos los colores tienen contraste ≥ 4,5:1
+   con el número blanco. Admite cualquier número de rangos (los que defina nucleo.js). */
+const COLORES_RANGO = ['#5F6878', '#3F7D69', '#2C7D49', '#23709F', '#2B4C9B', '#55409E', '#7A3B8F', '#9B3D2A', '#7C5A12', '#8A4B08', '#1E3A5F', '#3B1F5C', '#16161B'];
 const ESTRELLA = (() => { const p = []; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 4.6 : 10.5; p.push((20 + r * Math.cos(a)).toFixed(1) + ',' + (22.5 + r * Math.sin(a)).toFixed(1)); } return p.join(' '); })();
-function emblema(i, tam = 28, nombre = '') {
-  i = Math.max(0, Math.min(9, i | 0)); const oro = i >= 6;
-  const dentro = i === 9 ? `<polygon points="${ESTRELLA}" fill="#E9C547"/>` : `<text x="20" y="28.5" text-anchor="middle" font-size="${i === 8 ? 16 : 17}" font-weight="800" fill="#fff" font-family="IBM Plex Sans, system-ui, sans-serif">${i + 1}</text>`;
-  const svg = `<svg viewBox="0 0 40 44" width="${tam}" height="${Math.round(tam * 1.1)}" aria-hidden="true" focusable="false"><path d="M20 2.5 37 12.3v19.4L20 41.5 3 31.7V12.3z" fill="${COLORES_RANGO[i]}" stroke="${oro ? '#E9C547' : 'rgba(255,255,255,.4)'}" stroke-width="${oro ? 2.6 : 1.4}" stroke-linejoin="round"/>${dentro}</svg>`;
-  return h('span', { class: 'emblema', role: 'img', 'aria-label': nombre ? 'Rango ' + (i + 1) + ': ' + nombre : 'Rango ' + (i + 1), title: nombre || null, html: svg });
+const HEX = 'M20 2.5 37 12.3v19.4L20 41.5 3 31.7V12.3z', HEX_IN = 'M20 6.6 33.4 14.4v15.6L20 37.8 6.6 30V14.4z';
+function emblema(i, tam = 28, nombre = '', total) {
+  const n = total || (raiz.Nucleo && raiz.Nucleo.RANGOS ? raiz.Nucleo.RANGOS.length : COLORES_RANGO.length);
+  i = Math.max(0, Math.min(n - 1, i | 0));
+  const nivel = i >= 10 ? 'maestria' : i >= 5 ? 'pro' : 'base', ultimo = i === n - 1 && n > 1;
+  const color = COLORES_RANGO[Math.min(i, COLORES_RANGO.length - 1)];
+  const borde = nivel === 'base' ? `stroke="rgba(255,255,255,.4)" stroke-width="1.4"` : `stroke="#E9C547" stroke-width="2.6"`;
+  const anillo = nivel === 'maestria' ? `<path d="${HEX_IN}" fill="none" stroke="#E9C547" stroke-width="1.2" stroke-linejoin="round"/>` : '';
+  const dentro = ultimo ? `<polygon points="${ESTRELLA}" fill="#E9C547"/>`
+    : `<text x="20" y="28.5" text-anchor="middle" font-size="${i + 1 >= 10 ? 15 : 17}" font-weight="800" fill="#fff" font-family="IBM Plex Sans, system-ui, sans-serif">${i + 1}</text>`;
+  const svg = `<svg viewBox="0 0 40 44" width="${tam}" height="${Math.round(tam * 1.1)}" aria-hidden="true" focusable="false"><path d="${HEX}" fill="${color}" ${borde} stroke-linejoin="round"/>${anillo}${dentro}</svg>`;
+  return h('span', { class: 'emblema nivel-' + nivel, role: 'img', 'aria-label': nombre ? 'Rango ' + (i + 1) + ': ' + nombre : 'Rango ' + (i + 1), title: nombre || null, html: svg });
 }
 /* Celebración (cinturón, rango o unidad). Si ya hay una abierta, la siguiente espera su turno. */
 const colaFiestas = [];
