@@ -280,29 +280,101 @@ const ICONOS = {
   lab: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg>',
   plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>'
 };
-const VISTAS = [['hoy', 'Hoy'], ['retos', 'Retos'], ['estudio', 'Estudio'], ['ingles', 'Inglés'], ['habla', 'Habla'], ['ruta', 'Ruta'], ['lab', 'Laboratorio'], ['plan', 'Plan']];
+ICONOS.mas = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+ICONOS.plegar = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg>';
+/* Las secciones, agrupadas por para qué sirven. «corta» es el nombre en la barra del móvil; «desc», la
+   descripción emergente (riel plegado) y la línea de la hoja «Más». «movil» marca las 4 de la barra. */
+const VISTAS = [
+  { id: 'hoy', n: 'Hoy', grupo: null, movil: true, desc: 'Tu práctica de hoy y lo siguiente que toca' },
+  { id: 'estudio', n: 'Estudio', grupo: 'Aprender', movil: true, desc: 'Guías completas de cada lenguaje, desde cero' },
+  { id: 'ruta', n: 'Ruta', grupo: 'Aprender', desc: 'Los 10 temas y sus cinturones' },
+  { id: 'retos', n: 'Retos', grupo: 'Practicar', movil: true, desc: 'Retos de 30 segundos con repaso espaciado' },
+  { id: 'ingles', n: 'Inglés', grupo: 'Practicar', desc: 'Inglés para programar: escuchar, leer, escribir y hablar' },
+  { id: 'habla', n: 'Habla', grupo: 'Practicar', desc: 'Cómo habla un profesional, en español e inglés' },
+  { id: 'lab', n: 'Laboratorio', corta: 'Lab', grupo: 'Crear', movil: true, desc: 'Escribe, ejecuta y depura proyectos' },
+  { id: 'plan', n: 'Plan', grupo: 'Ajustes', desc: 'Tu plan, recordatorios, copia y ajustes' }
+];
+const NOMBRE_VISTA = Object.fromEntries(VISTAS.map(x => [x.id, x.n]));
 let vista = 'hoy';
-function pintaMenus() {
-  for (const id of ['menu-lateral', 'menu-pestanas']) {
-    const el = $('#' + id); el.textContent = '';
-    for (const [v, n] of VISTAS) el.append(h('a', { href: '#' + v, 'aria-current': v === vista ? 'page' : null, html: ICONOS[v] + `<span>${n === 'Laboratorio' && id === 'menu-pestanas' ? 'Lab' : n}</span>`,
-      onclick: e => { if (v === 'lab') lab.modo = 'editar'; if (v === 'ruta') temaAbierto = null; if (v === 'ingles') VI.inicio(); if (v === 'habla') VH.inicio(); if (v === 'estudio') VS.inicio(); if (location.hash === '#' + v) { e.preventDefault(); mostrar(v, true); } } }));
-  }
+/* Lo que hay que hacer al entrar en una sección desde el menú (empezar por su portada) */
+function alEntrar(v, e) {
+  if (v === 'lab') lab.modo = 'editar'; if (v === 'ruta') temaAbierto = null; if (v === 'ingles') VI.inicio(); if (v === 'habla') VH.inicio(); if (v === 'estudio') VS.inicio();
+  cierraMas();
+  if (location.hash === '#' + v) { e.preventDefault(); mostrar(v, true); }
 }
+function enlaceMenu(x, corto) {
+  return h('a', { href: '#' + x.id, class: 'enlace-menu', 'aria-current': x.id === vista ? 'page' : null, 'data-tip': x.n,
+    html: ICONOS[x.id] + `<span class="rotulo">${U.esc(corto && x.corta ? x.corta : x.n)}</span>`, onclick: e => alEntrar(x.id, e) });
+}
+/* Pendientes de repaso: el número que se ve junto a «Hoy» */
+function cuentaPendientes() {
+  try { return N.pendientes(P.d, D).length + N.pendientesIngles(P.d, I).length + N.pendientesJerga(P.d, J).length; } catch (e) { return 0; }
+}
+function pintaMenus() {
+  const lat = $('#menu-lateral'), pend = cuentaPendientes();
+  lat.textContent = '';
+  let grupo, lista = null;
+  for (const x of VISTAS) {
+    if (x.grupo !== grupo || !lista) {
+      grupo = x.grupo;
+      const g = h('div', { class: 'grupo-menu' + (x.grupo === 'Ajustes' ? ' abajo' : ''), role: 'group', 'aria-label': x.grupo || 'Inicio' });
+      if (x.grupo && x.grupo !== 'Ajustes') g.append(h('span', { class: 'titulo-grupo', 'aria-hidden': 'true' }, x.grupo));
+      lista = g; lat.append(g);
+    }
+    const a = enlaceMenu(x);
+    if (x.id === 'hoy' && pend) a.append(h('span', { class: 'cuenta-menu num', title: `${pend} repasos pendientes`, 'aria-label': `${pend} repasos pendientes` }, pend > 99 ? '99+' : String(pend)));
+    lista.append(a);
+  }
+  const plegado = document.documentElement.dataset.riel === 'si';
+  lat.append(h('button', { class: 'enlace-menu plegar-menu', type: 'button', 'aria-pressed': plegado ? 'true' : 'false', 'data-tip': plegado ? 'Desplegar el menú' : 'Plegar el menú',
+    html: ICONOS.plegar + `<span class="rotulo">${plegado ? 'Desplegar' : 'Plegar el menú'}</span>`, onclick: () => cambiaRiel(!plegado) }));
+  /* Móvil: 4 secciones + «Más» */
+  const pes = $('#menu-pestanas'); pes.textContent = '';
+  for (const x of VISTAS.filter(v => v.movil)) {
+    const a = enlaceMenu(x, true);
+    if (x.id === 'hoy' && pend) a.append(h('span', { class: 'cuenta-menu num', 'aria-label': `${pend} repasos pendientes` }, pend > 99 ? '99+' : String(pend)));
+    pes.append(a);
+  }
+  const enMas = VISTAS.find(v => v.id === vista && !v.movil);
+  pes.append(h('button', { type: 'button', class: 'enlace-menu', id: 'boton-mas', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-current': enMas ? 'page' : null,
+    html: (enMas ? ICONOS[enMas.id] : ICONOS.mas) + `<span class="rotulo">${enMas ? U.esc(enMas.n) : 'Más'}</span>`, onclick: abreMas }));
+}
+/* Riel: el menú lateral solo con iconos (se recuerda en este dispositivo) */
+function cambiaRiel(si) { ls.set('riel', si ? 'si' : 'no'); aplicaRiel(); pintaMenus(); }
+function aplicaRiel() { const v = ls.get('riel', null); if (v) document.documentElement.dataset.riel = v; else delete document.documentElement.dataset.riel; }
+/* Hoja «Más» del móvil: el resto de secciones, con lo que hay en cada una */
+function abreMas() {
+  let d = $('#hoja-mas');
+  if (!d) {
+    d = h('dialog', { id: 'hoja-mas', class: 'panel-mas', 'aria-labelledby': 'hoja-mas-titulo', onclick: e => { if (e.target === d) cierraMas(); }, onclose: () => { const b = $('#boton-mas'); if (b) { b.setAttribute('aria-expanded', 'false'); b.focus(); } } });
+    document.body.append(d);
+  }
+  d.textContent = '';
+  const grupos = {};
+  for (const x of VISTAS.filter(v => !v.movil)) (grupos[x.grupo] = grupos[x.grupo] || []).push(x);
+  d.append(h('div', { class: 'hoja-asa', 'aria-hidden': 'true' }), h('h2', { id: 'hoja-mas-titulo' }, 'Más secciones'),
+    ...Object.entries(grupos).map(([g, xs]) => h('div', { class: 'hoja-grupo' }, h('span', { class: 'etiqueta' }, g),
+      ...xs.map(x => h('a', { href: '#' + x.id, class: 'hoja-enlace', 'aria-current': x.id === vista ? 'page' : null, onclick: e => alEntrar(x.id, e) },
+        h('span', { class: 'hoja-icono', html: ICONOS[x.id] }), h('span', null, h('b', null, x.n), h('small', null, x.desc)))))),
+    h('button', { type: 'button', class: 'btn', onclick: cierraMas }, 'Cerrar'));
+  d.showModal(); const b = $('#boton-mas'); if (b) b.setAttribute('aria-expanded', 'true');
+}
+function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x[0] === v) && v !== 'examen') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
   if (vista === 'lab' && v !== 'lab') detenerEjecucion();   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   vista = v; pintaMenus();
+  document.title = (NOMBRE_VISTA[v] || 'Examen de ascenso') + ' · Dojo de código';
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
   PINTA[v]();
   if (cambia) { window.scrollTo(0, 0); const s = $('#v-' + v); if (s && !U.reduceMovimiento()) { s.classList.remove('aparece'); void s.offsetWidth; s.classList.add('aparece'); } }
 }
 window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
-function repintar() { U.aplicaAspecto(P.d.ajustes.aspecto); aplicaTemaCodigo(); pintaRango(); pintaBandas(); PINTA[vista](); }
+function repintar() { U.aplicaAspecto(P.d.ajustes.aspecto); aplicaTemaCodigo(); pintaRango(); pintaBandas(); pintaMenus(); PINTA[vista](); }
 
 /* ───────────── La espera de Claude y el bloque de foco ───────────── */
 let espera = ls.get('espera', null);   // { inicio, retos }
@@ -1368,6 +1440,7 @@ Voz.iniciar(enClaude);
 VE.revisaAbandono();
 pintaRango(); pintaBandas(); pintaPie(); pintaInstalar();
 vista = '';
+aplicaRiel();
 mostrar(location.hash.slice(1) || 'hoy');
 P.iniciar();
 })();
