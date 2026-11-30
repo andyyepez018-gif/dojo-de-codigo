@@ -4,50 +4,50 @@
 'use strict';
 const VERSION = '1.16.0';
 const LANGS = ['ps', 'py', 'cpp'];
+const FORMATOS_CODIGO = ['salida', 'cambiadas', 'completa', 'hueco', 'error', 'traducir', 'ordenar'];
+const Escritos = raiz.Escribir || (typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./escribir.js') : null);
 const REGLA = 'Si le mando un mensaje a Claude, entonces abro el Dojo y hago retos hasta que me responda.';
 const INTERVALOS = [0, 1, 3, 7, 16, 35];   // días hasta el siguiente repaso según la caja (0 = fallado)
 
-/* Diez rangos, de Aprendiz a Ingeniero de élite. Para subir hacen falta dos cosas: llegar a los puntos
-   del rango y aprobar su examen (sin ayuda, sobre todo lo que se debe saber a ese nivel, inglés incluido).
-   Equivocarse resta; si los puntos bajan del mínimo de tu rango, bajas, y lo recuperas al volver a subir
-   (un examen aprobado no se repite). sabe: lo que debe saber quien tiene ese rango; el examen lo evalúa con
-   temas de programación, unidades de inglés y bloques de «Habla de programador». Suspender resta puntos y
-   obliga a repasar lo fallado; luego, al recuperar los puntos, se puede repetir. */
+/* El rango aprobado se conserva. Para ascender hacen falta puntos de las tres áreas,
+   dominio de los contenidos, un proyecto terminado y un examen sin fallos. */
 const RANGOS = [
   { n: 'Aprendiz', min: 0, lema: 'Empiezas a leer código y a adivinar qué hace.',
-    sabe: ['Leer un programa muy corto y decir qué muestra.', 'Saludar en inglés.', 'Saber que existen las variables y las funciones.'] },
-  { n: 'Estudiante de código', min: 300, lema: 'Ya sabes qué es una variable, un if y un bucle.', examen: { temas: 2, unidades: 1, bloques: 1, preguntas: 12, nota: 1 },
-    sabe: ['Mostrar texto y números y guardar datos en variables, en PSeInt, Python y C++.', 'Presentarte en inglés: quién eres, a qué te dedicas y qué aprendes.', 'Usar bien los términos básicos (variable, función, bucle, condición, algoritmo) y explicar tu código sin rodeos.'] },
+    sabe: ['Primer objetivo: leer salidas de programas cortos.', 'Primer objetivo: reconocer saludos en inglés.', 'Primer objetivo: reconocer términos como variable y función.'] },
+  { n: 'Estudiante de código', min: 300, lema: 'Lees salidas y trabajas con variables.', examen: { temas: 2, unidades: 1, bloques: 1, preguntas: 12, nota: 1 },
+    sabe: ['Resolver retos de salida y variables y escribir un programa corto.', 'Reconocer y construir frases de presentación en inglés.', 'Reconocer términos básicos como variable, función, bucle y condición.'] },
   { n: 'Pasante', min: 1000, lema: 'Escribes programas pequeños con ayuda.', examen: { temas: 3, unidades: 2, bloques: 1, preguntas: 14, nota: 1 },
-    sabe: ['Calcular: suma, resta, multiplicación, división, división entera, resto y paréntesis.', 'Leer en voz alta números, símbolos y código en inglés.', 'Pedir que te expliquen algo y decir «no lo sé; lo investigo».'] },
+    sabe: ['Resolver retos de operaciones, división entera, resto y precedencia.', 'Interpretar números, símbolos y fragmentos de código en inglés.', 'Identificar respuestas apropiadas al pedir una explicación.'] },
   { n: 'Programador junior', min: 2200, lema: 'Resuelves ejercicios tú solo, aunque tardes.', examen: { temas: 4, unidades: 3, bloques: 2, preguntas: 16, nota: 1 },
-    sabe: ['Pedir datos al usuario y trabajar con ellos.', 'Seguir instrucciones en inglés: abrir, guardar, ejecutar, la pantalla y el teclado.', 'Hablar de errores con propiedad (excepción, depurar, causa raíz, caso límite) y reportar un fallo con pasos.'] },
-  { n: 'Programador', min: 4000, lema: 'Lees y escribes los tres lenguajes sin miedo.', examen: { temas: 5, unidades: 4, bloques: 2, preguntas: 18, nota: 1 },
-    sabe: ['Tomar decisiones con si/if, sino/else y condiciones compuestas.', 'Entender las palabras del código en inglés: if, while, return, true, false…', 'Pedir ayuda explicando qué probaste y reconocer cuando rompiste algo.'] },
-  { n: 'Programador senior', min: 6500, lema: 'Encuentras los errores rápido y sabes explicar por qué.', examen: { temas: 6, unidades: 6, bloques: 3, preguntas: 20, nota: 1 },
-    sabe: ['Repetir con bucles «mientras»: contadores, acumuladores y cuándo terminan.', 'Decir en inglés lo que necesitas hacer y explicar qué hace un código.', 'Trabajar como en un equipo: repositorio, commit, rama, fusionar, solicitud de cambios y revisión de código.'] },
+    sabe: ['Resolver ejercicios con entrada de datos.', 'Interpretar instrucciones sobre la pantalla, el teclado y la ejecución.', 'Reconocer vocabulario de depuración y buenas prácticas al reportar fallos.'] },
+  { n: 'Programador', min: 4000, lema: 'Practicas decisiones y condiciones compuestas.', examen: { temas: 5, unidades: 4, bloques: 2, preguntas: 18, nota: 1 },
+    sabe: ['Resolver retos con si/if, sino/else y condiciones compuestas.', 'Interpretar palabras del código en inglés como if, while y return.', 'Identificar qué información incluir al pedir ayuda con un fallo.'] },
+  { n: 'Programador senior', min: 6500, lema: 'Practicas bucles con contadores y acumuladores.', examen: { temas: 6, unidades: 6, bloques: 3, preguntas: 20, nota: 1 },
+    sabe: ['Resolver retos de bucles «mientras», contadores y acumuladores.', 'Interpretar y construir frases cortas sobre lo que hace un código.', 'Reconocer vocabulario de repositorios, ramas, commits y revisiones.'] },
   { n: 'Ingeniero de software', min: 10000, lema: 'Piensas antes de escribir: datos, pasos y pruebas.', examen: { temas: 7, unidades: 7, bloques: 3, preguntas: 22, nota: 1 },
-    sabe: ['Repetir contando con «para/for»: rangos, pasos y bucles anidados.', 'Leer y entender mensajes de error reales en inglés.', 'Dar y recibir críticas en una revisión de código de forma profesional.'] },
-  { n: 'Ingeniero senior', min: 15000, lema: 'Meses de constancia: practicas casi todos los días.', examen: { temas: 8, unidades: 9, bloques: 4, preguntas: 25, nota: 1 },
-    sabe: ['Usar arreglos y listas: recorrerlos, buscar, sumar, el mayor y el menor.', 'Pedir ayuda y contar lo que hiciste en inglés (pasado y commits).', 'Hablar de calidad: pruebas unitarias, refactorizar, deuda técnica, legibilidad y rendimiento.'] },
-  { n: 'Arquitecto de software', min: 22000, lema: 'Dominas la base y podrías enseñársela a otros.', examen: { temas: 9, unidades: 10, bloques: 5, preguntas: 28, nota: 1 },
-    sabe: ['Diseñar funciones con parámetros y valor de retorno.', 'Hablar de planes en inglés (will y going to).', 'Estimar, negociar plazos y avisar de bloqueos como un profesional.'] },
-  { n: 'Ingeniero de élite', min: 30000, lema: 'La cima del Dojo. Pocos llegan hasta aquí.', examen: { temas: 10, unidades: 14, bloques: 8, preguntas: 36, nota: 1 },
-    sabe: ['Trabajar con texto (recorrer, contar, cortar y transformar cadenas) y todo lo anterior junto, sin ayuda.', 'Participar en una reunión y una revisión de código en inglés, leer documentación y pasar una entrevista técnica.', 'Hablar de producción y de diseño (desplegar, revertir, incidentes, cuellos de botella, compromisos) y defenderte en una entrevista, en español y en inglés.'] }
+    sabe: ['Resolver retos de «para/for», rangos, pasos y bucles anidados.', 'Interpretar frases sobre errores en inglés.', 'Identificar respuestas apropiadas en una revisión de código simulada.'] },
+  { n: 'Ingeniero senior', min: 15000, lema: 'Practicas recorridos, búsquedas y acumulaciones con listas.', examen: { temas: 8, unidades: 9, bloques: 4, preguntas: 25, nota: 1 },
+    sabe: ['Resolver retos con arreglos y listas.', 'Interpretar frases para pedir ayuda y describir cambios en pasado.', 'Reconocer vocabulario de pruebas, refactorización y calidad.'] },
+  { n: 'Arquitecto de software', min: 22000, lema: 'Organizas programas pequeños con funciones.', examen: { temas: 9, unidades: 10, bloques: 5, preguntas: 28, nota: 1 },
+    sabe: ['Resolver retos de funciones con parámetros y retorno.', 'Interpretar y construir frases de planes con will y going to.', 'Identificar respuestas apropiadas ante plazos y bloqueos simulados.'] },
+  { n: 'Ingeniero de élite', min: 30000, lema: 'Completas la ruta de fundamentos del Dojo.', examen: { temas: 10, unidades: 14, bloques: 8, preguntas: 36, nota: 1 },
+    sabe: ['Resolver retos de cadenas y escribir programas cortos con los fundamentos de la ruta.', 'Interpretar frases de reuniones, revisiones y documentación en inglés técnico.', 'Reconocer vocabulario y respuestas apropiadas en situaciones simuladas de producción, diseño y entrevistas.'] }
 ];
-/* Cuánto vale cada cosa. La racha de aciertos (combo) suma +1 por acierto seguido, hasta +5. */
+/* Cuánto vale cada cosa. El combo queda como indicador de práctica. */
 const PUNTOS = {
-  reto: 10, retoFallo: -5, comboMax: 5, meta: 50, cinturon: 100, ejercicio: 50, html: 30, focoMin: 2,
-  ingles: 8, inglesFallo: -4, habla: 12, hablaCasi: 3, hablaFallo: -2, metaIngles: 30, conversa: 40, conversaOtra: 15, unidad: 100,
-  examen: 150, repasoBien: 5, repasoFallo: -5,   // aprobar un examen da +150; suspender resta (ver multaExamen)
+  reto: 10, retoFallo: -5, comboMax: 0, meta: 0, cinturon: 100, ejercicio: 50, html: 30, focoMin: 0,
+  ingles: 8, inglesFallo: -4, habla: 12, hablaCasi: 0, hablaFallo: -2, metaIngles: 0, conversa: 40, conversaOtra: 0, unidad: 100,
+  examen: 150, repasoBien: 0, repasoFallo: 0,
   ejercicioFallo: -5, conversaFallo: -2, jerga: 8, jergaFallo: -4,   // también restan el laboratorio, las conversaciones y la jerga
-  completa: 12, escribe: 15, paso: 40, proyecto: 100   // escribir vale más que reconocer; cada paso del proyecto +40 y terminarlo +100
+  completa: 10, escribe: 15, paso: 40, proyecto: 100,
+  webEjercicio: [35, 50, 70, 95, 125], webPaso: 40, webProyecto: 100,
+  practicaDiaria: { codigo: 100, ingles: 85, habla: 65 }, practicaRepetida: 0.9
 };
 const PASOS_PROYECTO = 3;
 /* Puntos por partes: los puntos que separan un rango del siguiente se reparten entre código (40 %),
-   inglés (35 %) y habla de programador (25 %), lo mismo que pesa cada parte en el examen. Cada parte da
+   inglés (35 %) y habla de programador (25 %). Cada parte da
    su porción y ahí se para: para llegar al examen hay que llenar las tres. d.tramo guarda lo que lleva cada
-   parte en el tramo actual (puede ser negativo si los fallos te bajan de rango). Siempre se cumple:
+   parte en el tramo actual. Siempre se cumple:
    d.puntos = mínimo del rango aprobado + código + inglés + habla. En el último rango no hay tope. */
 const AREAS = ['codigo', 'ingles', 'habla'];
 const REPARTO = { codigo: 0.4, ingles: 0.35, habla: 0.25 };
@@ -66,10 +66,10 @@ function reparte(n, T) {
 function tramoDe(d) {
   const k = d.rangoMax + 1; if (!RANGOS[k]) { d.tramo = null; return null; }
   const base = RANGOS[k - 1].min, T = topes(k), t = d.tramo;
-  const ok = t && t.k === k && AREAS.every(a => Number.isFinite(t[a]) && t[a] <= T[a]) && base + AREAS.reduce((s, a) => s + t[a], 0) === d.puntos;
+  const ok = t && t.k === k && AREAS.every(a => Number.isInteger(t[a]) && t[a] >= 0 && t[a] <= T[a]) && base + AREAS.reduce((s, a) => s + t[a], 0) === d.puntos;
   if (!ok) {
     // progreso de antes de los topes (o datos que no cuadran): lo que pasa del rango aprobado se reparte entre las partes
-    const extra = Math.min(d.puntos - base, RANGOS[k].min - base), x = reparte(extra, T);
+    const extra = Math.max(0, Math.min(d.puntos - base, RANGOS[k].min - base)), x = reparte(extra, T);
     d.tramo = { k, codigo: x.codigo, ingles: x.ingles, habla: x.habla };
     d.puntos = Math.max(0, base + AREAS.reduce((s, a) => s + d.tramo[a], 0));
   }
@@ -89,9 +89,8 @@ function estadoAreas(d) {
   out.codigo.reserva = reservaProyecto(d, t.k);   // lo que solo puede dar el proyecto
   return out;
 }
-/* Suspender un examen resta el 10 % de los puntos de ese rango (al menos 50): hay que volver a ganarlos */
-/* Aprobar un examen pide el 100 %: ni un fallo (orden de Andy: los fallos que se dejan pasar se acumulan rango a rango) */
-const multaExamen = k => Math.max(50, Math.round(RANGOS[k].min * 0.1));
+/* La multa se calcula sobre el tramo que se está cursando. */
+const multaExamen = k => Math.max(20, Math.round((RANGOS[k].min - RANGOS[k - 1].min) * 0.05));
 
 const hoyClave = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sumaDias = (clave, n) => { const d = new Date(clave + 'T12:00:00'); d.setDate(d.getDate() + n); return hoyClave(d); };
@@ -101,8 +100,9 @@ const entero = (x, min = 0, max = 1e9) => { x = Math.round(Number(x)); return Nu
 
 function NUEVO() {
   return {
-    v: 2, actualizado: 0, puntos: 0, rangoMax: 0, combo: 0, dias: {}, temas: {}, ejercicios: {}, tarjetas: {}, html: {}, bienvenida: false,
-    ingles: { unidades: {}, tarjetas: {} }, jerga: { bloques: {}, tarjetas: {} }, examenes: { reintento: 0, historial: [], repaso: [] }, escritos: {}, proyectos: {},
+    v: 3, actualizado: 0, puntos: 0, rangoMax: 0, combo: 0, dias: {}, temas: {}, ejercicios: {}, tarjetas: {}, html: {}, bienvenida: false,
+    ingles: { unidades: {}, tarjetas: {} }, jerga: { bloques: {}, tarjetas: {} }, examenes: { legado: 0, historial: [], repaso: [] }, escritos: {}, proyectos: {},
+    premios: {}, web: {}, practica: null,
     porLang: { ps: { retos: 0, aciertos: 0 }, py: { retos: 0, aciertos: 0 }, cpp: { retos: 0, aciertos: 0 } },
     ajustes: { meta: 20, metaIngles: 10, foco: 25, lang: 'mezcla', tema: 'auto', aspecto: 'sistema', temaCodigo: 'dojo', vibrar: true, voz: 1 },
     plan: { checks: {}, regla: REGLA }
@@ -112,8 +112,41 @@ const elige = (v, opciones, def) => (opciones.includes(v) ? v : def);
 
 const tarjetaLimpia = (x, hoy) => ({ caja: entero(x.caja, 0, 5), vence: esFecha(x.vence) ? x.vence : hoy, aciertos: entero(x.aciertos), fallos: entero(x.fallos), visto: esFecha(x.visto) ? x.visto : hoy });
 const ultimosLimpios = x => (Array.isArray(x) ? x : []).slice(-10).map(v => (v ? 1 : 0));
+const claveValida = x => typeof x === 'string' && /^[a-z0-9][a-z0-9:_|.-]{0,159}$/.test(x);
+const propias = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const tareaValida = id => typeof id === 'string' && /^[a-z0-9-]{1,40}$/.test(id) && !!Escritos && propias(Escritos.porId, id);
+const mapaLimpio = (o, valido) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => k.includes(':') && claveValida(k) && valido(v)));
+function preguntaRepasoValida(q, D, I, J) {
+  const s = q?.spec;
+  if (!s || typeof s !== 'object' || !Number.isFinite(s.seed)) return false;
+  if (q.area === 'codigo') return propias(D.porId, s.tpl) && LANGS.includes(s.lang);
+  if (q.area === 'escribe') return tareaValida(s.tarea) && LANGS.includes(s.lang);
+  if (q.area === 'ingles') return !I || propias(I.porId, s.unidad);
+  return q.area === 'habla' && (!J || propias(J.porId, s.bloque));
+}
+function progLimpio(x) {
+  const ultimos = ultimosLimpios(x.ultimos);
+  const claves = Array.isArray(x.claves) && x.claves.length === ultimos.length
+    ? x.claves.map(k => claveValida(k) ? k : null) : ultimos.map(() => null);
+  const unicas = new Set();
+  const p = { ultimos: [], claves: [], intentos: entero(x.intentos), aciertos: entero(x.aciertos, 0, entero(x.intentos)) };
+  for (let i = claves.length - 1; i >= 0; i--) {
+    const k = claves[i]; if (k && unicas.has(k)) continue;
+    if (k) unicas.add(k);
+    p.claves.unshift(k); p.ultimos.unshift(ultimos[i]);
+  }
+  return p;
+}
+function recortaHistorial({ historial, legado }) {
+  // Conserva la cadena de ascensos, aunque haya más de 30 suspensos.
+  if (historial.length <= 30) return;
+  const ascenso = x => x.aprobado && x.rango > legado;
+  let descarta = historial.length - 30;
+  const queda = historial.filter(x => ascenso(x) || descarta-- <= 0);
+  historial.splice(0, historial.length, ...queda);
+}
 
-/* Devuelve un progreso limpio a partir de cualquier cosa guardada (versión 1, versión 2, un código
+/* Devuelve un progreso limpio a partir de cualquier cosa guardada (versiones 1 a 3, un código
    pegado o datos dañados). Lo que no se reconoce se descarta; nada puede romper la app.
    I (el curso de inglés) es opcional: sin él, el progreso de inglés se conserva solo si tiene buena forma. */
 function normaliza(d, D, I, J) {
@@ -121,16 +154,27 @@ function normaliza(d, D, I, J) {
   const n = NUEVO(); if (!d || typeof d !== 'object' || Array.isArray(d)) { tramoDe(n); return n; }
   const hoy = hoyClave();
   n.actualizado = entero(d.actualizado, 0, 1e15); n.puntos = entero(d.puntos);
-  // rangoMax = el rango más alto aprobado. Quien venía de antes de los exámenes conserva el rango que ya tenía.
-  const ex = d.examenes && typeof d.examenes === 'object' ? d.examenes : null;
-  n.rangoMax = ex ? entero(d.rangoMax, 0, RANGOS.length - 1) : Math.max(rangoDe(n.puntos).i, entero(d.rangoMax, 0, RANGOS.length - 1));
+  const ex = d.examenes && typeof d.examenes === 'object' && !Array.isArray(d.examenes) ? d.examenes : null;
+  const rangoValido = k => Number.isInteger(k) && k >= 0 && k < RANGOS.length;
+  if (d.v === 3 && rangoValido(ex?.legado)) n.examenes.legado = ex.legado;
+  if (d.v === 2 && ex && rangoValido(d.rangoMax)) n.examenes.legado = d.rangoMax;
+  if ((d.v === 1 || d.v === 2) && !propias(d, 'examenes')) n.examenes.legado = rangoDe(n.puntos).i;
+  n.rangoMax = n.examenes.legado;
   n.combo = entero(d.combo, 0, 1e6);
   if (ex) {
-    n.examenes.reintento = entero(ex.reintento);
-    if (Array.isArray(ex.historial)) n.examenes.historial = ex.historial.filter(x => x && typeof x === 'object' && esFecha(x.dia)).slice(-30)
-      .map(x => ({ dia: x.dia, rango: entero(x.rango, 1, RANGOS.length - 1), bien: entero(x.bien), total: entero(x.total, 1, 100), aprobado: x.aprobado === true, abandonado: x.abandonado === true }));
-    if (Array.isArray(ex.repaso)) n.examenes.repaso = ex.repaso.filter(x => x && x.spec && typeof x.spec === 'object' && Number.isFinite(x.spec.seed) &&
-      ((x.area === 'codigo' && D.porId[x.spec.tpl] && LANGS.includes(x.spec.lang)) || (x.area === 'escribe' && /^[a-z0-9-]{1,40}$/.test(x.spec.tarea) && LANGS.includes(x.spec.lang)) || (x.area === 'ingles' && (!I || I.porId[x.spec.unidad])) || (x.area === 'habla' && (!J || J.porId[x.spec.bloque]))))
+    if (Array.isArray(ex.historial)) for (const x of ex.historial) {
+      if (!x || !esFecha(x.dia) || !rangoValido(x.rango) || !x.rango) continue;
+      const total = entero(x.total, 1, 100), bien = entero(x.bien, 0, total), abandonado = x.abandonado === true;
+      const notaValida = x.rango <= n.examenes.legado ? x.bien === bien && bien > 0 && x.total === total
+        : x.bien === total && x.total === RANGOS[x.rango].examen.preguntas;
+      const aprobado = x.aprobado === true && !abandonado && notaValida;
+      if (d.v === 3 && aprobado && x.rango === n.rangoMax + 1) n.rangoMax++;
+      else if (d.v === 3 && aprobado && x.rango > n.examenes.legado) continue;
+      n.examenes.historial.push({ dia: x.dia, rango: x.rango, bien, total, aprobado, abandonado });
+    }
+    if (d.v === 3) recortaHistorial(n.examenes);
+    else n.examenes.historial = n.examenes.historial.filter(x => !x.aprobado || x.rango <= n.examenes.legado).slice(-30);
+    if (Array.isArray(ex.repaso)) n.examenes.repaso = ex.repaso.filter(x => preguntaRepasoValida(x, D, I, J))
       .slice(0, 40).map(x => ({ area: x.area, spec: JSON.parse(JSON.stringify(x.spec)) }));
   }
   // los días de antes de los puntos no los tienen: cuentan 0 (no el mínimo permitido)
@@ -143,7 +187,7 @@ function normaliza(d, D, I, J) {
   }
   for (const t of D.temas) {
     const x = d.temas && d.temas[t.id]; if (!x || typeof x !== 'object') continue;
-    n.temas[t.id] = { ultimos: ultimosLimpios(x.ultimos), intentos: entero(x.intentos), aciertos: entero(x.aciertos) };
+    n.temas[t.id] = progLimpio(x);
     if (x.ejercicio && typeof x.ejercicio === 'object') {   // versión 1: un solo ejercicio por tema
       const e = n.ejercicios[t.id + '-1'] || (n.ejercicios[t.id + '-1'] = {});
       for (const l of LANGS) if (x.ejercicio[l] === true) e[l] = true;
@@ -154,37 +198,37 @@ function normaliza(d, D, I, J) {
     const e = n.ejercicios[k] || (n.ejercicios[k] = {}); for (const l of LANGS) if (x[l] === true) e[l] = true;
   }
   if (d.tarjetas && typeof d.tarjetas === 'object') for (const k of Object.keys(d.tarjetas)) {
-    const [tpl, lang] = k.split('|'); if (!D.porId[tpl] || !LANGS.includes(lang)) continue; const x = d.tarjetas[k] || {};
+    const [tpl, lang] = k.split('|'); if (k !== tpl + '|' + lang || !propias(D.porId, tpl) || !LANGS.includes(lang)) continue; const x = d.tarjetas[k] || {};
     n.tarjetas[k] = tarjetaLimpia(x, hoy);
   }
   if (Array.isArray(d.repaso)) for (const r of d.repaso) {   // versión 1: cola de fallos
-    if (!r || !D.porId[r.tpl] || !LANGS.includes(r.lang)) continue; const k = r.tpl + '|' + r.lang;
+    if (!r || !propias(D.porId, r.tpl) || !LANGS.includes(r.lang)) continue; const k = r.tpl + '|' + r.lang;
     if (!n.tarjetas[k]) n.tarjetas[k] = { caja: 0, vence: hoy, aciertos: 0, fallos: 1, visto: esFecha(r.dia) ? r.dia : sumaDias(hoy, -1) };
   }
   for (const l of LANGS) { const x = (d.porLang && d.porLang[l]) || {}; const retos = entero(x.retos); n.porLang[l] = { retos, aciertos: entero(x.aciertos, 0, retos) }; }
   for (const x of D.html) if (d.html && d.html[x.id] === true) n.html[x.id] = true;
   const ing = d.ingles && typeof d.ingles === 'object' ? d.ingles : {};
-  const unidadValida = id => (I ? !!I.porId[id] : /^u\d{1,2}$/.test(id)), itemValido = k => (I ? !!I.itemPorClave(k) : /^u\d{1,2}:[a-z0-9-]{1,30}$/.test(k));
+  const unidadValida = id => (I ? propias(I.porId, id) : /^u\d{1,2}$/.test(id)), itemValido = k => (I ? itemDe(k.split(':')[0], k, I) : /^u\d{1,2}:[a-z0-9-]{1,30}$/.test(k));
   if (ing.unidades && typeof ing.unidades === 'object') for (const k of Object.keys(ing.unidades)) {
     const x = ing.unidades[k]; if (!unidadValida(k) || !x || typeof x !== 'object') continue;
-    n.ingles.unidades[k] = { ultimos: ultimosLimpios(x.ultimos), intentos: entero(x.intentos), aciertos: entero(x.aciertos), conversa: entero(x.conversa) };
+    n.ingles.unidades[k] = { ...progLimpio(x), conversa: entero(x.conversa) };
   }
   if (ing.tarjetas && typeof ing.tarjetas === 'object') for (const k of Object.keys(ing.tarjetas)) {
     const x = ing.tarjetas[k]; if (itemValido(k) && x && typeof x === 'object') n.ingles.tarjetas[k] = tarjetaLimpia(x, hoy);
   }
   if (d.escritos && typeof d.escritos === 'object') for (const k of Object.keys(d.escritos)) {
-    const x = d.escritos[k]; if (/^[a-z0-9-]{1,40}$/.test(k) && x && typeof x === 'object') n.escritos[k] = { aciertos: entero(x.aciertos), fallos: entero(x.fallos) };
+    const x = d.escritos[k]; if (tareaValida(k) && x && typeof x === 'object') n.escritos[k] = { aciertos: entero(x.aciertos), fallos: entero(x.fallos) };
   }
   if (d.proyectos && typeof d.proyectos === 'object') for (const k of Object.keys(d.proyectos)) {
     if (/^[1-9]$/.test(k)) n.proyectos[k] = entero(d.proyectos[k], 0, PASOS_PROYECTO);
   }
   const jg = d.jerga && typeof d.jerga === 'object' ? d.jerga : {};
   if (jg.bloques && typeof jg.bloques === 'object') for (const k of Object.keys(jg.bloques)) {
-    const x = jg.bloques[k]; if (!(J ? J.porId[k] : /^b\d$/.test(k)) || !x || typeof x !== 'object') continue;
-    n.jerga.bloques[k] = { ultimos: ultimosLimpios(x.ultimos), intentos: entero(x.intentos), aciertos: entero(x.aciertos) };
+    const x = jg.bloques[k]; if (!(J ? propias(J.porId, k) : /^b\d$/.test(k)) || !x || typeof x !== 'object') continue;
+    n.jerga.bloques[k] = progLimpio(x);
   }
   if (jg.tarjetas && typeof jg.tarjetas === 'object') for (const k of Object.keys(jg.tarjetas)) {
-    const x = jg.tarjetas[k]; if ((J ? J.itemPorClave(k) : /^b\d:[a-z0-9-]{1,30}$/.test(k)) && x && typeof x === 'object') n.jerga.tarjetas[k] = tarjetaLimpia(x, hoy);
+    const x = jg.tarjetas[k]; if ((J ? itemDe(k.split(':')[0], k, J) : /^b\d:[a-z0-9-]{1,30}$/.test(k)) && x && typeof x === 'object') n.jerga.tarjetas[k] = tarjetaLimpia(x, hoy);
   }
   const a = d.ajustes || {};
   n.ajustes = {
@@ -196,6 +240,18 @@ function normaliza(d, D, I, J) {
   if (pl.checks && typeof pl.checks === 'object') for (const k of Object.keys(pl.checks)) if (/^[a-z-]{1,30}$/.test(k) && pl.checks[k] === true) n.plan.checks[k] = true;
   if (typeof pl.regla === 'string' && pl.regla.trim()) n.plan.regla = pl.regla.slice(0, 500);
   n.bienvenida = d.bienvenida === true || Object.keys(n.dias).length > 0;
+  n.premios = mapaLimpio(d.premios, v => v === true);
+  n.web = mapaLimpio(d.web, v => v === true);
+  if (d.v !== 3) {
+    for (const t of D.temas) if (n.temas[t.id]?.intentos >= 8 && t.ejercicios.some(e => ejercicioHecho(n, e.id))) n.premios['codigo:' + t.id] = true;
+    for (const [id, u] of Object.entries(n.ingles.unidades)) if (u.intentos >= 8 && u.conversa) n.premios['ingles:' + id] = true;
+    for (const [id, b] of Object.entries(n.jerga.bloques)) if (b.intentos >= 8) n.premios['habla:' + id] = true;
+  }
+  if (d.practica?.dia === hoy) n.practica = {
+    dia: hoy, items: mapaLimpio(d.practica.items, v => Number.isInteger(v) && v >= 1 && v <= 3),
+    puntos: Object.fromEntries(AREAS.map(a => [a, entero(d.practica.puntos?.[a], 0, PUNTOS.practicaDiaria[a])]))
+  };
+  n.puntos = Math.max(n.puntos, RANGOS[n.rangoMax].min);
   const tr = d.tramo && typeof d.tramo === 'object' ? d.tramo : null;
   if (tr) n.tramo = { k: entero(tr.k, 0, RANGOS.length), codigo: Math.round(Number(tr.codigo)) || 0, ingles: Math.round(Number(tr.ingles)) || 0, habla: Math.round(Number(tr.habla)) || 0 };
   tramoDe(n);   // repara el tramo si no cuadra con los puntos (o lo crea si el progreso es de antes)
@@ -209,8 +265,11 @@ function estadoTema(d, D, id) {
   const prop = u.length ? u.reduce((a, b) => a + b, 0) / u.length : 0;
   const tema = D.temas.find(x => x.id === id);
   const ej = !!tema && tema.ejercicios.some(e => ejercicioHecho(d, e.id));
-  const retos = u.length >= 8 && prop >= 0.8;
-  return { prop, n: u.length, retos, ej, dominado: retos && ej, visto: t.intentos > 0 };
+  const claves = t.claves;
+  const plantillas = claves?.filter(k => k?.includes('|')).map(k => k.split('|')[0]) || [];
+  const variedad = !claves || claves.includes(null) || new Set(plantillas).size >= 3;
+  const retos = u.length >= 8 && prop >= 0.8 && variedad;
+  return { prop, n: u.length, retos, ej, variedad, dominado: retos && ej, visto: t.intentos > 0 };
 }
 const dominados = (d, D) => D.temas.filter(t => estadoTema(d, D, t.id).dominado).length;
 const temaActual = (d, D) => D.temas.find(t => !estadoTema(d, D, t.id).dominado) || D.temas[D.temas.length - 1];
@@ -226,8 +285,8 @@ function rangoDe(puntos) {
   const r = RANGOS[i], sig = RANGOS[i + 1] || null;
   return { i, n: i + 1, rango: r, siguiente: sig, faltan: sig ? sig.min - puntos : 0, prop: sig ? (puntos - r.min) / (sig.min - r.min) : 1 };
 }
-/* El rango que tienes: el que aprobaste, salvo que los puntos hayan bajado de su mínimo */
-const indiceRango = d => Math.min(d.rangoMax, rangoDe(d.puntos).i);
+/* El rango visible coincide con el último ascenso aprobado o migrado. */
+const indiceRango = d => d.rangoMax;
 function rangoActual(d) {
   const i = indiceRango(d), r = RANGOS[i], sig = RANGOS[i + 1] || null;
   return { i, n: i + 1, rango: r, siguiente: sig, faltan: sig ? Math.max(0, sig.min - d.puntos) : 0,
@@ -243,6 +302,7 @@ function requisitosDominio(d, k) {
     const e = estadoTema(d, CONT.D, t.id); if (e.dominado) continue;
     const falta = [];
     if (e.n < 8) falta.push(`${e.n} de 8 retos`); else if (e.prop < 0.8) falta.push(`aciertas el ${pct(e.prop)} de los últimos retos (hace falta el 80 %)`);
+    if (e.n >= 8 && !e.variedad) falta.push('practica retos con plantillas distintas');
     if (!e.ej) falta.push('falta un ejercicio de escribir');
     out.push({ area: 'codigo', id: t.id, titulo: t.titulo, falta: falta.join(' · ') });
   }
@@ -264,26 +324,25 @@ function requisitosDominio(d, k) {
 function estadoExamen(d) {
   const k = d.rangoMax + 1, R = RANGOS[k];
   if (!R) return null;
-  const objetivo = Math.max(R.min, d.examenes.reintento), puntosOk = d.puntos >= R.min, espera = Math.max(0, objetivo - d.puntos), repaso = d.examenes.repaso.length;
+  const areas = estadoAreas(d), objetivo = R.min, puntosOk = d.puntos >= objetivo, espera = objetivo - d.puntos, repaso = d.examenes.repaso.length;
   const proyecto = d.proyectos[k] || 0, proyectoHecho = proyecto >= PASOS_PROYECTO;
   const faltan = requisitosDominio(d, k), dominioOk = !faltan.length;
   return { rango: k, nombre: R.n, ...R.examen, sabe: R.sabe, min: R.min, objetivo, puntosOk, espera, repaso, multa: multaExamen(k), proyecto, proyectoHecho,
-    areas: estadoAreas(d), faltan, dominioOk,
-    disponible: espera === 0 && repaso === 0 && proyectoHecho && dominioOk && indiceRango(d) === d.rangoMax };
+    areas, faltan, dominioOk,
+    disponible: puntosOk && repaso === 0 && proyectoHecho && dominioOk && !!CONT };
 }
-/* Suma (o resta) puntos sin bajar de 0 y dice qué cambió:
-   «examen» = ya tienes los puntos del rango siguiente: toca su examen · «recupera» = vuelves a tu rango
-   aprobado · «baja» = los puntos bajaron del mínimo de tu rango. Subir de verdad solo pasa al aprobar. */
+/* Suma o resta dentro del tramo activo. El examen es el único evento de ascenso. */
 function sumaPuntos(d, n, area, exAntes) {
-  const antes = d.puntos, ra = indiceRango(d); if (exAntes === undefined) exAntes = estadoExamen(d);
-  n = Math.round(n); let tope = null;
   const t = tramoDe(d);
-  if (!t) d.puntos = Math.max(0, antes + n);   // en el último rango no hay topes
+  const antes = d.puntos; if (exAntes === undefined) exAntes = estadoExamen(d);
+  n = Number.isFinite(n) ? entero(n, -1e9, 1e9) : 0;
+  let tope = null;
+  if (!t) d.puntos = Math.min(1e9, Math.max(RANGOS[d.rangoMax].min, antes + n));
   else {
     const T = topes(t.k), mete = (a, x) => {
       const zona = a === 'proyecto' ? 'codigo' : a;
       const techo = T[zona] - (zona === 'codigo' && a !== 'proyecto' ? reservaProyecto(d, t.k) : 0);
-      let v = x > 0 ? Math.max(0, Math.min(x, techo - t[zona])) : Math.max(x, -d.puntos);
+      const v = x > 0 ? Math.max(0, Math.min(x, techo - t[zona])) : Math.max(x, -t[zona]);
       if (x > 0 && v < x) tope = tope || zona;
       t[zona] += v; d.puntos += v;
     };
@@ -291,35 +350,36 @@ function sumaPuntos(d, n, area, exAntes) {
     else { const x = reparte(n); for (const a of AREAS) mete(a, x[a]); }   // sin parte (aprobar o suspender un examen): se reparte
   }
   const delta = d.puntos - antes; dia(d).puntos += delta;
-  const ri = indiceRango(d), ex = estadoExamen(d); let cambio = null;
-  if (ri > ra) cambio = { tipo: 'recupera', i: ri };
-  else if (ri < ra) cambio = { tipo: 'baja', i: ri };
-  else if (ex && ex.disponible && !(exAntes && exAntes.disponible)) cambio = { tipo: 'examen', i: ex.rango };
+  const ex = estadoExamen(d), cambio = ex?.disponible && !exAntes?.disponible ? { tipo: 'examen', i: ex.rango } : null;
   return { delta, cambio, puntos: d.puntos, tope };
 }
 
 /* ── Exámenes de ascenso ──
-   Evalúa lo que debe saber ese rango: código (40 %), inglés (35 %) y habla de programador (25 %). La primera
-   pregunta de cada parte es de lo más nuevo de ese rango, y el resto se reparte para que salga todo lo anterior.
+   Los cupos parten del reparto por áreas y se ajustan para que entre cada unidad de inglés. Cada parte
+   incluye lo más nuevo y lo anterior.
    Devuelve las especificaciones; la pantalla genera las preguntas con ellas (siempre iguales con la misma semilla). */
+function cuposExamen(R, conHabla = true) {
+  const habla = conHabla ? R.preguntas - Math.round(R.preguntas * REPARTO.codigo) - Math.round(R.preguntas * REPARTO.ingles) : 0;
+  const ingles = Math.max(R.unidades, Math.round(R.preguntas * (conHabla ? REPARTO.ingles : 0.4)));
+  return { codigo: R.preguntas - ingles - habla, ingles, habla };
+}
 function planExamen(D, I, k, semilla, voz = { sale: false }, J = null, E = null) {
   const R = RANGOS[k].examen, r = I.rng(semilla >>> 0 || 1), semillaNueva = () => Math.floor(r.f() * 2147483647);
-  const nCod = Math.round(R.preguntas * (J ? 0.4 : 0.6)), nIng = J ? Math.round(R.preguntas * 0.35) : R.preguntas - nCod, nHab = J ? R.preguntas - nCod - nIng : 0;
+  const { codigo: nCod, ingles: nIng, habla: nHab } = cuposExamen(R, !!J);
   const orden = lista => [lista[lista.length - 1], ...r.shuffle(lista.slice(0, -1))];   // lo más nuevo primero, luego todo lo anterior sin repetir
   const temas = orden(D.temas.slice(0, R.temas)), unidades = orden(I.unidades.slice(0, R.unidades)), bloques = J ? orden(J.bloques.slice(0, R.bloques)) : [];
-  const tiposCod = ['salida', 'completa', 'hueco', 'error', 'traducir', 'ordenar'];
+  const tiposCod = FORMATOS_CODIGO.filter(tipo => tipo !== 'cambiadas');
   // escribir desde cero: 1 pregunta hasta Pasante, 2 después; sale de las preguntas de código
   const nEsc = E ? (k <= 2 ? 1 : 2) : 0, tareas = E ? E.tareas.filter(t => D.temas.findIndex(x => x.id === t.tema) < R.temas) : [];
-  const recientes = tareas.filter(t => t.tema === D.temas[R.temas - 1].id);
   const tiposIng = ['significado', 'palabra', 'hueco', 'ordenar', 'traducir', ...(voz.sale ? ['escucha', 'dictado'] : [])];
   const tiposHab = ['profesional', 'definicion', 'ingles', 'hueco', 'frase-en', 'termino'];
   const plan = [];
   for (let q = 0; q < nEsc; q++) {
-    const t = q === 0 && recientes.length ? r.pick(recientes) : r.pick(tareas);
+    const t = r.pick(tareas.filter(t => t.tema === temas[q].id));
     plan.push({ area: 'escribe', tema: t.tema, spec: { tarea: t.id, lang: null, seed: semillaNueva() } });
   }
   for (let q = 0; q < nCod - nEsc; q++) {
-    const t = temas[q % temas.length], tpl = r.pick(D.plantillas.filter(x => x.tema === t.id));
+    const t = temas[(q + nEsc) % temas.length], tpl = r.pick(D.plantillas.filter(x => x.tema === t.id));
     plan.push({ area: 'codigo', tema: t.id, spec: { tpl: tpl.id, lang: r.pick(D.langsDe(tpl)), tipo: tiposCod[(q + k) % tiposCod.length], seed: semillaNueva() } });
   }
   for (let q = 0; q < nIng; q++) {
@@ -335,39 +395,48 @@ function planExamen(D, I, k, semilla, voz = { sale: false }, J = null, E = null)
 /* Anota un examen terminado (o abandonado, que cuenta como suspenso). Aprobar sube de rango y da puntos. */
 /* fallos: las preguntas falladas ({ area, spec }); quedan para repasar antes de poder repetirlo */
 function registraExamen(d, k, { bien, total, abandonado = false, fallos = [], areas = [] }) {
-  const R = RANGOS[k], porArea = {};
-  for (const q of areas) { const x = porArea[q.area] || (porArea[q.area] = { bien: 0, total: 0 }); x.total++; if (q.ok) x.bien++; }
-  // hay que llegar a la nota en el total y en cada parte: no vale compensar el código con el inglés
-  const flojas = Object.keys(porArea).filter(a => porArea[a].total && porArea[a].bien / porArea[a].total < R.examen.nota);
-  const aprobado = !abandonado && total > 0 && bien / total >= R.examen.nota && !flojas.length;
-  d.examenes.historial.push({ dia: hoyClave(), rango: k, bien, total, aprobado, abandonado });
-  if (d.examenes.historial.length > 30) d.examenes.historial.shift();
-  if (!aprobado) {
-    // Suspender: resta puntos, deja lo fallado para repasar y pide volver a los puntos de antes para repetirlo
-    const antes = d.puntos, objetivo = Math.max(R.min, antes);
-    const p = sumaPuntos(d, -multaExamen(k));
-    d.examenes.reintento = objetivo; d.examenes.repaso = fallos.slice(0, 40).map(x => ({ area: x.area, spec: JSON.parse(JSON.stringify(x.spec)) }));
-    return { aprobado, nota: total ? bien / total : 0, puntos: p.delta, cambio: p.cambio && p.cambio.tipo === 'baja' ? p.cambio : null, repaso: d.examenes.repaso.length, porArea, flojas };
+  const ex = estadoExamen(d), porArea = {};
+  const rechazado = { aprobado: false, nota: 0, puntos: 0, cambio: null, repaso: ex?.repaso || 0, porArea, flojas: [] };
+  if (!ex?.disponible || k !== ex.rango || total !== ex.preguntas || !Number.isInteger(bien) || bien < 0 || bien > total) return rechazado;
+  const cupos = cuposExamen(RANGOS[k].examen), nEsc = k <= 2 ? 1 : 2;
+  if (!abandonado) {
+    if (!Array.isArray(areas) || areas.length !== total || areas.some(q => !q || ![...AREAS, 'escribe'].includes(q.area) || typeof q.ok !== 'boolean')) return rechazado;
+    for (const q of areas) {
+      const x = porArea[q.area] || (porArea[q.area] = { bien: 0, total: 0 }); x.total++; if (q.ok) x.bien++;
+    }
+    if (porArea.escribe?.total !== nEsc || porArea.codigo?.total !== cupos.codigo - nEsc ||
+        porArea.ingles?.total !== cupos.ingles || porArea.habla?.total !== cupos.habla ||
+        areas.filter(q => q.ok).length !== bien) return rechazado;
   }
-  d.rangoMax = Math.max(d.rangoMax, k); d.examenes.reintento = 0; d.examenes.repaso = [];
+  if (!Array.isArray(fallos) || fallos.length !== (abandonado ? total : total - bien) ||
+      fallos.some(q => !preguntaRepasoValida(q, CONT.D, CONT.I, CONT.J))) return rechazado;
+  const flojas = Object.keys(porArea).filter(a => porArea[a].bien < porArea[a].total);
+  const aprobado = !abandonado && bien / total >= ex.nota && !flojas.length;
+  d.examenes.historial.push({ dia: hoyClave(), rango: k, bien, total, aprobado, abandonado });
+  recortaHistorial(d.examenes);
+  if (!aprobado) {
+    const p = sumaPuntos(d, -multaExamen(k));
+    d.examenes.repaso = fallos.map(x => ({ area: x.area, spec: JSON.parse(JSON.stringify(x.spec)) }));
+    return { aprobado, nota: bien / total, puntos: p.delta, cambio: null, repaso: d.examenes.repaso.length, porArea, flojas };
+  }
+  d.rangoMax = k; d.examenes.repaso = [];
   tramoDe(d);   // empieza el tramo hacia el rango siguiente, con las tres partes vacías
   const p = sumaPuntos(d, PUNTOS.examen);   // el premio se reparte entre las tres partes del tramo nuevo
   return { aprobado, nota: bien / total, puntos: p.delta, cambio: { tipo: 'sube', i: k }, porArea, flojas };
 }
-/* Una pregunta del repaso del examen: bien la quita de la lista (+5); mal resta y se queda */
+/* Resolver una pregunta la quita del repaso. La multa se recupera practicando. */
 function registraRepasoExamen(d, i, ok) {
-  const exAntes = estadoExamen(d), area = d.examenes.repaso[i] && d.examenes.repaso[i].area;
-  if (ok) d.examenes.repaso.splice(i, 1);
-  const p = sumaPuntos(d, ok ? PUNTOS.repasoBien : PUNTOS.repasoFallo, area, exAntes), ex = estadoExamen(d);
-  let cambio = p.cambio;
-  if (!cambio && ex && ex.disponible && !(exAntes && exAntes.disponible)) cambio = { tipo: 'examen', i: ex.rango };
-  return { puntos: p.delta, cambio, quedan: d.examenes.repaso.length, tope: p.tope };
+  const repaso = d.examenes.repaso;
+  const resuelto = ok === true && Number.isInteger(i) && i >= 0 && i < repaso.length;
+  if (resuelto) repaso.splice(i, 1);
+  const ex = estadoExamen(d), cambio = resuelto && ex?.disponible ? { tipo: 'examen', i: ex.rango } : null;
+  return { puntos: 0, cambio, quedan: repaso.length, tope: null };
 }
 /* Un paso del proyecto del rango k (0, 1 o 2): bien lo da por hecho (+40, y +100 al terminar); mal resta */
 function registraPaso(d, k, paso, ok) {
   const exAntes = estadoExamen(d), hechos = d.proyectos[k] || 0;
+  if (k !== exAntes?.rango || paso !== hechos || hechos >= PASOS_PROYECTO) return { puntos: 0, cambio: null, hechos, terminado: hechos >= PASOS_PROYECTO };
   if (!ok) { const f = registraFallo(d, PUNTOS.ejercicioFallo, 'codigo'); return { puntos: f.delta, cambio: f.cambio, hechos, terminado: false }; }
-  if (paso !== hechos) return { puntos: 0, cambio: null, hechos, terminado: hechos >= PASOS_PROYECTO };   // ya estaba hecho
   d.proyectos[k] = hechos + 1; const terminado = d.proyectos[k] >= PASOS_PROYECTO;
   const p = sumaPuntos(d, PUNTOS.paso + (terminado ? PUNTOS.proyecto : 0), 'proyecto', exAntes), ex = estadoExamen(d);
   let cambio = p.cambio;
@@ -375,7 +444,7 @@ function registraPaso(d, k, paso, ok) {
   return { puntos: p.delta, cambio, hechos: d.proyectos[k], terminado, tope: p.tope };
 }
 /* Fallos que también restan: comprobar un ejercicio del laboratorio que no pasa, o un turno de conversación no entendido */
-function registraFallo(d, cuanto, area) { d.combo = 0; return Object.assign(sumaPuntos(d, cuanto, area), { combo: 0 }); }
+function registraFallo(d, cuanto, area) { d.combo = 0; return Object.assign(sumaPuntos(d, Math.min(0, cuanto), area), { combo: 0 }); }
 
 /* ── Habla de programador: bloques, repaso y práctica ── */
 const progBloque = (d, id) => d.jerga.bloques[id] || (d.jerga.bloques[id] = { ultimos: [], intentos: 0, aciertos: 0 });
@@ -394,24 +463,49 @@ function pendientesJerga(d, J, hoy = hoyClave()) {
 function registraJerga(d, J, r) {
   const ex0 = estadoExamen(d), antes = bloquesDominados(d, J), x = dia(d);
   x.jerga++; if (r.ok) x.jergaOk++;
-  anota(progBloque(d, r.bloque), r.ok);
-  if (r.item && J.itemPorClave(r.item)) apunta(d.jerga.tarjetas, r.item, r.ok);
-  const base = puntosRespuesta(d, r.ok, PUNTOS.jerga, PUNTOS.jergaFallo);
+  const item = itemDe(r.bloque, r.item, J);
+  if (propias(J.porId, r.bloque)) anota(progBloque(d, r.bloque), r.ok, item);
+  const repetido = item && d.jerga.tarjetas[item]?.aciertos > 0;
+  if (item) apunta(d.jerga.tarjetas, item, r.ok);
+  const base = puntosRespuesta(d, 'habla', item, r.ok, PUNTOS.jerga, PUNTOS.jergaFallo, repetido);
   const ahora = bloquesDominados(d, J), bloque = ahora > antes ? ahora : 0;
-  const p = sumaPuntos(d, base + (bloque ? PUNTOS.unidad : 0), 'habla', ex0);
+  const p = sumaPuntos(d, base + premio(d, 'habla', r.bloque, bloque, PUNTOS.unidad), 'habla', ex0);
   return { bloque, puntos: p.delta, cambio: p.cambio, combo: d.combo, tope: p.tope };
 }
-/* Puntos de una respuesta: el acierto suma más cuanto más larga es la racha de aciertos; el fallo resta y la corta */
-function puntosRespuesta(d, ok, base, fallo) {
-  if (!ok) { d.combo = 0; return fallo; }
-  const extra = Math.min(PUNTOS.comboMax, d.combo); d.combo++; return base + extra;
+const itemDe = (id, clave, C) => propias(C.porId, id) && claveValida(clave) && clave.split(':').length === 2 && clave.startsWith(id + ':') && C.itemPorClave(clave) ? clave : null;
+function premio(d, area, id, nuevo, puntos) {
+  const clave = area + ':' + id;
+  if (!nuevo || propias(d.premios, clave)) return 0;
+  d.premios[clave] = true;
+  return puntos;
+}
+/* Por día, cada ítem aporta un acierto y un fallo como máximo. El tope cuenta XP bruto. */
+function puntosRespuesta(d, area, item, ok, base, fallo, repetido) {
+  d.combo = ok ? Math.min(d.combo + 1, 1e6) : 0;
+  if (!item || (!ok && fallo === 0)) return 0;
+  const hoy = hoyClave();
+  if (d.practica?.dia !== hoy) d.practica = { dia: hoy, items: {}, puntos: { codigo: 0, ingles: 0, habla: 0 } };
+  const p = d.practica, clave = area + ':' + item, marca = ok ? 1 : 2, visto = p.items[clave] || 0;
+  if (visto & marca) return 0;
+  p.items[clave] = visto | marca;
+  if (!ok) return fallo;
+  const valor = repetido ? Math.round(base * PUNTOS.practicaRepetida) : base;
+  const puntos = Math.min(valor, PUNTOS.practicaDiaria[area] - p.puntos[area]);
+  p.puntos[area] += puntos;
+  return puntos;
 }
 
 /* ── Repaso espaciado (cajas de Leitner por plantilla y lenguaje, o por palabra y frase de inglés) ── */
 function apunta(mapa, k, ok, hoy = hoyClave()) {
   const t = mapa[k] || { caja: 0, vence: hoy, aciertos: 0, fallos: 0, visto: hoy };
-  if (ok) { t.aciertos++; t.caja = Math.min(5, t.caja + 1); } else { t.fallos++; t.caja = 0; }
-  t.visto = hoy; t.vence = sumaDias(hoy, INTERVALOS[t.caja]); mapa[k] = t;
+  if (ok) {
+    t.aciertos++;
+    if (hoy >= t.vence) {
+      t.caja = Math.min(5, t.caja + 1);
+      t.vence = sumaDias(hoy, INTERVALOS[t.caja]);
+    }
+  } else { t.fallos++; t.caja = 0; t.vence = hoy; }
+  t.visto = hoy; mapa[k] = t;
   return t;
 }
 const apuntaTarjeta = (d, tpl, lang, ok, hoy = hoyClave()) => apunta(d.tarjetas, tpl + '|' + lang, ok, hoy);
@@ -438,25 +532,60 @@ function debiles(d, D, n = 3) {
 }
 
 /* ── Registrar un reto respondido ── */
-const anota = (t, ok) => { t.intentos++; if (ok) t.aciertos++; t.ultimos.push(ok ? 1 : 0); if (t.ultimos.length > 10) t.ultimos.shift(); };
+function anota(t, ok, clave) {
+  t.intentos++; if (ok) t.aciertos++;
+  if (!clave) return;
+  const claves = t.claves || (t.claves = t.ultimos.map(() => null));
+  const i = claves.indexOf(clave);
+  if (i >= 0) { claves.splice(i, 1); t.ultimos.splice(i, 1); }
+  claves.push(clave); t.ultimos.push(ok ? 1 : 0);
+  if (claves.length > 10) { claves.shift(); t.ultimos.shift(); }
+}
 function registraReto(d, D, r) {
   const ex0 = estadoExamen(d), antes = dominados(d, D), x = dia(d);
   x.retos++; if (r.ok) x.aciertos++;
-  anota(d.temas[r.tema] || (d.temas[r.tema] = { ultimos: [], intentos: 0, aciertos: 0 }), r.ok);
-  const pl = d.porLang[r.lang]; if (pl) { pl.retos++; if (r.ok) pl.aciertos++; }
-  if (r.tpl) apuntaTarjeta(d, r.tpl, r.lang, r.ok);
-  if (r.tarea) { const e = d.escritos[r.tarea] || (d.escritos[r.tarea] = { aciertos: 0, fallos: 0 }); if (r.ok) e.aciertos++; else e.fallos++; }
-  const base = puntosRespuesta(d, r.ok, r.tipo === 'escribe' ? PUNTOS.escribe : r.tipo === 'completa' ? PUNTOS.completa : PUNTOS.reto, PUNTOS.retoFallo);
+  const tpl = propias(D.porId, r.tpl) && D.porId[r.tpl].tema === r.tema && D.langsDe(D.porId[r.tpl]).includes(r.lang) ? r.tpl : null;
+  const tarea = r.tipo === 'escribe' && tareaValida(r.tarea) && Escritos.porId[r.tarea].tema === r.tema && LANGS.includes(r.lang) ? r.tarea : null;
+  const temaValido = D.temas.some(t => t.id === r.tema);
+  const tarjeta = tpl && tpl + '|' + r.lang;
+  const formato = FORMATOS_CODIGO.includes(r.tipo) && r.tipo !== 'salida' ? '|' + r.tipo : '';
+  const clave = tarjeta ? tarjeta + formato : tarea ? 'escribe:' + tarea : null;
+  if (temaValido) anota(d.temas[r.tema] || (d.temas[r.tema] = { ultimos: [], intentos: 0, aciertos: 0 }), r.ok, clave);
+  const pl = LANGS.includes(r.lang) && d.porLang[r.lang]; if (pl) { pl.retos++; if (r.ok) pl.aciertos++; }
+  const repetido = tarjeta && d.tarjetas[tarjeta]?.aciertos > 0;
+  if (tpl) apuntaTarjeta(d, tpl, r.lang, r.ok);
+  const escritoPrevio = tarea && propias(d.escritos, tarea) && d.escritos[tarea].aciertos;
+  if (tarea) {
+    if (!propias(d.escritos, tarea)) d.escritos[tarea] = { aciertos: 0, fallos: 0 };
+    const e = d.escritos[tarea]; if (r.ok) e.aciertos++; else e.fallos++;
+  }
+  const item = tpl || (tarea ? 'escribe:' + tarea : r.tipo === 'pieza' && temaValido ? 'pieza:' + r.tema : null);
+  const base = puntosRespuesta(d, 'codigo', item, r.ok, tarea && !escritoPrevio ? PUNTOS.escribe : r.tipo === 'completa' ? PUNTOS.completa : PUNTOS.reto,
+    PUNTOS.retoFallo, repetido || escritoPrevio);
   const ahora = dominados(d, D), cinturon = ahora > antes ? ahora : 0, metaCumplida = x.retos === d.ajustes.meta;
-  const p = sumaPuntos(d, base + (metaCumplida ? PUNTOS.meta : 0) + (cinturon ? PUNTOS.cinturon : 0), 'codigo', ex0);
+  const p = sumaPuntos(d, base + premio(d, 'codigo', r.tema, cinturon, PUNTOS.cinturon), 'codigo', ex0);
   return { cinturon, metaCumplida, puntos: p.delta, cambio: p.cambio, combo: d.combo, tope: p.tope };
 }
 function registraEjercicio(d, D, id, lang) {
+  const ejercicio = D.ejercicioPorId(id);
+  if (!ejercicio || !LANGS.includes(lang)) return { nuevo: false, cinturon: 0, puntos: 0, cambio: null, tope: null };
   const ex0 = estadoExamen(d), antes = dominados(d, D); const e = d.ejercicios[id] || (d.ejercicios[id] = {});
-  const nuevo = !e[lang]; e[lang] = true;
+  const primero = !ejercicioHecho(d, id), nuevo = !e[lang]; e[lang] = true;
   const ahora = dominados(d, D), cinturon = ahora > antes ? ahora : 0;
-  const p = sumaPuntos(d, (nuevo ? PUNTOS.ejercicio : 0) + (cinturon ? PUNTOS.cinturon : 0), 'codigo', ex0);
+  const tema = D.temas.find(t => t.ejercicios.some(e => e.id === id));
+  const p = sumaPuntos(d, (primero ? PUNTOS.ejercicio : 0) + premio(d, 'codigo', tema.id, cinturon, PUNTOS.cinturon), 'codigo', ex0);
   return { nuevo, cinturon, puntos: p.delta, cambio: p.cambio, tope: p.tope };
+}
+
+/* La pantalla llama tras verificar el trabajo. El id debe ser estable en el catálogo. */
+function sumaPuntosWeb(d, datos) {
+  const { tipo, id, nivel } = datos || {};
+  const puntos = tipo === 'ejercicio' && Number.isInteger(nivel) ? PUNTOS.webEjercicio[nivel - 1]
+    : tipo === 'paso' ? PUNTOS.webPaso : tipo === 'proyecto' ? PUNTOS.webProyecto : 0;
+  const clave = claveValida(id) && 'web:' + id;
+  if (!puntos || !clave || propias(d.web, clave)) return { nuevo: false, delta: 0, cambio: null, puntos: d.puntos, tope: null };
+  d.web[clave] = true;
+  return { ...sumaPuntos(d, puntos, 'codigo'), nuevo: true };
 }
 
 /* ── Inglés: unidades, repaso y conversación ── */
@@ -480,22 +609,25 @@ function registraIngles(d, I, r) {
   const ex0 = estadoExamen(d);
   const antes = unidadesDominadas(d, I), x = dia(d);
   x.ingles++; if (r.ok) x.inglesOk++;
-  anota(progUnidad(d, r.unidad), r.ok);
-  if (r.item && I.itemPorClave(r.item)) apunta(d.ingles.tarjetas, r.item, r.ok);
-  const base = r.habla && r.casi && !r.ok ? PUNTOS.hablaCasi
-    : puntosRespuesta(d, r.ok, r.habla ? PUNTOS.habla : PUNTOS.ingles, r.habla ? PUNTOS.hablaFallo : PUNTOS.inglesFallo);
+  const tarjeta = itemDe(r.unidad, r.item, I);
+  const item = tarjeta || (r.item === 'u7:error' && I.porId[r.unidad]?.n >= 7 ? r.unidad + ':error' : null);
+  const repetido = tarjeta && d.ingles.tarjetas[tarjeta]?.aciertos > 0;
+  if (propias(I.porId, r.unidad)) anota(progUnidad(d, r.unidad), r.ok, item);
+  if (tarjeta) apunta(d.ingles.tarjetas, tarjeta, r.ok);
+  const base = puntosRespuesta(d, 'ingles', item, r.ok, r.habla ? PUNTOS.habla : PUNTOS.ingles,
+    r.habla ? (r.casi ? PUNTOS.hablaCasi : PUNTOS.hablaFallo) : PUNTOS.inglesFallo, repetido);
   const ahora = unidadesDominadas(d, I), unidad = ahora > antes ? ahora : 0, metaCumplida = x.ingles === d.ajustes.metaIngles;
-  const p = sumaPuntos(d, base + (metaCumplida ? PUNTOS.metaIngles : 0) + (unidad ? PUNTOS.unidad : 0), 'ingles', ex0);
+  const p = sumaPuntos(d, base + premio(d, 'ingles', r.unidad, unidad, PUNTOS.unidad), 'ingles', ex0);
   return { unidad, metaCumplida, puntos: p.delta, cambio: p.cambio, combo: d.combo, tope: p.tope };
 }
 /* Una conversación cuenta si respondiste bien a casi todos los turnos (puedes fallar uno). No resta: es para soltarse. */
 function registraConversacion(d, I, id, { turnos, bien }) {
   const ex0 = estadoExamen(d);
-  const completa = turnos >= 3 && bien >= turnos - 1;
+  const completa = propias(I.porId, id) && turnos === I.porId[id].dialogo.length && Number.isInteger(bien) && bien >= turnos - 1 && bien <= turnos;
   if (!completa) return { completa, puntos: 0, cambio: null, unidad: 0 };
   const antes = unidadesDominadas(d, I), u = progUnidad(d, id), primera = u.conversa === 0; u.conversa++;
   const ahora = unidadesDominadas(d, I), unidad = ahora > antes ? ahora : 0;
-  const p = sumaPuntos(d, (primera ? PUNTOS.conversa : PUNTOS.conversaOtra) + (unidad ? PUNTOS.unidad : 0), 'ingles', ex0);
+  const p = sumaPuntos(d, (primera ? PUNTOS.conversa : PUNTOS.conversaOtra) + premio(d, 'ingles', id, unidad, PUNTOS.unidad), 'ingles', ex0);
   return { completa, primera, puntos: p.delta, cambio: p.cambio, unidad, tope: p.tope };
 }
 
@@ -537,7 +669,7 @@ function leeCodigoProgreso(txt, D, I, J) {
   const m = /DOJO1:([A-Za-z0-9+/=]+)/.exec(String(txt).replace(/\s+/g, ''));
   if (!m) throw new Error('Ese texto no es un código de progreso del Dojo. Tiene que empezar por DOJO1:');
   let d; try { d = JSON.parse(deBase64(m[1])); } catch (e) { throw new Error('El código está incompleto. Cópialo entero otra vez.'); }
-  if (!d || typeof d !== 'object' || (d.v !== 1 && d.v !== 2) || typeof d.dias !== 'object') throw new Error('El código no tiene el formato del Dojo.');
+  if (!d || typeof d !== 'object' || ![1, 2, 3].includes(d.v) || !d.dias || typeof d.dias !== 'object' || Array.isArray(d.dias)) throw new Error('El código no tiene el formato del Dojo.');
   return normaliza(d, D, I, J);
 }
 
@@ -545,6 +677,6 @@ const Nucleo = { VERSION, LANGS, INTERVALOS, RANGOS, PUNTOS, hoyClave, sumaDias,
   PASOS_PROYECTO, registraPaso, rangoDe, rangoActual, estadoExamen, planExamen, registraExamen, registraRepasoExamen, registraFallo, multaExamen, sumaPuntos,
   estadoBloque, bloquesDominados, bloqueActual, pendientesJerga, registraJerga, apuntaTarjeta, pendientes, debiles, registraReto, registraEjercicio, ejercicioHecho, siguientePaso, semana, totales, codigoProgreso, leeCodigoProgreso,
   estadoUnidad, unidadesDominadas, unidadActual, pendientesIngles, registraIngles, registraConversacion,
-  AREAS, REPARTO, NOMBRE_AREA, topes, estadoAreas, requisitosDominio };
+  AREAS, REPARTO, NOMBRE_AREA, topes, estadoAreas, requisitosDominio, sumaPuntosWeb };
 if (typeof module !== 'undefined' && module.exports) module.exports = Nucleo; else raiz.Nucleo = Nucleo;
 })(typeof window !== 'undefined' ? window : globalThis);
