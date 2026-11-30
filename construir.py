@@ -71,8 +71,10 @@ shutil.copytree(raiz / 'vendor', docs / 'vendor')  # CodeMirror y el formateador
 # Lo que se guarda para usar sin internet, y la huella de todo ello
 publicados = ['./'] + sorted(str(p.relative_to(docs)).replace('\\', '/') for p in docs.rglob('*')
                            if p.is_file() and p.name not in ('.nojekyll',) and not p.name.endswith('.txt'))
-archivos = [a for a in publicados if not a.startswith('php/')]
-php = [a for a in publicados if a.startswith('php/') and a.endswith(('.mjs', '.wasm'))]
+# PHP (13 MB) y el editor de los proyectos (~0,9 MB) no se precachean al instalar: se guardan la primera vez que se usan
+DIFERIDOS = ('php/', 'vendor/')
+archivos = [a for a in publicados if not a.startswith(DIFERIDOS)]
+php = [a for a in publicados if a.startswith(DIFERIDOS) and a.endswith(('.mjs', '.wasm', '.js'))]
 huella = hashlib.sha256(b''.join((docs / a).read_bytes() for a in publicados if a != './')).hexdigest()[:10]
 sw = (raiz / 'plantillas' / 'sw.js').read_text(encoding='utf-8')
 sw = sw.replace('__VERSION__', f'{version}-{huella}').replace('__ARCHIVOS__', json.dumps(archivos, ensure_ascii=False))
