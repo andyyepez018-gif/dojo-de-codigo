@@ -11,8 +11,8 @@ import hashlib, json, re, shutil, subprocess, sys, pathlib
 
 raiz = pathlib.Path(__file__).parent
 docs = raiz / 'docs'
-SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'trabajador-web.js', 'ejecutor-web.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-estudio.js', 'vista-examen.js', 'app.js']
-PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo']
+SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-estudio.js', 'vista-examen.js', 'app.js']
+PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo', 'ide', 'ejecutor-web']
 
 if '--sin-pruebas' not in sys.argv:
     for p in PRUEBAS:
@@ -64,6 +64,7 @@ for f in SCRIPTS: shutil.copy(raiz / f, docs / f)
 for f in (raiz / 'iconos').glob('*.png'): shutil.copy(f, docs / f.name)
 for f in (raiz / 'fuentes').iterdir(): shutil.copy(f, docs / 'fuentes' / f.name)
 shutil.copytree(raiz / 'php', docs / 'php')
+shutil.copytree(raiz / 'vendor', docs / 'vendor')  # CodeMirror y el formateador (MIT), se cargan al abrir los proyectos
 (docs / 'manifest.webmanifest').write_text((raiz / 'plantillas' / 'manifest.webmanifest').read_text(encoding='utf-8'), encoding='utf-8')
 (docs / '.nojekyll').write_text('')
 

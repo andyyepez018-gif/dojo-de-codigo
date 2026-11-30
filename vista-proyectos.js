@@ -67,6 +67,7 @@ async function creaProyecto(nombre, plantilla, archivos, entrada) {
 /* ── CodeMirror ── */
 let CM = null, compLang, compTab, compAjuste, compAuto, compLetra, temaCM;
 const PALABRAS = {
+  js: 'console log error warn table document querySelector querySelectorAll getElementById addEventListener createElement append appendChild remove textContent innerHTML classList add toggle contains value dataset style setAttribute getAttribute preventDefault target window localStorage getItem setItem JSON parse stringify Math round floor ceil random max min abs Number parseInt parseFloat isNaN toFixed String length toUpperCase toLowerCase trim split includes startsWith endsWith slice replace replaceAll padStart Array isArray push pop shift unshift map filter reduce forEach find findIndex some every sort reverse join concat indexOf at flat Object keys values entries assign freeze Set Map has delete get set size Promise then catch finally async await fetch setTimeout setInterval clearTimeout clearInterval Date now toISOString class constructor extends super static return const let function new this typeof instanceof try throw Error',
   php: 'echo print isset empty unset array count strlen str_replace explode implode trim strtolower strtoupper ucfirst htmlspecialchars json_encode json_decode array_map array_filter array_reduce array_keys array_values in_array array_key_exists array_push array_pop sort usort ksort printf sprintf number_format round floor ceil intdiv str_contains str_starts_with match fn function return class interface trait extends implements public private protected static readonly new namespace use require require_once include include_once foreach as while for if elseif else switch case default break continue try catch finally throw declare strict_types password_hash password_verify filter_var FILTER_VALIDATE_EMAIL PDO prepare execute fetch fetchAll',
   cpp: 'include iostream string vector using namespace std int double float char bool void auto const return if else while for do switch case default break continue cout cin endl getline push_back size length substr struct class public private true false nullptr setprecision fixed iomanip algorithm sort',
   ps: 'Algoritmo FinAlgoritmo Definir Como Entero Real Caracter Cadena Logico Dimension Escribir Leer Si Entonces SiNo FinSi Mientras Hacer FinMientras Para Hasta Con Paso FinPara Repetir Hasta Que Segun FinSegun De Otro Modo Funcion FinFuncion SubProceso FinSubProceso Verdadero Falso MOD Longitud Subcadena Mayusculas Minusculas Concatenar ConvertirANumero ConvertirATexto Aleatorio Azar RC TRUNC Redon Abs'
@@ -105,7 +106,7 @@ function pseint() {
 function completarExtra(ruta) {
   const l = IDE.langDe(ruta), lista = PALABRAS[l];
   if (!lista) return [];
-  const src = CM.completeFromList(lista.split(' ').map(w => ({ label: w, type: /^[A-Z_]+$/.test(w) ? 'constant' : /\(|^[a-z_]+$/.test(w) && l !== 'ps' ? 'function' : 'keyword' })));
+  const src = CM.completeFromList([...new Set(lista.split(' '))].map(w => ({ label: w, type: /^[A-Z_]{2,}$/.test(w) ? 'constant' : /^[A-Z]/.test(w) ? 'class' : l === 'ps' ? 'keyword' : 'function' })));
   return [CM.EditorState.languageData.of(() => [{ autocomplete: src }])];
 }
 /* Errores al escribir: el analizador del Dojo (PSeInt, Python, C++) o el árbol de sintaxis (el resto) */
@@ -213,7 +214,7 @@ function montaEditor(caja) {
 }
 function irALinea(ruta, linea, col) {
   if (!st.p || !(ruta in st.p.archivos)) return;
-  if (st.p.activo !== ruta) { guardaEstadoActual(); IDE.abrir(st.p, ruta); pinta(); }
+  if (st.p.activo !== ruta) { guardaEstadoActual(); IDE.abrir(st.p, ruta); revela(ruta); pinta(); }
   if (st.vista) {
     const d = st.vista.state.doc, ln = d.line(Math.max(1, Math.min(d.lines, linea))), pos = Math.min(ln.to, ln.from + Math.max(0, (col || 1) - 1));
     st.vista.dispatch({ selection: { anchor: pos }, scrollIntoView: true }); st.vista.focus();
@@ -331,10 +332,12 @@ function confirma(texto, boton = 'Borrar') {
     d.addEventListener('close', () => { setTimeout(() => d.remove(), 0); ok(false); }); document.body.append(d); d.showModal();
   });
 }
+/* Despliega las carpetas que llevan a un archivo, para que se vea en el explorador */
+function revela(ruta) { let c = IDE.carpetaDe(ruta); while (c) { st.abiertasCarpetas.add(c); c = IDE.carpetaDe(c); } ls.set('ide-carpetas', [...st.abiertasCarpetas]); }
 async function nuevoArchivo(carpeta) {
   const r = await pregunta('Nuevo archivo', carpeta ? carpeta + '/' : '', 'Puedes poner carpetas: css/estilos.css. La extensión decide el lenguaje (.html .css .js .php .py .cpp .psc).');
   if (!r) return;
-  try { const ruta = IDE.crearArchivo(st.p, r, ''); guardaEstadoActual(); IDE.abrir(st.p, ruta); cambiado(); pinta(); } catch (e) { aviso(e.message); }
+  try { const ruta = IDE.crearArchivo(st.p, r, ''); guardaEstadoActual(); IDE.abrir(st.p, ruta); revela(ruta); cambiado(); pinta(); } catch (e) { aviso(e.message); }
 }
 async function nuevaCarpeta(carpeta) {
   const r = await pregunta('Nueva carpeta', carpeta ? carpeta + '/' : ''); if (!r) return;
@@ -342,7 +345,7 @@ async function nuevaCarpeta(carpeta) {
 }
 async function renombra(ruta) {
   const r = await pregunta('Renombrar o mover', ruta, 'Cambia el nombre o la carpeta (por ejemplo js/app.js).'); if (!r || r === ruta) return;
-  try { guardaEstadoActual(); const n = IDE.renombrar(st.p, ruta, r); for (const k of [...st.estados.keys()]) if (k === ruta || k.startsWith(ruta + '/')) st.estados.delete(k); cambiado(); pinta(); aviso(`Ahora es «${n}».`); } catch (e) { aviso(e.message); }
+  try { guardaEstadoActual(); const n = IDE.renombrar(st.p, ruta, r); revela(n + '/x'); for (const k of [...st.estados.keys()]) if (k === ruta || k.startsWith(ruta + '/')) st.estados.delete(k); cambiado(); pinta(); aviso(`Ahora es «${n}».`); } catch (e) { aviso(e.message); }
 }
 async function borra(ruta, carpeta) {
   if (!await confirma(carpeta ? `¿Borrar la carpeta «${ruta}» y todo lo que tiene?` : `¿Borrar «${ruta}»?`)) return;
@@ -394,7 +397,7 @@ function abreRapido() {
     sel = Math.min(sel, Math.max(0, res.length - 1)); ul.textContent = '';
     res.forEach((r, k) => ul.append(h('li', { role: 'option', 'aria-selected': String(k === sel), onclick: () => elige(r) }, h('b', null, IDE.nombreDe(r)), h('small', null, ' ' + IDE.carpetaDe(r)))));
   };
-  const elige = r => { d.close(); guardaEstadoActual(); IDE.abrir(st.p, r); pinta(); };
+  const elige = r => { d.close(); guardaEstadoActual(); IDE.abrir(st.p, r); revela(r); pinta(); };
   i.addEventListener('input', () => { sel = 0; filtra(); });
   i.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { sel = Math.min(res.length - 1, sel + 1); filtra(); e.preventDefault(); } if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); filtra(); e.preventDefault(); } if (e.key === 'Enter' && res[sel]) { e.preventDefault(); elige(res[sel]); } });
   d.append(i, ul); d.addEventListener('close', () => setTimeout(() => d.remove(), 0)); document.body.append(d); d.showModal(); filtra();

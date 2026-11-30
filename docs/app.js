@@ -365,7 +365,7 @@ function mostrar(v, forzar) {
   if (!VISTAS.some(x => x.id === v) && v !== 'examen') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
-  if (vista === 'lab' && v !== 'lab') detenerEjecucion();   // no dejar programas vivos al salir del laboratorio
+  if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   vista = v; pintaMenus();
   document.title = (NOMBRE_VISTA[v] || 'Examen de ascenso') + ' · Dojo de código';
@@ -1187,11 +1187,18 @@ function pintaPistaLab() {
 }
 let reinicioArmado = false;
 PINTA.lab = function () {
-  const el = $('#v-lab'); el.textContent = ''; reinicioArmado = false;
-  const tabs = h('div', { class: 'chips', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'html'].map(l => h('button', { class: 'chip', role: 'tab', 'aria-selected': String(lab.lang === l), onclick: () => {
-    if (lab.lang === l) return; detenerEjecucion(); lab.lang = l; ls.set('lab-lang', l); resultados = null; ultimoFallo = null; avisosRun = []; lab.modo = 'editar';
-    if (l === 'html') lab.ejercicio = null; PINTA.lab();
-  } }, NL[l])));
+  const el = $('#v-lab'); reinicioArmado = false;
+  const tabs = h('div', { class: 'chips', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'html', 'proyectos'].map(l => h('button', { class: 'chip' + (l === 'proyectos' ? ' chip-proyectos' : ''), role: 'tab', 'aria-selected': String(lab.lang === l), onclick: () => {
+    if (lab.lang === l) return; detenerEjecucion(); if (lab.lang === 'proyectos') VP.salir(); lab.lang = l; ls.set('lab-lang', l); resultados = null; ultimoFallo = null; avisosRun = []; lab.modo = 'editar';
+    if (l === 'html' || l === 'proyectos') lab.ejercicio = null; PINTA.lab();
+  } }, l === 'proyectos' ? 'Proyectos' : NL[l])));
+  el.classList.toggle('ancho', lab.lang === 'proyectos');
+  /* Proyectos: el IDE de varios archivos (vista-proyectos.js). No se repinta si ya está montado. */
+  if (lab.lang === 'proyectos') {
+    if (el.querySelector('#ide-raiz')) return;
+    el.textContent = ''; const caja = h('div', { id: 'ide-raiz' }); el.append(tabs, caja); VP.mostrar(caja); return;
+  }
+  el.textContent = '';
   if (lab.lang === 'html') { el.append(h('div', { class: 'columna' }, tabs, ...pintaHtml())); return; }
   const x = lab.ejercicio ? D.ejercicioPorId(lab.ejercicio) : null;
   const cab = x ? h('div', { class: 'tarjeta' }, h('h1', { class: 'sr-only' }, `Laboratorio: ejercicio de ${x.tema.titulo}`),
@@ -1429,6 +1436,7 @@ PINTA.estudio = () => VS.pinta();
 const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
 PINTA.examen = () => VE.pinta();
+const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso });
 const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.ingles = () => VI.pinta();
 

@@ -1,8 +1,8 @@
 /* Service worker del Dojo de código: guarda la app para usarla sin internet y detecta versiones nuevas.
    construir.py rellena VERSION (versión + huella del contenido) y la lista de archivos. */
-const VERSION = '1.16.0-3ea8af6e57';
+const VERSION = '1.16.0-4c1d263f9c';
 const CACHE = 'dojo-' + VERSION;
-const ARCHIVOS = ["./", "app.js", "armar.js", "contenido.js", "cuenta.js", "ejecutor.js", "escribir.js", "estudio.js", "fuentes/fuentes.css", "fuentes/ibm-plex-mono-latin-400-normal.woff2", "fuentes/ibm-plex-mono-latin-500-normal.woff2", "fuentes/ibm-plex-mono-latin-600-normal.woff2", "fuentes/ibm-plex-mono-latin-ext-400-normal.woff2", "fuentes/ibm-plex-mono-latin-ext-500-normal.woff2", "fuentes/ibm-plex-mono-latin-ext-600-normal.woff2", "fuentes/ibm-plex-sans-latin-400-normal.woff2", "fuentes/ibm-plex-sans-latin-500-normal.woff2", "fuentes/ibm-plex-sans-latin-600-normal.woff2", "fuentes/ibm-plex-sans-latin-ext-400-normal.woff2", "fuentes/ibm-plex-sans-latin-ext-500-normal.woff2", "fuentes/ibm-plex-sans-latin-ext-600-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-500-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-700-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-900-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-ext-500-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-ext-700-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-ext-900-normal.woff2", "habla.js", "icono-180.png", "icono-192.png", "icono-512.png", "icono-mascara-512.png", "index.html", "ingles.js", "manifest.webmanifest", "motor.js", "nucleo.js", "personalizado.js", "trabajador.js", "ui.js", "vista-estudio.js", "vista-examen.js", "vista-habla.js", "vista-ingles.js", "voz.js"];
+const ARCHIVOS = ["./", "app.js", "armar.js", "contenido.js", "cuenta.js", "ejecutor-web.js", "ejecutor.js", "escribir.js", "estudio.js", "fuentes/fuentes.css", "fuentes/ibm-plex-mono-latin-400-normal.woff2", "fuentes/ibm-plex-mono-latin-500-normal.woff2", "fuentes/ibm-plex-mono-latin-600-normal.woff2", "fuentes/ibm-plex-mono-latin-ext-400-normal.woff2", "fuentes/ibm-plex-mono-latin-ext-500-normal.woff2", "fuentes/ibm-plex-mono-latin-ext-600-normal.woff2", "fuentes/ibm-plex-sans-latin-400-normal.woff2", "fuentes/ibm-plex-sans-latin-500-normal.woff2", "fuentes/ibm-plex-sans-latin-600-normal.woff2", "fuentes/ibm-plex-sans-latin-ext-400-normal.woff2", "fuentes/ibm-plex-sans-latin-ext-500-normal.woff2", "fuentes/ibm-plex-sans-latin-ext-600-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-500-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-700-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-900-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-ext-500-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-ext-700-normal.woff2", "fuentes/zen-kaku-gothic-new-latin-ext-900-normal.woff2", "habla.js", "icono-180.png", "icono-192.png", "icono-512.png", "icono-mascara-512.png", "ide.js", "index.html", "ingles.js", "manifest.webmanifest", "motor.js", "nucleo.js", "personalizado.js", "trabajador-web.js", "trabajador.js", "ui.js", "vendor/editor.js", "vendor/formato.js", "vista-estudio.js", "vista-examen.js", "vista-habla.js", "vista-ingles.js", "vista-proyectos.js", "voz.js"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(u => new Request(u, { cache: 'reload' })))));
 });
@@ -18,6 +18,16 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     caches.open(CACHE).then(c => c.match(r, { ignoreSearch: true }))
       .then(g => g || (r.mode === 'navigate' ? caches.open(CACHE).then(c => c.match('./')) : null))
-      .then(g => g || fetch(r))
+      .then(async g => {
+        if (g) return g;
+        const respuesta = await fetch(r);
+        if (respuesta.ok && PHP.has(new URL(r.url).href)) {
+          try { await (await caches.open(CACHE)).put(r, respuesta.clone()); }
+          catch (error) { console.warn('No se pudo guardar el archivo PHP para uso sin internet.', error); }
+        }
+        return respuesta;
+      })
   );
 });
+
+const PHP = new Set(["php/6733ae879e026f8b36961884052b87de4def4e15.wasm", "php/OutputBuffer.mjs", "php/PhpBase.mjs", "php/_Event.mjs", "php/fsOps.mjs", "php/php8.4-web.mjs", "php/resolveDependencies.mjs"].map(a => new URL(a, self.registration.scope).href));
