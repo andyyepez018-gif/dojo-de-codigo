@@ -1,0 +1,28 @@
+{
+  "name": "dojo-editor-bundle",
+  "private": true,
+  "description": "Empaqueta CodeMirror 6 (MIT) para el laboratorio del Dojo en ../../vendor/editor.js. Solo hace falta para regenerar ese archivo.",
+  "scripts": {
+    "build": "esbuild entrada.js --bundle --minify --format=iife --global-name=CM --target=es2020 --legal-comments=eof --outfile=../../vendor/editor.js && npm run build:formato",
+    "build:formato": "esbuild formato.js --bundle --minify --format=iife --global-name=Formato --target=es2020 --legal-comments=eof --outfile=../../vendor/formato.js"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "6.18.4",
+    "@codemirror/commands": "6.8.0",
+    "@codemirror/lang-cpp": "6.0.2",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-html": "6.4.9",
+    "@codemirror/lang-javascript": "6.2.2",
+    "@codemirror/lang-php": "6.0.1",
+    "@codemirror/lang-python": "6.1.7",
+    "@codemirror/language": "6.10.8",
+    "@codemirror/lint": "6.8.4",
+    "@codemirror/search": "6.5.8",
+    "@codemirror/state": "6.5.1",
+    "@codemirror/view": "6.36.2",
+    "@lezer/highlight": "1.2.1",
+    "codemirror": "6.0.1",
+    "esbuild": "0.24.2",
+    "js-beautify": "^1.15.4"
+  }
+}
