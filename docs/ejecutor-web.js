@@ -61,35 +61,42 @@ const ARRANQUE = String.raw`
 
 const escapar = texto => texto.replace(/[&"<]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;' })[c]);
 const urlEjecutor = typeof document === 'undefined' ? null : document.currentScript?.src;
-const urlsPHP = new WeakMap();
-let hiloPHPDisponible;
-let precargandoPHP;
-const MAX_CARGA_PHP_MS = 90000;
-const ERROR_CARGA_PHP = 'No se pudo preparar PHP. La primera vez necesitas conexión a internet.';
+const urlsHilos = new WeakMap();
+const motores = {
+  php: { nombre: 'PHP' },
+  python: { nombre: 'Python' }
+};
+const MAX_CARGA_MS = 90000;
 
-function informarPHP(alProgreso) {
-  try { alProgreso?.('Preparando PHP…'); } catch { /* El estado visual no controla el hilo. */ }
+function informarMotor(motor, alProgreso) {
+  try { alProgreso?.('Preparando ' + motor.nombre + '…'); } catch { /* El estado visual no controla el hilo. */ }
 }
 
-function precargaPHP() {
-  precargandoPHP ??= ejecutarInterno({ lang: 'php' }, true).finally(() => { precargandoPHP = null; });
-  return precargandoPHP.then(resultado => resultado.errores.length === 0);
+function precargar(lang) {
+  const motor = motores[lang];
+  motor.precargando ??= ejecutarInterno({ lang }, true).finally(() => { motor.precargando = null; });
+  return motor.precargando.then(resultado => resultado.errores.length === 0);
 }
 
-function crearHiloPHP() {
+function crearHilo(lang) {
   if (typeof module !== 'undefined' && module.exports) {
     const { Worker } = require('node:worker_threads');
-    return new Worker(require.resolve('./trabajador-web.js'), { workerData: { lang: 'php' } });
+    return new Worker(require.resolve('./trabajador-web.js'), { workerData: { lang } });
   }
-  const directorio = new URL('php/', urlEjecutor || document.baseURI).href;
+  const directorio = new URL(lang + '/', urlEjecutor || document.baseURI).href;
   const trabajador = new URL('trabajador-web.js', urlEjecutor || document.baseURI).href;
-  // Un Worker blob hereda la CSP de la página. El bootstrap carga solo código de la app.
-  const fuente = 'self.dojoDirectorioPHP = ' + JSON.stringify(directorio) + '; importScripts(' +
-    JSON.stringify(trabajador) + ');';
+  // Un Worker blob hereda la CSP de la página.
+  const variable = lang === 'php' ? 'dojoDirectorioPHP' : 'dojoDirectorioPython';
+  const inicializar = 'self.' + variable + ' = ' + JSON.stringify(directorio) + '; ';
+  // Pyodide requiere un Worker de módulo. Conserva los mensajes durante el import inicial.
+  const fuente = inicializar + (lang === 'python'
+    ? 'const pendientes = []; self.onmessage = e => pendientes.push(e); await import(' +
+      JSON.stringify(trabajador) + '); for (const e of pendientes) self.onmessage(e);'
+    : 'importScripts(' + JSON.stringify(trabajador) + ');');
   const url = URL.createObjectURL(new Blob([fuente], { type: 'text/javascript' }));
   try {
-    const hilo = new Worker(url);
-    urlsPHP.set(hilo, url);
+    const hilo = new Worker(url, { type: lang === 'python' ? 'module' : 'classic' });
+    urlsHilos.set(hilo, url);
     return hilo;
   } catch (error) {
     URL.revokeObjectURL(url);
@@ -117,10 +124,11 @@ function errorJS(mensaje, linea) {
 }
 
 function ejecutar(opciones) {
-  if (opciones.lang === 'php' && precargandoPHP) {
+  const motor = Object.hasOwn(motores, opciones.lang) ? motores[opciones.lang] : undefined;
+  if (motor?.precargando) {
     const inicioMs = Date.now();
-    informarPHP(opciones.alProgreso);
-    return precargandoPHP.then(resultado => resultado.errores.length
+    informarMotor(motor, opciones.alProgreso);
+    return motor.precargando.then(resultado => resultado.errores.length
       ? { ...resultado, ms: Date.now() - inicioMs }
       : ejecutarInterno({ ...opciones, alProgreso: undefined }, false, inicioMs));
   }
@@ -129,7 +137,9 @@ function ejecutar(opciones) {
 
 function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, get = {}, post = {},
   limiteMs = 5000, alProgreso }, soloPreparar = false, inicioMs = Date.now()) {
-  const entradaPHP = lang === 'php' && typeof entrada === 'string' && Object.hasOwn(archivos, entrada)
+  const motor = Object.hasOwn(motores, lang) ? motores[lang] : undefined;
+  const errorCarga = motor && ('No se pudo preparar ' + motor.nombre + '. La primera vez necesitas conexión a internet.');
+  const entradaProyecto = motor && typeof entrada === 'string' && Object.hasOwn(archivos, entrada)
     ? entrada : undefined;
   return new Promise(resolve => {
     let salida = '';
@@ -142,14 +152,14 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
       cerrar();
       const resultado = { salida, errores, ms: Date.now() - inicioMs, cortado };
       if (lang === 'php' && /^\s*<(?:!doctype\s+html|[a-z][\w-]*(?:\s|\/?>))/i.test(salida)) {
-        const rutaHTML = entradaPHP ?? 'index.html';
+        const rutaHTML = entradaProyecto ?? 'index.html';
         resultado.html = vistaPrevia({ archivos: { ...archivos, [rutaHTML]: salida }, entrada: rutaHTML });
       }
       resolve(resultado);
     };
     const cortar = () => fin([{ mensaje: 'Se agotó el tiempo de ejecución.' }], true);
-    let reloj = lang === 'php' ? undefined : setTimeout(cortar, limiteMs);
-    if (lang !== 'js' && lang !== 'php') {
+    let reloj = motor ? undefined : setTimeout(cortar, limiteMs);
+    if (lang !== 'js' && !motor) {
       fin([{ mensaje: 'Lenguaje desconocido.' }]);
       return;
     }
@@ -159,10 +169,10 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
       if (tipo === 'error') fin([errorJS(valor.mensaje, valor.linea)]);
     };
     try {
-      if (lang === 'php') {
-        informarPHP(alProgreso);
-        const hilo = hiloPHPDisponible || crearHiloPHP();
-        hiloPHPDisponible = null;
+      if (motor) {
+        informarMotor(motor, alProgreso);
+        const hilo = motor.disponible || crearHilo(lang);
+        motor.disponible = null;
         let reutilizar = false;
         let preparando = true;
         const mensaje = ({ data }) => {
@@ -176,16 +186,16 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
             reloj = setTimeout(cortar, limiteMs);
             try {
               hilo.postMessage({ codigo: String(codigo), entradas: entradas.map(String), archivos,
-                entrada: entradaPHP, get, post });
+                entrada: entradaProyecto, get, post });
             } catch (error) { fallo(error); }
           } else if (data.tipo === 'fin') {
-            reutilizar = true;
+            reutilizar = lang === 'php';
             fin(data.valor);
           } else if (data.tipo === 'fallo') {
             fallo(data.valor);
           } else recibir(data);
         };
-        const fallo = error => fin([{ mensaje: (preparando ? ERROR_CARGA_PHP : 'No se pudo ejecutar PHP.') +
+        const fallo = error => fin([{ mensaje: (preparando ? errorCarga : 'No se pudo ejecutar ' + motor.nombre + '.') +
           ' ' + (error.message || error) }]);
         const falloMensaje = () => fallo('No se pudo leer la respuesta del hilo.');
         const falloSalida = () => fallo('El hilo terminó sin devolver un resultado.');
@@ -199,14 +209,14 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
             hilo.off('exit', falloSalida);
           } else {
             hilo.onmessage = hilo.onerror = hilo.onmessageerror = null;
-            const url = urlsPHP.get(hilo);
+            const url = urlsHilos.get(hilo);
             if (url) {
               URL.revokeObjectURL(url);
-              urlsPHP.delete(hilo);
+              urlsHilos.delete(hilo);
             }
           }
-          if (reutilizar && !hiloPHPDisponible) {
-            hiloPHPDisponible = hilo;
+          if (reutilizar && !motor.disponible) {
+            motor.disponible = hilo;
             if (esNode) hilo.unref();
           } else void hilo.terminate();
         };
@@ -221,7 +231,7 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
           hilo.onerror = fallo;
           hilo.onmessageerror = falloMensaje;
         }
-        reloj = setTimeout(() => fallo('Se agotó el tiempo de carga.'), MAX_CARGA_PHP_MS);
+        reloj = setTimeout(() => fallo('Se agotó el tiempo de carga.'), MAX_CARGA_MS);
         hilo.postMessage({ tipo: 'preparar' });
         return;
       }
@@ -269,7 +279,7 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
       iframe.srcdoc = inicio({ canal, modo: 'js' }, "script-src " + permisoArranque() + "; worker-src blob:");
       document.body.append(iframe);
     } catch (error) {
-      fin([{ mensaje: lang === 'php' ? ERROR_CARGA_PHP + ' ' + error.message : error.message }]);
+      fin([{ mensaje: motor ? errorCarga + ' ' + error.message : error.message }]);
     }
   });
 }
@@ -336,7 +346,8 @@ function permisoArranque() {
   return "'sha256-mwtsY+XfjHf39cgOb9e5mgmz8Qf7Yxtk/DmrIMRa00k='";
 }
 
-const EjecutorWeb = { ejecutar, vistaPrevia, precargaPHP };
+const EjecutorWeb = { ejecutar, vistaPrevia, precargaPHP: () => precargar('php'),
+  precargaPython: () => precargar('python') };
 if (typeof module !== 'undefined' && module.exports) module.exports = EjecutorWeb;
 else raiz.EjecutorWeb = EjecutorWeb;
 })(typeof window === 'undefined' ? globalThis : window);

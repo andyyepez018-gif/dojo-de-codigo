@@ -67,6 +67,7 @@ async function abreProyecto(id) {
   if (rec.length) { aviso(`Se recuperaron cambios sin guardar de ${rec.join(', ')}.`, 6000); await guarda(); }
   /* Un proyecto con PHP: el motor se prepara en segundo plano para que «Ejecutar» vaya al momento */
   if (W() && W().precargaPHP && Object.keys(p.archivos).some(r => IDE.langDe(r) === 'php')) W().precargaPHP().catch(() => {});
+  if (W() && W().precargaPython && p.motorPy === 'completo') W().precargaPython().catch(() => {});
   pinta();
 }
 async function creaProyecto(nombre, plantilla, archivos, entrada, guia) {
@@ -274,6 +275,21 @@ async function ejecutar(rutaPedida) {
       escribeConsola('info', `■ Terminado en ${Math.round(r.ms || 0)} ms.`);
       if (d.tipo === 'php' && r.html) { st.srcdoc = r.html; st.htmlPhp = true; }
       else if (d.tipo === 'php' && /<(html|body|h1|p|div|form|ul|table)\b/i.test(r.salida || '')) { st.srcdoc = W().vistaPrevia({ archivos: Object.assign({}, archivos, { 'index.html': r.salida }), entrada: 'index.html' }); }
+    } catch (e) { if (!cancelado) escribeConsola('error', e.message || String(e)); }
+    st.ejecutando = null; pintaBarra(); pintaPanel(); return;
+  }
+  /* Python completo (CPython con Pyodide): módulos de la biblioteca estándar, clases, excepciones, archivos del proyecto */
+  if (d.tipo === 'motor' && d.lang === 'py' && st.p.motorPy === 'completo') {
+    if (!W() || !W().ejecutar) { escribeConsola('error', 'Python completo no está disponible en esta versión.'); return; }
+    muestraPanel('consola');
+    let cancelado = false; st.ejecutando = { detener: () => { cancelado = true; escribeConsola('info', '■ Detenido.'); st.ejecutando = null; pintaBarra(); } }; pintaBarra();
+    try {
+      const r = await W().ejecutar({ lang: 'python', codigo: archivos[d.ruta], entrada: d.ruta, archivos, entradas, limiteMs: 10000, alProgreso: t => escribeConsola('info', t + ' (la primera vez tarda unos segundos)') });
+      if (cancelado) return;
+      if (r.salida) lineas(r.salida).forEach(l => escribeConsola('salida', l));
+      (r.errores || []).forEach(e => escribeConsola('error', (e.archivo ? `${e.archivo}${e.linea ? ', línea ' + e.linea : ''}: ` : e.linea ? `Línea ${e.linea}: ` : '') + e.mensaje));
+      if (r.cortado) escribeConsola('error', 'Se cortó: tardaba demasiado (¿un bucle que no termina?).');
+      escribeConsola('info', `■ Terminado en ${Math.round(r.ms || 0)} ms.`);
     } catch (e) { if (!cancelado) escribeConsola('error', e.message || String(e)); }
     st.ejecutando = null; pintaBarra(); pintaPanel(); return;
   }
@@ -638,6 +654,9 @@ function pinta() {
     menuProyecto,
     h('button', { id: 'ide-ejecutar', class: 'btn primario', onclick: () => st.ejecutando ? detener() : ejecutar() }),
     h('span', { class: 'tenue ide-destino', title: 'Lo que ejecuta «Ejecutar»' }, d.ruta ? '▶ ' + d.ruta : ''),
+    d.tipo === 'motor' && d.lang === 'py' ? h('select', { class: 'campo selector-motor', 'aria-label': 'Motor de Python', title: 'Dojo: errores explicados y paso a paso (lo de un primer curso). Completo: CPython de verdad, con toda la biblioteca estándar.',
+      onchange: e => { if (e.target.value === 'completo') { p.motorPy = 'completo'; if (W() && W().precargaPython) W().precargaPython().catch(() => {}); } else delete p.motorPy; cambiado(); } },
+      h('option', { value: 'dojo', selected: p.motorPy !== 'completo' }, 'Python del Dojo'), h('option', { value: 'completo', selected: p.motorPy === 'completo' }, 'Python completo (CPython)')) : null,
     Object.keys(p.archivos).some(r => /(^|\/)pruebas?\.js$/.test(r)) ? h('button', { class: 'btn chico', onclick: probar, title: 'Ejecuta pruebas.js' }, 'Probar') : null,
     h('button', { class: 'btn chico', onclick: formatea, title: 'Formatear (Shift + Alt + F)' }, 'Formatear'),
     h('button', { class: 'btn chico', onclick: abreRapido, title: 'Abrir archivo (Ctrl + P)' }, 'Ir a…'),

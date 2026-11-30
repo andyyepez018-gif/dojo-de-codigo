@@ -147,6 +147,36 @@ async function esperaConsola(p, re, ms = 15000) {
   await escribe('x = (1 +\nprint(x)\n'); await pausa(1200);
   ok('el analizador del Dojo marca el error de Python al escribir', await p.locator('.cm-lint-marker-error').count() >= 1);
 
+  console.log('9b. Python completo (CPython con Pyodide)');
+  await p.locator('.selector-motor').selectOption('completo');
+  await p.locator('.ide-explorador').getByRole('button', { name: 'Nuevo archivo' }).click();
+  await p.locator('.dialogo-ide input').fill('util.py'); await p.locator('.dialogo-ide button[type=submit]').click(); await p.waitForSelector('.cm-editor');
+  await escribe(`from dataclasses import dataclass
+
+@dataclass
+class Punto:
+    x: int
+    y: int
+
+    def suma(self):
+        return self.x + self.y
+`);
+  await p.locator('.ide-arbol .nombre-nodo', { hasText: 'main.py' }).click(); await p.waitForSelector('.cm-editor');
+  await escribe(`from util import Punto
+n = int(input())
+try:
+    print(10 // (n - n))
+except ZeroDivisionError:
+    print("div por cero capturada")
+print(Punto(n, 2).suma(), sorted({3, 1, 2}, key=lambda v: -v))
+`);
+  await p.locator('.ide-datos summary').click().catch(() => {});
+  await p.locator('.ide-datos textarea').first().fill('5');
+  await p.locator('#ide-ejecutar').click();
+  const py = await esperaConsola(p, /Terminado|No se pudo|tiempo/, 150000);
+  ok('Python completo: dataclass, import entre archivos, excepciones, lambda, conjuntos e input()', /div por cero capturada/.test(py) && /7 \[3, 2, 1\]/.test(py), py.slice(0, 600));
+  await p.locator('.selector-motor').selectOption('dojo');
+
   console.log('10. PHP real (php-wasm)');
   await aPortada(); await nuevoProyecto('PHP', 'Saludo PHP');
   await p.locator('.ide-pestanas-panel [data-p=consola]').click();
