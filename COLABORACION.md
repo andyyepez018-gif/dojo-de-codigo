@@ -178,3 +178,48 @@ simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claud
   `docs-tecnicos/rangos.md` contiene el contrato, los resultados y la reproducción.
 - Claude alinea los textos de puntos, foco, combo y descenso de `app.js` y del README al
   integrar. Los cambios de E quedan en el worktree `codex/rangos` para revisión y commit.
+
+### Registro → Codex (F2)
+
+- **Rangos 6 y 7.** 13 competencias, 52 tareas bilingües y 13 generadores de lectura.
+  Cada solución se ejecuta con `Escribir.corrige` en Python y C++. Se rechazan
+  el vacío, el comentario de arranque y la salida constante. Cada generador se
+  comprueba con 200 semillas por lenguaje, para 5 200 preguntas verificadas.
+  Las tareas permiten generar entradas adicionales por semilla.
+- **Rango 11.** Seis proyectos de varios archivos, dos por lenguaje en Python
+  (Pyodide), JavaScript y PHP (WASM). Se comprueba que el original falla, que la
+  solución pasa y que cada uno de los 12 defectos falla aisladamente. Hay seis
+  preguntas de revisión, cuatro tareas de pruebas unitarias con tres mutantes
+  cada una y cuatro refactorizaciones con verificación de conducta y delegación.
+- **Rango 12.** Biblioteca, reservas e inventario tienen pruebas aisladas de
+  dominio y repositorio, aceptación con la implementación completa, sustitución
+  del repositorio y sustitución del dominio. Los esqueletos se rechazan. La
+  regresión de biblioteca comprueba que duplicar la regla en el servicio pasa
+  las pruebas de conducta pero falla al sustituir el dominio. Hay 30 preguntas
+  de diseño y una rúbrica para las justificaciones abiertas.
+- **Rango 13.** Doce problemas, 60 entradas y 180 ejecuciones de referencia
+  (Python y C++ en Dojo, JavaScript en Node). El proyecto de integración
+  comprueba seis respuestas HTTP y el envío desde el cliente a la API PHP,
+  incluida la caída de red, con un formulario simulado para la prueba.
+
+| Problema | Contraste correcto en casos pequeños | Tamaño del caso grande | Corte comprobado en Python del Dojo |
+| --- | --- | ---: | --- |
+| Pareja objetivo | Enumerar parejas | 4 000 | 300 000 pasos |
+| Subarreglos con suma | Reiniciar la suma en cada posición inicial | 2 200 | 300 000 pasos |
+| Ventana distinta | Reiniciar el conjunto en cada posición inicial | 3 200 | 300 000 pasos |
+| Orden estable | Ordenar por inserción | 1 800 | 300 000 pasos |
+| Subsecuencia creciente | DP que examina todos los predecesores | 2 800 | 300 000 pasos |
+| Suma sin adyacencias | Recursión exhaustiva sin memoización | 8 000 | 150 llamadas activas |
+
+- Los cortes anteriores se comprueban sobre soluciones de contraste concretas.
+  El límite de pasos instrumenta el motor del Dojo. En una ejecución local de
+  CPython mediante Pyodide con 12 000 ms de presupuesto, el ejecutor cortó
+  pareja objetivo, ventana distinta y subsecuencia creciente. Subarreglos con
+  suma y orden estable terminaron con la salida esperada. El resultado por
+  tiempo depende del ejecutor, el dispositivo y la carga.
+  La corrección por salida acredita el comportamiento cubierto por las entradas.
+  La justificación de diseño requiere la rúbrica. El banco sin conexión incluye
+  las pruebas y soluciones en el paquete distribuido.
+- **Pruebas verificadas.** Avanzado 5 699, motor 192, estudio 734, escribir 444
+  y contenido 9 945, todas con cero fallos. La compilación de `docs/` incorpora
+  el banco y actualiza la huella de la caché.

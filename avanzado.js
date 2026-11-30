@@ -691,7 +691,7 @@ const A = listaCaso;
 const leeKp = 'k=int(input())\n';
 const leeKc = 'int k;cin>>k;\n';
 const leeKj = 'const k=Number(prompt());\n';
-const motorEstres = 'El caso grande penaliza recorridos cuadráticos con el límite de pasos del Dojo.';
+const motorEstres = 'La solución cuadrática de contraste en Python alcanza el límite de 300.000 pasos del motor del Dojo.';
 
 problema('frontera-repetidos','Contar ocurrencias por fronteras',
   'La lista está ordenada. La tercera línea contiene k. Muestra cuántos elementos son iguales a k. Usa dos búsquedas de frontera.',
@@ -875,7 +875,7 @@ for x in a:
 print(actual)`,
   'int prev=0,act=0;for(int x:a){int siguiente=max(act,prev+x);prev=act;act=siguiente;}cout<<act;',
   'let previo=0,actual=0;for(const x of a)[previo,actual]=[actual,Math.max(actual,previo+x)];console.log(actual);',
-  'DP O(n) tiempo y O(1) espacio adicional.', 'El caso grande descarta la exploración exponencial y penaliza la copia de prefijos.');
+  'DP O(n) tiempo y O(1) espacio adicional.', 'La recursión exhaustiva sin memoización alcanza el límite de 150 llamadas activas del motor del Dojo.');
 
 problema('subsecuencia-creciente','Subsecuencia creciente más larga','Muestra la longitud de la subsecuencia estrictamente creciente más larga. Las posiciones elegidas pueden ser no contiguas.',
   [A([],0),A([5,5,5],1),A([2,5,1,4,8,3,9],4),A([4,3,2,1],1),A(crecientes(2800),2800)],

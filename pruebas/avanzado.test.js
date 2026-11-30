@@ -127,7 +127,18 @@ for (const [id,cuerpo] of ingenuas) prueba('el límite descarta una solución cu
     assert.ok(!r.error,r.error?.message);
     assert.equal(r.salida.trim(),p.salida.trim());
   }
-  assert.match(M.correr(codigo,'py',casos.at(-1).entradas).error?.message ?? '', /pasos/);
+  assert.match(M.correr(codigo,'py',casos.at(-1).entradas).error?.message ?? '', /300\.000 pasos/);
+});
+
+prueba('la recursión exhaustiva sin memoización rebasa la profundidad del motor', () => {
+  const t = A.algoritmos.find(a=>a.id==='no-adyacentes');
+  const codigo = 'n=int(input())\na=[int(x) for x in input().split()]\ndef busca(i):\n    if i>=n:\n        return 0\n    return max(busca(i+1), a[i]+busca(i+2))\nprint(busca(0))';
+  for (const p of t.pruebas.slice(0,-1)) {
+    const r = M.correr(codigo,'py',p.entradas);
+    assert.ok(!r.error,r.error?.message);
+    assert.equal(r.salida.trim(),p.salida.trim());
+  }
+  assert.match(M.correr(codigo,'py',t.pruebas.at(-1).entradas).error?.message ?? '', /Demasiadas llamadas/);
 });
 
 async function principal() {
@@ -179,6 +190,16 @@ async function principal() {
       assert.equal((await A.corrigeDiseno(d,d.archivos,ejecutar)).ok,false);
     });
   }
+  const biblioteca = A.diseno.find(d=>d.id==='biblioteca');
+  await pruebaAsync('biblioteca rechaza un servicio que duplica la regla del dominio', async()=>{
+    const archivos = { ...biblioteca.solucion, 'servicio.js':biblioteca.solucion['servicio.js']
+      .replace('diasPermitidos(tipo)', '(tipo==="profesor" ? 14 : tipo==="alumno" ? 7 : 0)') };
+    const r = await A.corrigeDiseno(biblioteca,archivos,ejecutar);
+    assert.ok(r.unitarias.every(u=>u.ok));
+    pasa(r.resultado);
+    assert.match(r.colaboracion.errores[0]?.mensaje ?? '', /debe usar el dominio/);
+    assert.equal(r.ok,false);
+  });
 
   const p = A.integracion;
   const html = p.solucion[p.entrada];
