@@ -7,7 +7,7 @@ const { join } = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { runInThisContext, constants } = require('node:vm');
 const { Worker, parentPort, workerData } = require('node:worker_threads');
-const { ejecutar, vistaPrevia, precargaPHP } = require('../ejecutor-web');
+const { ejecutar, vistaPrevia, precargaPHP, precargaPython } = require('../ejecutor-web');
 
 const bucle = '<?php $s = 0; for ($i = 0; $i < 1000000; $i++) $s += $i; echo $s;';
 const auxiliar = '<?php function saludo() { return "hola"; }';
@@ -126,10 +126,10 @@ async function probarBinarioWeb() {
 
 async function probarNavegador() {
   const { chromium } = require('playwright');
-  const docs = join(__dirname, '../docs');
+  const docs = process.env.DOJO_DOCS || join(__dirname, '../docs');
   const pagina = readFileSync(join(docs, 'index.html'), 'utf8');
   const csp = /<meta http-equiv="Content-Security-Policy"[^>]*>/.exec(pagina)[0];
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.DOJO_CHROMIUM });
   try {
     const page = await browser.newPage();
     await page.route('http://localhost/**', ruta => {
@@ -137,9 +137,11 @@ async function probarNavegador() {
       if (/^(?:ejecutor-web|trabajador-web)\.js$/.test(nombre)) {
         return ruta.fulfill({ path: join(docs, nombre), contentType: 'text/javascript' });
       }
-      if (/^php\/[\w.-]+\.(?:mjs|wasm)$/.test(nombre)) {
+      if (/^(?:php|python)\/[\w.-]+\.(?:mjs|wasm|zip|json)$/.test(nombre)) {
+        const tipos = { mjs: 'text/javascript', wasm: 'application/wasm',
+          zip: 'application/zip', json: 'application/json' };
         return ruta.fulfill({ path: join(docs, nombre),
-          contentType: nombre.endsWith('.wasm') ? 'application/wasm' : 'text/javascript' });
+          contentType: tipos[nombre.split('.').at(-1)] });
       }
       return ruta.fulfill({ contentType: 'text/html', body: '<!doctype html>' + csp +
         '<script src="trabajador-web.js"></script><script src="ejecutor-web.js"></script>' });
@@ -176,6 +178,12 @@ async function probarNavegador() {
     }));
     assert.deepEqual(php.errores, []);
     assert.equal(php.salida, '8.4.1: Ada\n');
+    const python = await page.evaluate(() => window.EjecutorWeb.ejecutar({
+      lang: 'python', codigo: 'import saludo\nprint(saludo.texto, input())',
+      archivos: { 'saludo.py': 'texto = "Hola"' }, entradas: ['Ada']
+    }));
+    assert.deepEqual(python.errores, []);
+    assert.equal(python.salida, 'Hola Ada\n');
   } finally {
     await browser.close();
   }
@@ -362,6 +370,77 @@ async function principal() {
       assert.equal(siguiente.salida, 'listo');
     });
   }
+  const python = (codigo, opciones) => ejecutar({ lang: 'python', codigo, ...opciones });
+  await caso('Python imprime Unicode y conserva stdout y stderr', async () => {
+    const r = await python("import sys\nprint('¡Hola!')\nprint('aviso', file=sys.stderr)");
+    assert.equal(r.salida, '¡Hola!\naviso\n');
+    assert.deepEqual(r.errores, []);
+  });
+  await caso('Python lee input y sys.stdin hasta EOF', async () => {
+    const r = await python("import sys\nprint(input('Nombre: '))\nprint(repr(input()))\nprint(repr(sys.stdin.read()))",
+      { entradas: ['Luz', '', 'última'] });
+    assert.equal(r.salida, "Nombre: Luz\n''\n'última\\n'\n");
+    assert.deepEqual(r.errores, []);
+  });
+  await caso('Python importa archivos del proyecto y de la carpeta de entrada', async () => {
+    const r = await python(undefined, {
+      entrada: 'src/inicio.py',
+      archivos: {
+        'src/inicio.py': 'from local import uno\nfrom utilidades import dos\nprint(uno + dos)',
+        'src/local.py': 'uno = 1', 'utilidades.py': 'dos = 2'
+      }
+    });
+    assert.equal(r.salida, '3\n');
+    assert.deepEqual(r.errores, []);
+  });
+  await caso('Python lee datos del proyecto con open', async () => {
+    const r = await python("with open('datos.txt', encoding='utf-8') as f:\n    print(f.read(), end='')",
+      { archivos: { 'datos.txt': 'pingüino\n' } });
+    assert.equal(r.salida, 'pingüino\n');
+    assert.deepEqual(r.errores, []);
+  });
+  await caso('Python ubica errores de ejecución y sintaxis en el archivo importado', async () => {
+    for (const [fuente, mensaje] of [
+      ['x = 1\nx / 0', /divisor igual a cero.*ZeroDivisionError/],
+      ['x = 1\nx = (', /Error de sintaxis.*SyntaxError/]
+    ]) {
+      const r = await python('import utilidades', { archivos: { 'utilidades.py': fuente } });
+      assert.equal(r.errores[0].archivo, 'utilidades.py');
+      assert.equal(r.errores[0].linea, 2);
+      assert.match(r.errores[0].mensaje, mensaje);
+    }
+  });
+  await caso('Python corta un bucle y permite volver a ejecutar', async () => {
+    const precarga = precargaPython();
+    const estados = [];
+    const r = await python("print('entró')\nwhile True:\n    pass", {
+      limiteMs: 1000, alProgreso: estado => estados.push(estado)
+    });
+    assert.equal(await precarga, true);
+    assert.deepEqual(estados, ['Preparando Python…']);
+    assert.equal(r.salida, 'entró\n');
+    assert.equal(r.cortado, true);
+    const siguiente = await python("print('listo')");
+    assert.equal(siguiente.salida, 'listo\n');
+    assert.deepEqual(siguiente.errores, []);
+  });
+  await caso('Python admite f-strings, comprensiones, diccionarios, clases y dataclasses', async () => {
+    const r = await python(`
+from dataclasses import dataclass
+
+@dataclass
+class Cuadrado:
+    lado: int
+
+    def area(self):
+        return self.lado ** 2
+
+areas = {n: Cuadrado(n).area() for n in [i for i in range(1, 4)]}
+print(f"Áreas: {areas}")
+`);
+    assert.equal(r.salida, 'Áreas: {1: 1, 2: 4, 3: 9}\n');
+    assert.deepEqual(r.errores, []);
+  });
   console.log(`${bien} bien, ${mal} mal`);
   if (mal) process.exitCode = 1;
 }

@@ -1,0 +1,7 @@
+Pyodide 314.0.8 (MPL-2.0), redistribuido sin modificar desde el paquete npm.
+Código fuente y receta de compilación: https://github.com/pyodide/pyodide/tree/314.0.8
+Distribución original: https://github.com/pyodide/pyodide/releases/tag/314.0.8
+
+Incluye CPython 3.14.2 bajo su propia licencia (LICENSE-CPython).
+Código fuente: https://github.com/python/cpython/tree/v3.14.2
+Parches para WebAssembly: https://github.com/pyodide/pyodide/tree/314.0.8/cpython/patches

@@ -5,6 +5,7 @@
     "@php-wasm/node-8-4": "3.1.67",
     "@php-wasm/universal": "3.1.67",
     "@php-wasm/web-8-4": "3.1.67",
-    "php-wasm": "0.2.0"
+    "php-wasm": "0.2.0",
+    "pyodide": "314.0.8"
   }
 }
