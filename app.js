@@ -255,24 +255,30 @@ function chipPuntos(res) {
 }
 /* Qué vale cada cosa (sale de N.PUNTOS, así nunca se desajusta del cálculo real) */
 function tablaPuntos() {
+  /* Todo sale de N.PUNTOS: si una regla da 0 puntos (racha, metas, foco…), no se anuncia como premio */
   const X = N.PUNTOS, fila = (t, v, cls) => h('li', null, h('span', null, t), h('b', { class: 'num ' + (cls || '') }, v));
+  const si = (n, f) => (n ? f : null), L = X.logros || {}, Wv = X.webEjercicio || [];
+  const multa = N.RANGOS.length > 2 && typeof N.multaExamen === 'function' ? `−${U.miles(N.multaExamen(2))} (en el examen de «${N.RANGOS[2].n}»)` : '';
   return h('div', { class: 'tabla-puntos' },
-    h('div', null, h('span', { class: 'etiqueta' }, 'Ganas'), h('ul', null,
-      fila('Reto de código acertado', `+${X.reto} (hasta +${X.reto + X.comboMax} en racha)`, 'mas'),
-      fila('Ejercicio de inglés acertado', `+${X.ingles} (hasta +${X.ingles + X.comboMax})`, 'mas'),
-      fila('Frase dicha bien en voz alta', `+${X.habla} (casi bien: +${X.hablaCasi})`, 'mas'),
-      fila('Ejercicio del laboratorio, por lenguaje', `+${X.ejercicio}`, 'mas'), fila('Lección de HTML', `+${X.html}`, 'mas'), fila('Cada minuto de foco', `+${X.focoMin}`, 'mas'),
-      fila('Meta diaria de retos · de inglés', `+${X.meta} · +${X.metaIngles}`, 'mas'),
-      fila('Conversación en inglés', `+${X.conversa} la primera, +${X.conversaOtra} después`, 'mas'),
+    h('div', null, h('span', { class: 'etiqueta' }, 'Ganas (una vez por ítem y día)'), h('ul', null,
+      fila('Reto de código acertado', `+${X.reto}`, 'mas'), si(X.completa, fila('Completar la línea que falta', `+${X.completa}`, 'mas')), si(X.escribe, fila('Escribirlo tú desde cero', `+${X.escribe}`, 'mas')),
+      fila('Ejercicio de inglés acertado', `+${X.ingles}`, 'mas'), fila('Frase dicha bien en voz alta', `+${X.habla}`, 'mas'),
+      fila('Ejercicio de habla de programador acertado', `+${X.jerga}`, 'mas'),
+      fila('Ejercicio del laboratorio (la primera vez)', `+${X.ejercicio}`, 'mas'), fila('Lección de HTML (la primera vez)', `+${X.html}`, 'mas'),
+      fila('Conversación en inglés (la primera)', `+${X.conversa}`, 'mas'),
       fila('Cinturón nuevo · unidad de inglés dominada', `+${X.cinturon} · +${X.unidad}`, 'mas'),
-      fila('Ejercicio de habla de programador acertado', `+${X.jerga} (hasta +${X.jerga + X.comboMax})`, 'mas'),
+      fila('Paso del proyecto del rango · terminarlo', `+${X.paso} · +${X.proyecto}`, 'mas'),
+      Wv.length ? fila('Ejercicio web (la primera vez), del nivel 1 al 5', Wv.map(n => '+' + n).join(' · '), 'mas') : null,
+      si(X.webPaso, fila('Paso de un proyecto web · proyecto web terminado', `+${X.webPaso} · +${X.webProyecto}`, 'mas')),
+      Object.keys(L).length ? fila('Práctica avanzada (una vez cada logro)', `tarea +${L.tarea} · algoritmo +${L.algoritmo} · diseño +${L.diseno}`, 'mas') : null,
       fila('Examen de ascenso aprobado', `+${X.examen}`, 'mas'))),
-    h('div', null, h('span', { class: 'etiqueta' }, 'Pierdes'), h('ul', null,
+    h('div', null, h('span', { class: 'etiqueta' }, 'Pierdes (sin bajar del rango que aprobaste)'), h('ul', null,
       fila('Reto de código fallado', `−${-X.retoFallo}`, 'menos'), fila('Ejercicio de inglés o de habla fallado', `−${-X.inglesFallo}`, 'menos'), fila('Frase mal pronunciada', `−${-X.hablaFallo}`, 'menos'),
       fila('Ejercicio del laboratorio que no pasa al comprobar', `−${-X.ejercicioFallo}`, 'menos'), fila('Respuesta no entendida en una conversación', `−${-X.conversaFallo}`, 'menos'),
-      fila('Fallo en el repaso del examen', `−${-X.repasoFallo}`, 'menos'), fila('Examen suspendido', '−10 % de los puntos del rango', 'menos')),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, `Los puntos de cada rango vienen de tres partes: código (el ${Math.round(N.REPARTO.codigo * 100)} %, con el proyecto), inglés (el ${Math.round(N.REPARTO.ingles * 100)} %) y habla de programador (el ${Math.round(N.REPARTO.habla * 100)} %). Cada parte da su porción y ahí se para: con una sola no se llega. Para el examen, además, hay que dominar lo que entra y terminar el proyecto.`),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, `Subir de rango pide aprobar su examen (código, inglés y habla de programador), sin ayuda y sin un solo fallo. Suspender resta el 10 % de los puntos de ese rango y te deja un repaso obligatorio de lo que fallaste; cuando lo termines y vuelvas a tus puntos, lo repites. La racha: cada acierto seguido suma +1 más, hasta +${X.comboMax}; un fallo la corta. Los puntos nunca bajan de 0. Si bajan del mínimo de tu rango, bajas, y lo recuperas al volver a subir (sin repetir el examen). Equivocarse resta en todo: retos, inglés, habla, ejercicios del laboratorio y conversaciones.`)));
+      multa ? fila('Examen suspendido o abandonado', multa, 'menos') : null),
+      X.practicaDiaria ? h('p', { class: 'tenue', style: 'font-size:13px' }, `Para que repetir lo fácil no suba nada: cada ítem paga una vez al día, repetirlo otro día paga el ${Math.round((X.practicaRepetida || 1) * 100)} % y la práctica diaria tiene tope (código ${X.practicaDiaria.codigo}, inglés ${X.practicaDiaria.ingles}, habla ${X.practicaDiaria.habla}).`) : null,
+      h('p', { class: 'tenue', style: 'font-size:13px' }, `Los puntos de cada rango vienen de tres partes: código (el ${Math.round(N.REPARTO.codigo * 100)} %, con el proyecto), inglés (el ${Math.round(N.REPARTO.ingles * 100)} %) y habla de programador (el ${Math.round(N.REPARTO.habla * 100)} %). Cada parte se para en su tope.`),
+      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Los puntos solo abren el examen. Para subir hay que dominar lo que entra (ejercicios distintos y acierto reciente, no repetir lo mismo), terminar el proyecto y aprobar el examen sin ayuda y sin un solo fallo. Suspender te deja un repaso obligatorio de lo fallado.')));
 }
 function escaleraRangos() {
   const rg = N.rangoActual(P.d);
@@ -724,7 +730,7 @@ function registra(ok) {
   ultimoRes = res; trataPuntos(res, ok);
   if (ok && reto.tipo === 'pieza') ls.set('pieza-aciertos', ls.get('pieza-aciertos', 0) + 1);
   if (res.cinturon) U.celebra(res.cinturon, `Dominaste «${D.temas.find(t => t.id === reto.tema).titulo}». Siguiente tema: «${temaActual().titulo}».`);
-  else if (res.metaCumplida) aviso(`Meta de hoy cumplida: ${P.d.ajustes.meta} retos. +${N.PUNTOS.meta} puntos.`);
+  else if (res.metaCumplida) aviso(`Meta de hoy cumplida: ${P.d.ajustes.meta} retos.${N.PUNTOS.meta ? ` +${N.PUNTOS.meta} puntos.` : ' ¡Bien hecho!'}`);
 }
 function responde(k) { if (respondido || !reto) return; respondido = true; elegida = k; registra(k === reto.correcta); PINTA.retos(); }
 const letraOpcion = k => h('span', { class: 'letra', 'aria-hidden': 'true' }, String(k + 1));

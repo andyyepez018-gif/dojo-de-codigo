@@ -106,7 +106,7 @@ raiz.VistaIngles = function (ctx) {
     if (!ok) st.cola.push({ spec: e.spec, tras: 0 });
     trataPuntos(st.res, ok);
     if (st.res.unidad) { const u = I.porId[e.unidad]; celebraUnidad(N.unidadActual(P.d, I), u); }
-    else if (st.res.metaCumplida) aviso(`Meta de inglés de hoy cumplida: +${N.PUNTOS.metaIngles} puntos.`);
+    else if (st.res.metaCumplida) aviso(`Meta de inglés de hoy cumplida.${N.PUNTOS.metaIngles ? ` +${N.PUNTOS.metaIngles} puntos.` : ' ¡Bien hecho!'}`);
     // Al responder, se oye la frase o la palabra correcta (el toque permite hablar)
     if (Voz.sale && autoVoz() && e.tipo !== 'error' && e.tipo !== 'habla' && e.en) Voz.decir(e.en, { lento: lento() });
     PINTA();
