@@ -535,8 +535,10 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
 
   console.log('18. Estudio intensivo: guía desde cero, laboratorio libre, diccionario, chuleta y prueba, sin puntos');
   ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, { v: 2, bienvenida: true, puntos: 777 }));
-  const puntosAhora = () => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).puntos);
-  await p.goto(URL + '#estudio'); await p.waitForSelector('.lenguajes-estudio');
+  /* Los puntos que muestra la app (ya migrados), no la cifra cruda inyectada: estudiar guarda en el perfil lo leído */
+  const puntosAhora = async () => Number((await p.textContent('#rango-lateral .rango-texto small')).replace(/\D/g, ''));
+  let puntosEst0 = null;
+  await p.goto(URL + '#estudio'); await p.waitForSelector('.lenguajes-estudio'); puntosEst0 = await puntosAhora();
   ok('Estudio está en el menú y ofrece los lenguajes de programación y los web', await p.locator('#menu-lateral a[href="#estudio"]').count() === 1 && await p.locator('.lenguaje-estudio').count() === require('../estudio.js').LANGS.length + require('../web.js').LANGS.length);
   await p.locator('.lenguaje-estudio', { hasText: 'PSeInt' }).click(); await p.waitForSelector('.capitulos');
   ok('la guía de PSeInt tiene 12 capítulos', await p.locator('.capitulo').count() === 12);
@@ -632,7 +634,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('el laboratorio libre ejecuta con datos', /21/.test(await p.textContent('#estudio-consola')));
   await p.fill('#estudio-editor', 'Escribir "sin cerrar'); await p.click('#estudio-ejecutar');
   ok('y explica los errores', /Error en la línea 1/.test(await p.textContent('#estudio-consola')));
-  ok('nada de lo estudiado cambia los puntos', await puntosAhora() === 777);
+  ok('nada de lo estudiado cambia los puntos', puntosEst0 !== null && await puntosAhora() === puntosEst0, [puntosEst0, await puntosAhora()]);
   await p.screenshot({ path: path.join(CAPTURAS, '31-estudio-lab.png') });
   await c.close();
 

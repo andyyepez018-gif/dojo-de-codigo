@@ -581,5 +581,9 @@ ok('R53 · web respeta la reserva del proyecto de ascenso', cobro.delta === T.co
 ok('R54 · el alcance acumulado de élite conserva todos los bancos básicos', N.RANGOS.at(-1).examen.temas === D.temas.length &&
   N.RANGOS.at(-1).examen.unidades === I.unidades.length && N.RANGOS.at(-1).examen.bloques === J.bloques.length);
 
+{ // Estudio en el perfil: se conserva lo válido y se descarta lo raro (claves, tipos y tamaño)
+  const e = N.normaliza({ v: 4, estudio: { 'estudio-leidos-py': { empezar: true, '<x>': true, largo: 'x'.repeat(41) }, 'mal key!': { a: 1 }, 'web-eval-js': 87, lista: [1] } }, D, I, J).estudio;
+  ok('d.estudio conserva lo válido y descarta lo raro', JSON.stringify(e) === JSON.stringify({ 'estudio-leidos-py': { empezar: true }, 'web-eval-js': 87 }), e);
+}
 console.log(bien + ' bien, ' + mal + ' mal');
 process.exit(mal ? 1 : 0);

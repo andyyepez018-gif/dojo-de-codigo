@@ -1470,7 +1470,17 @@ function alLogro(x) {
 }
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
-const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+/* Lo de Estudio que antes solo vivía en el aparato ahora va en el perfil (d.estudio, se guarda en la cuenta).
+   La primera vez que se lee una clave que aún está solo en el aparato, se pasa al perfil. */
+const lsPerfil = {
+  get(k, def) {
+    const e = P.d.estudio || (P.d.estudio = {});
+    if (!(k in e)) { const viejo = ls.get(k, undefined); if (viejo !== undefined && viejo !== null) { e[k] = viejo; P.cambio(); } }
+    return k in e ? e[k] : def;
+  },
+  set(k, v) { const e = P.d.estudio || (P.d.estudio = {}); if (v === null || v === undefined) delete e[k]; else e[k] = v; P.cambio(); }
+};
+const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.estudio = () => VS.pinta();
 const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();

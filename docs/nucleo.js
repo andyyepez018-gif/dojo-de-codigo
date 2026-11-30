@@ -172,7 +172,7 @@ const entero = (x, min = 0, max = 1e9) => { x = Math.round(Number(x)); return Nu
 
 function NUEVO() {
   return {
-    v: 4, actualizado: 0, puntos: 0, rangoMax: 0, combo: 0, dias: {}, temas: {}, ejercicios: {}, tarjetas: {}, html: {}, bienvenida: false,
+    v: 4, actualizado: 0, estudio: {}, puntos: 0, rangoMax: 0, combo: 0, dias: {}, temas: {}, ejercicios: {}, tarjetas: {}, html: {}, bienvenida: false,
     ingles: { unidades: {}, tarjetas: {} }, jerga: { bloques: {}, tarjetas: {} }, examenes: { legado: 0, historial: [], repaso: [] }, escritos: {}, proyectos: {},
     premios: {}, web: { hechos: {}, pasos: {}, evaluaciones: {} }, logros: {}, retencion: {}, practica: null,
     porLang: { ps: { retos: 0, aciertos: 0 }, py: { retos: 0, aciertos: 0 }, cpp: { retos: 0, aciertos: 0 } },
@@ -338,11 +338,27 @@ function limpiaEvidencias(n, d, D, I, J, hoy) {
 /* Devuelve un progreso limpio a partir de cualquier cosa guardada (versiones 1 a 3, un código
    pegado o datos dañados). Lo que no se reconoce se descarta; nada puede romper la app.
    I (el curso de inglés) es opcional: sin él, el progreso de inglés se conserva solo si tiene buena forma. */
+/* Estudio (capítulos leídos, programas guiados, capítulos personalizados, notas de evaluaciones web): solo
+   para recordarlo en la cuenta; no da puntos ni cuenta para el rango. Se valida la forma y el tamaño. */
+function limpiaEstudio(e) {
+  const out = {};
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return out;
+  for (const [k, v] of Object.entries(e).slice(0, 200)) {
+    if (!/^[\w-]{1,60}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) { out[k] = v; continue; }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const o = {};
+    for (const [a, b] of Object.entries(v).slice(0, 500)) if (/^[\w-]{1,80}$/.test(a) && (b === true || (typeof b === 'number' && Number.isFinite(b)) || (typeof b === 'string' && b.length <= 40))) o[a] = b;
+    out[k] = o;
+  }
+  return out;
+}
 function normaliza(d, D, I, J) {
   if (D && I && J) CONT = { D, I, J };   // para comprobar lo que hay que dominar antes de cada examen
   const n = NUEVO(); if (!d || typeof d !== 'object' || Array.isArray(d)) { tramoDe(n); return n; }
   const hoy = hoyClave();
   n.actualizado = entero(d.actualizado, 0, 1e15); n.puntos = entero(d.puntos);
+  n.estudio = limpiaEstudio(d.estudio);
   const ex = d.examenes && typeof d.examenes === 'object' && !Array.isArray(d.examenes) ? d.examenes : null;
   const rangoValido = k => Number.isInteger(k) && k >= 0 && k < RANGOS.length;
   if ([1, 2, 3].includes(d.v)) recuperaEscalera(d, n, ex);

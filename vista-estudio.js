@@ -6,6 +6,7 @@
 raiz.VistaEstudio = function (ctx) {
   const { D, G, W, M, U, ir, aviso, abrirLab, vista } = ctx;
   const { $, h, ls, NL, bloqueCodigo, salidaBloque } = U;
+  const lp = ctx.lsPerfil || ls;   // lo que se ha leído o completado va en el perfil (cuenta); los borradores, en el aparato
   const st = { lang: ls.get('estudio-lang', null), modo: 'inicio', cap: 0, busca: '', prueba: null, practica: {}, personal: null, chat: {}, guiado: null, guias: {} };
   const Pz = ctx.Personalizado || raiz.Personalizado, Ar = ctx.Armar || raiz.Armar;
   /* Las guías de programación (estudio.js) y las web (web.js: HTML, CSS, JavaScript y PHP) */
@@ -15,8 +16,8 @@ raiz.VistaEstudio = function (ctx) {
   const VA = ctx.avanzado || null;
   const dic = l => esWeb(l) ? WB.diccionario(l) : G.diccionario(l);
   const guia = () => GUIAS[st.lang];
-  const leidos = () => ls.get('estudio-leidos-' + st.lang, {});
-  const marcaLeido = id => { const x = leidos(); if (!x[id]) { x[id] = true; ls.set('estudio-leidos-' + st.lang, x); } };
+  const leidos = () => lp.get('estudio-leidos-' + st.lang, {});
+  const marcaLeido = id => { const x = leidos(); if (!x[id]) { x[id] = true; lp.set('estudio-leidos-' + st.lang, x); } };
   /* Cada cambio de pantalla dentro de la guía queda en el historial: el botón «atrás» del móvil o del
      navegador vuelve al capítulo (o a la pantalla) de antes en vez de salir de la sección. */
   const foto = () => ({ modo: st.modo, cap: st.cap, lang: st.lang, personal: st.personal, guiado: st.guiado });
@@ -108,7 +109,7 @@ raiz.VistaEstudio = function (ctx) {
   }
 
   /* ═══════ Cómo armar un programa: el método (6 pasos), las piezas y programas guiados ═══════ */
-  const hechosArmar = () => ls.get('armar-hechos-' + st.lang, {}) || {};
+  const hechosArmar = () => lp.get('armar-hechos-' + st.lang, {}) || {};
   const nombrePieza = id => (Ar.pieza(id) || {}).nombre || id;
   function accesoArmar() {
     if (!Ar) return null;
@@ -197,7 +198,7 @@ raiz.VistaEstudio = function (ctx) {
     }
     // 5 y 6. Escribirlo y probarlo
     if (s.paso >= 5) {
-      const comprueba = () => { if (!s.codigo.trim()) { aviso('Escribe tu programa primero.'); return; } s.res = W.corrige(s.codigo, l, g.pruebas, D); if (s.res.ok) { const x = hechosArmar(); x[g.id] = true; ls.set('armar-hechos-' + l, x); } s.paso = 6; re(); };
+      const comprueba = () => { if (!s.codigo.trim()) { aviso('Escribe tu programa primero.'); return; } s.res = W.corrige(s.codigo, l, g.pruebas, D); if (s.res.ok) { const x = hechosArmar(); x[g.id] = true; lp.set('armar-hechos-' + l, x); } s.paso = 6; re(); };
       const pon = () => { s.codigo = Ar.esqueleto(g, l, s.orden); ls.set('armar-codigo-' + clave, s.codigo); re(); };
       const sig = Ar.GUIADOS[Ar.GUIADOS.indexOf(g) + 1];
       bloques.push(tarjeta(5, 'Tradúcelo paso a paso y pruébalo',
@@ -218,8 +219,8 @@ raiz.VistaEstudio = function (ctx) {
   /* ═══════ Capítulo personalizado: hecho con el material de clase, con Claude de profesor ═══════ */
   const REGLAS_PROFE = 'Eres el profesor particular de un alumno que está aprendiendo PSeInt desde cero, con el material de su clase. Hablas en español sencillo, de tú, con frases cortas, sin saludos ni felicitaciones y sin formato Markdown (nada de asteriscos, almohadillas ni bloques de código con comillas invertidas: el código va en líneas aparte, tal cual). Usa la sintaxis exacta de PSeInt: Algoritmo … FinAlgoritmo, Definir x Como Entero, Dimension m[2,2], Para i <- 1 Hasta 2 Hacer … FinPara, Si … Entonces … SiNo … FinSi, MOD, Leer, Escribir. En PSeInt las posiciones empiezan en 1 y en m[i,j] primero va la fila y luego la columna. Si te pide la solución de un ejercicio, primero dale una pista y pregúntale qué ha probado; si insiste, dásela explicada línea por línea. Responde en 3 a 8 frases salvo que te pida más, y termina, cuando tenga sentido, con una pregunta corta para comprobar que lo entendió.';
   const todosEj = () => [...G.MATRIZ_EJ, ...G.MATRIZ_EXTRA];
-  const leidosP = id => ls.get('personal-leidos-' + id, {}) || {};
-  const aprobadosP = id => ls.get('personal-ok-' + id, {}) || {};
+  const leidosP = id => lp.get('personal-leidos-' + id, {}) || {};
+  const aprobadosP = id => lp.get('personal-ok-' + id, {}) || {};
   function accesoPersonales() {
     if (!Pz || !Pz.capitulos.length) return null;
     return h('section', { class: 'tarjeta', id: 'personales' }, h('span', { class: 'etiqueta' }, 'Capítulo personalizado'), h('h2', null, 'Hecho con el material de tu clase'),
@@ -236,7 +237,7 @@ raiz.VistaEstudio = function (ctx) {
     const l = leidosP(c.id), okEj = aprobadosP(c.id), ejs = c.ejercicios.map(id => todosEj().find(e => e.id === id)).filter(Boolean);
     const leidas = c.secciones.filter(s => l[s.id]).length, hechos = ejs.filter(e => okEj[e.id]).length;
     const ve = id => { const x = document.getElementById(id); if (x) x.scrollIntoView({ behavior: U.reduceMovimiento && U.reduceMovimiento() ? 'auto' : 'smooth', block: 'start' }); };
-    const entendida = s => h('button', { class: 'btn chico ' + (l[s.id] ? 'hecho' : ''), 'aria-pressed': String(!!l[s.id]), onclick: () => { const x = leidosP(c.id); if (x[s.id]) delete x[s.id]; else x[s.id] = true; ls.set('personal-leidos-' + c.id, x); pinta(); } }, l[s.id] ? '✓ Entendido' : 'Marcar como entendido');
+    const entendida = s => h('button', { class: 'btn chico ' + (l[s.id] ? 'hecho' : ''), 'aria-pressed': String(!!l[s.id]), onclick: () => { const x = leidosP(c.id); if (x[s.id]) delete x[s.id]; else x[s.id] = true; lp.set('personal-leidos-' + c.id, x); pinta(); } }, l[s.id] ? '✓ Entendido' : 'Marcar como entendido');
     const explica = s => ctx.botonTutor ? ctx.botonTutor('Explícamelo con Claude', () => `${REGLAS_PROFE}\n\nEl material del capítulo:\n${Pz.contexto(c)}\n\nEl alumno está leyendo la parte «${s.t}». ${s.claude}`) : null;
     return h('div', { class: 'columna personal' }, cabecera(),
       h('section', { class: 'tarjeta portada-estudio' }, h('span', { class: 'etiqueta' }, `Capítulo personalizado · ${NL[c.lang]}`), h('h1', null, c.titulo), h('p', { class: 'tenue' }, c.fuente),
@@ -256,7 +257,7 @@ raiz.VistaEstudio = function (ctx) {
       h('section', { class: 'tarjeta', id: 'p-actividad' }, h('span', { class: 'etiqueta' }, 'Actividad · trabajo individual'), h('h2', null, '8. Ahora es tu turno'),
         h('p', null, 'Resuelve los ejercicios sin copiar una solución. Lee el enunciado, identifica las filas y las columnas y planifica los ciclos antes de escribir. Usa condicionales solo cuando el ejercicio necesite tomar una decisión. Tiempo sugerido: 15 a 20 minutos por ejercicio.'),
         h('p', { class: 'tenue' }, 'Los 4 primeros son los de la presentación; del 5 al 7, los «ejemplos cotidianos» convertidos en ejercicios. Cada uno se corrige ejecutándolo con dos grupos de datos y con la rúbrica de 5 puntos de tu profesor. Escríbelos completos, con Algoritmo y FinAlgoritmo.'),
-        ...ejs.map(e => practicaMatriz(e, { tutor: true, alAprobar: id => { const x = aprobadosP(c.id); x[id] = true; ls.set('personal-ok-' + c.id, x); } }))),
+        ...ejs.map(e => practicaMatriz(e, { tutor: true, alAprobar: id => { const x = aprobadosP(c.id); x[id] = true; lp.set('personal-ok-' + c.id, x); } }))),
       h('section', { class: 'tarjeta', id: 'p-evaluacion' }, h('span', { class: 'etiqueta' }, 'Criterios de evaluación'), h('h2', null, '9. ¿Cómo se revisa la actividad?'),
         h('table', { class: 'chuleta rubrica-tabla' }, h('thead', null, h('tr', null, h('th', null, 'Criterio'), h('th', null, 'Qué se mira'), h('th', null, 'Puntos'))),
           h('tbody', null, ...c.rubrica.map(([t, d]) => h('tr', null, h('td', null, h('b', null, t)), h('td', null, d), h('td', { class: 'num' }, '1.0'))), h('tr', null, h('td', null, h('b', null, 'Total')), h('td', null, ''), h('td', { class: 'num' }, h('b', null, '5.0'))))),
@@ -462,7 +463,7 @@ raiz.VistaEstudio = function (ctx) {
       WB ? h('div', { class: 'lenguajes-estudio web' }, ...WB.LANGS.map(tarjetaLenguaje)) : null);
   }
   function tarjetaLenguaje(l) {
-    const g = GUIAS[l], n = Object.keys(ls.get('estudio-leidos-' + l, {})).length;
+    const g = GUIAS[l], n = Object.keys(lp.get('estudio-leidos-' + l, {})).length;
     return h('button', { class: 'tarjeta acceso lenguaje-estudio', onclick: () => { st.lang = l; ls.set('estudio-lang', l); ir_('idioma'); } }, h('b', null, g.nombre), h('span', { class: 'tenue' }, g.intro.split('.')[0] + '.'), h('span', { class: 'insignia num' }, `${n} de ${g.capitulos.length} capítulos`));
   }
 
