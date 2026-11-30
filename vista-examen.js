@@ -14,6 +14,8 @@ raiz.VistaExamen = function (ctx) {
   const langEscribir = () => st.langEsc || (LANGS.includes(P.d.ajustes.lang) ? P.d.ajustes.lang : 'py');
   const chipsLang = (valor, al, etq) => h('div', { class: 'chips', role: 'group', 'aria-label': etq }, ...LANGS.map(l => h('button', { class: 'chip', 'aria-pressed': String(valor === l), onclick: () => al(l) }, NL[l])));
   const EN_CURSO = 'examen-en-curso';
+  /* Tipos de pregunta de los rangos 6 en adelante (examen-extra.js) */
+  const XE = raiz.ExamenExtra ? raiz.ExamenExtra({ U, D, M: raiz.Motor, W, NL, st, langEscribir: () => langEscribir(), siguiente: () => siguiente(), corrigeRepaso: () => corrigeRepaso(), pinta: () => pinta() }) : { es: () => false, prepara: async () => true };
   // Solo para las pruebas automáticas: deja ver el examen en curso
   try { if (localStorage.getItem('dojo-pruebas') === '1') raiz.__examen = () => st; } catch (e) { /* sin almacenamiento */ }
 
@@ -26,6 +28,7 @@ raiz.VistaExamen = function (ctx) {
   }
 
   function generaPregunta(x) {
+    if (XE.es(x.area)) return XE.T[x.area].generar(x);
     if (x.area === 'escribe') {
       const tarea = W.porId[x.spec.tarea]; if (!tarea) return null;
       const spec = Object.assign({}, x.spec, { lang: x.spec.lang || langEscribir() });
@@ -44,7 +47,9 @@ raiz.VistaExamen = function (ctx) {
   function empezar() {
     const ex = N.estadoExamen(P.d); if (!ex || !ex.disponible) { aviso('Este examen todavía no está disponible.'); return; }
     const plan = N.planExamen(D, I, ex.rango, Math.floor(Math.random() * 2147483647), { sale: Voz.sale }, J, W);
+    if (!st.preparado) { st.preparando = true; pinta(); XE.prepara(plan).then(() => { st.preparando = false; st.preparado = true; empezar(); st.preparado = false; }, e => { st.preparando = false; pinta(); aviso(e.message, 7000); }); return; }
     const preguntas = plan.map(generaPregunta).filter(Boolean);
+    if (preguntas.length !== plan.length) { aviso('No se pudo preparar el examen completo (falta contenido de este rango). No cuenta como intento.', 6000); return; }
     Object.assign(st, { fase: 'preguntas', k: ex.rango, preguntas, i: 0, resp: null, armado: [], res: null });
     ls.set(EN_CURSO, { rango: ex.rango, total: preguntas.length, inicio: Date.now(), plan: preguntas.map(q => ({ area: q.area, spec: q.spec })) });
     pinta(); window.scrollTo(0, 0); hablaSiToca();
@@ -55,6 +60,7 @@ raiz.VistaExamen = function (ctx) {
   /* ── Corregir (solo al final) ── */
   function esCorrecta(q) {
     const v = q.resp; if (v === null || v === undefined) return false;
+    if (XE.es(q.area)) return XE.T[q.area].corrige(q);
     if (q.area === 'escribe') return W.corrige(v, q.lang, q.tarea.pruebas, D).ok;
     if (q.area === 'codigo') {
       const r = q.r;
@@ -75,8 +81,11 @@ raiz.VistaExamen = function (ctx) {
     if (st.i + 1 < st.preguntas.length) { st.i++; st.resp = null; st.armado = []; pinta(); hablaSiToca(); const t = $('#v-examen .pregunta'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); return; }
     terminar();
   }
-  function terminar(abandonado = false) {
-    st.preguntas.forEach(q => { q.ok = esCorrecta(q); });
+  async function terminar(abandonado = false) {
+    if (!abandonado) { st.corrigiendo = true; pinta(); }
+    const oks = abandonado ? st.preguntas.map(() => false) : await Promise.all(st.preguntas.map(q => Promise.resolve().then(() => esCorrecta(q)).catch(() => false)));
+    st.corrigiendo = false;
+    st.preguntas.forEach((q, k) => { q.ok = !!oks[k]; });
     const bien = abandonado ? 0 : st.preguntas.filter(q => q.ok).length, total = st.preguntas.length;
     ls.set(EN_CURSO, null);
     const fallos = st.preguntas.filter(q => abandonado || !q.ok).map(q => ({ area: q.area, spec: q.spec }));
@@ -89,7 +98,7 @@ raiz.VistaExamen = function (ctx) {
   /* Llamada por la app al cambiar de pantalla: salir a mitad es abandonar */
   function salir() {
     if (st.fase === 'resultado' || st.fase === 'repaso' || st.fase === 'proyecto') { st.fase = 'intro'; return; }
-    if (st.fase !== 'preguntas') return;
+    if (st.fase !== 'preguntas' || st.corrigiendo) return;   // mientras se corrige, el examen ya está entregado
     Voz.callar(); terminar(true);
     aviso('Saliste del examen: cuenta como suspendido y resta puntos. Repasa y vuelve a intentarlo.', 5500);
   }
@@ -166,9 +175,9 @@ raiz.VistaExamen = function (ctx) {
     if (e.tipo === 'profesional') return [h('h2', null, '¿Cómo lo dice un profesional?'), h('p', { class: 'situacion' }, e.situacion), opciones(e.opciones)];
     return [h('h2', null, 'Dilo en inglés profesional'), h('p', { class: 'situacion' }, e.situacion), h('p', { class: 'es-grande' }, '«' + e.es + '»'), opciones(e.opciones, false, null, ing)];
   }
-  const NOMBRE_AREA = { codigo: 'Código', ingles: 'Inglés', habla: 'Habla de programador', escribe: 'Escribir código' };
-  const cuerpoDe = q => (q.area === 'escribe' ? cuerpoEscribe(q) : q.area === 'codigo' ? cuerpoCodigo(q.r) : q.area === 'habla' ? cuerpoHabla(q.e) : cuerpoIngles(q.e));
-  const insigniaLang = q => (q.area === 'codigo' ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : q.area === 'escribe' ? h('span', { class: 'insignia ai' }, NL[q.lang]) : null);
+  const NOMBRE_AREA = { codigo: 'Código', ingles: 'Inglés', habla: 'Habla de programador', escribe: 'Escribir código', lectura: 'Leer código', 'escribe-av': 'Escribir código', web: 'Desarrollo web', test: 'Conocimientos', algoritmo: 'Algoritmos' };
+  const cuerpoDe = q => XE.es(q.area) ? XE.T[q.area].cuerpo(q) : (q.area === 'escribe' ? cuerpoEscribe(q) : q.area === 'codigo' ? cuerpoCodigo(q.r) : q.area === 'habla' ? cuerpoHabla(q.e) : cuerpoIngles(q.e));
+  const insigniaLang = q => q.lang && XE.es(q.area) ? h('span', { class: 'insignia ai' }, NL[q.lang] || q.lang) : q.r && XE.es(q.area) ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : (q.area === 'codigo' ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : q.area === 'escribe' ? h('span', { class: 'insignia ai' }, NL[q.lang]) : null);
   function vistaPregunta() {
     const q = actual(), n = st.preguntas.length, R = N.RANGOS[st.k];
     const partes = cuerpoDe(q);
@@ -186,6 +195,7 @@ raiz.VistaExamen = function (ctx) {
 
   /* ── Resultado ── */
   function correctaTexto(q) {
+    if (XE.es(q.area)) return XE.T[q.area].solucion(q);
     if (q.area === 'escribe') return `Una solución en ${NL[q.lang]} (hay muchas formas correctas):\n${q.tarea.sol[q.lang]}`;
     if (q.area === 'codigo') {
       const r = q.r;
@@ -201,6 +211,7 @@ raiz.VistaExamen = function (ctx) {
     return 'Era: ' + e.opciones[e.correcta] + (e.en && e.tipo !== 'palabra' && e.tipo !== 'escucha' ? ` (${e.en})` : '');
   }
   function queEra(q) {
+    if (XE.es(q.area)) return XE.T[q.area].que(q);
     if (q.area === 'escribe') return `Escríbelo tú · ${NL[q.lang]} · ${D.temas.find(t => t.id === q.tarea.tema).titulo}`;
     if (q.area === 'codigo') return `${D.NOMBRE_TIPO[q.r.tipo]} · ${NL[q.r.lang]} · ${D.temas.find(t => t.id === q.r.tema).titulo}`;
     if (q.area === 'habla') return `${J.NOMBRE_TIPO[q.e.tipo]} · habla de programador, bloque ${J.porId[q.e.bloque].n}`;
@@ -209,7 +220,7 @@ raiz.VistaExamen = function (ctx) {
   function vistaResultado() {
     const r = st.res, R = N.RANGOS[st.k], nota = Math.round(r.bien / r.total * 100), minimo = Math.round(R.examen.nota * 100);
     const fallos = st.preguntas.filter(q => !q.ok);
-    const cod = st.preguntas.filter(q => q.area === 'codigo'), ing = st.preguntas.filter(q => q.area === 'ingles'), hab = st.preguntas.filter(q => q.area === 'habla');
+    const cod = st.preguntas.filter(q => q.area !== 'ingles' && q.area !== 'habla'), ing = st.preguntas.filter(q => q.area === 'ingles'), hab = st.preguntas.filter(q => q.area === 'habla');
     const ex = N.estadoExamen(P.d);
     return h('div', { class: 'columna' },
       h('section', { class: 'tarjeta resultado-examen ' + (r.aprobado ? 'aprobado' : 'suspendido'), role: 'status' },
@@ -324,8 +335,8 @@ raiz.VistaExamen = function (ctx) {
     Object.assign(st, { fase: 'repaso', preguntas: [q], i: 0, resp: null, armado: [], corregida: null }); return true;
   }
   function empiezaRepaso() { if (vista() !== 'examen') ir('examen'); if (preparaRepaso()) { pinta(); window.scrollTo(0, 0); hablaSiToca(); } else pinta(); }
-  function corrigeRepaso() {
-    const q = actual(); q.resp = st.resp; q.ok = esCorrecta(q);
+  async function corrigeRepaso() {
+    const q = actual(); q.resp = st.resp; q.ok = !!(await Promise.resolve().then(() => esCorrecta(q)).catch(() => false));
     const r = N.registraRepasoExamen(P.d, 0, q.ok); st.corregida = r; trataPuntos(r, q.ok); pinta();
   }
   function vistaRepaso() {
@@ -348,7 +359,9 @@ raiz.VistaExamen = function (ctx) {
     const el = $('#v-examen'); if (!el) return;
     const foco = document.activeElement && document.activeElement.id;
     el.textContent = '';
-    if (st.fase === 'preguntas' && actual()) { el.append(vistaPregunta()); st.pintada = actual(); }
+    if (st.corrigiendo) el.append(h('div', { class: 'columna' }, h('section', { class: 'tarjeta', role: 'status' }, h('h1', null, 'Corrigiendo…'), h('p', { class: 'tenue' }, 'Se ejecuta cada respuesta con sus pruebas. No cierres la app.'))));
+    else if (st.preparando) el.append(h('div', { class: 'columna' }, h('section', { class: 'tarjeta', role: 'status' }, h('h1', null, 'Preparando el examen…'), h('p', { class: 'tenue' }, 'Cargando lo necesario para ejecutar tus respuestas (la primera vez puede tardar).'))));
+    else if (st.fase === 'preguntas' && actual()) { el.append(vistaPregunta()); st.pintada = actual(); }
     else if (st.fase === 'resultado' && st.res) el.append(vistaResultado());
     else if (st.fase === 'repaso' && actual()) { el.append(vistaRepaso()); st.pintada = actual(); }
     else if (st.fase === 'proyecto' && W.proyectoDe(st.k)) el.append(vistaProyecto());
@@ -359,7 +372,7 @@ raiz.VistaExamen = function (ctx) {
   document.addEventListener('keydown', ev => {
     if (vista() !== 'examen' || (st.fase !== 'preguntas' && !(st.fase === 'repaso' && !st.corregida)) || ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('.capa')) return;
     if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
-    const q = actual(); if (!q || q.area === 'escribe') return; const ops = q.area === 'codigo' ? (!['error', 'ordenar', 'completa'].includes(q.r.tipo) ? q.r.opciones : null) : q.e.opciones;
+    const q = actual(); if (!q || q.area === 'escribe' || q.area === 'escribe-av' || q.area === 'web' || q.area === 'algoritmo') return; const ops = XE.es(q.area) ? (XE.T[q.area].opciones ? XE.T[q.area].opciones(q) : null) : q.area === 'codigo' ? (!['error', 'ordenar', 'completa'].includes(q.r.tipo) ? q.r.opciones : null) : q.e.opciones;
     if (ops && /^[1-4]$/.test(ev.key) && +ev.key <= ops.length) { ev.preventDefault(); st.resp = +ev.key - 1; pinta(); }
     else if (ev.key === 'Enter' && st.resp !== null && !(ev.target.closest && ev.target.closest('button'))) { ev.preventDefault(); if (st.fase === 'repaso') corrigeRepaso(); else siguiente(); }
   });

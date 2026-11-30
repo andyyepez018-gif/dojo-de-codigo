@@ -11,7 +11,7 @@ import hashlib, json, re, shutil, subprocess, sys, pathlib
 
 raiz = pathlib.Path(__file__).parent
 docs = raiz / 'docs'
-SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-estudio-web.js', 'vista-estudio.js', 'vista-examen.js', 'app.js']
+SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-estudio-web.js', 'vista-estudio.js', 'examen-extra.js', 'vista-examen.js', 'app.js']
 PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo', 'ide', 'ejecutor-web']
 
 if '--sin-pruebas' not in sys.argv:

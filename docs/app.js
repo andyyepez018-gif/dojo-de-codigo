@@ -546,7 +546,7 @@ function tarjetaBienvenida() {
     h('ol', { class: 'pasos' },
       h('li', null, h('b', null, 'En cualquier rato libre, '), 'elige cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te prepara la práctica. Y cada vez que le escribas a Claude, practica hasta que te conteste en vez de abrir TikTok.'),
       h('li', null, h('b', null, 'Una vez al día, '), 'haz un bloque de foco: lee la lección y escribe el ejercicio en el laboratorio.'),
-      h('li', null, h('b', null, 'Cada acierto suma puntos y cada fallo resta. '), 'Con los puntos se abre el examen de cada rango; apruébalo sin ayuda y subes. Son diez rangos, de Aprendiz a Ingeniero de élite. Y cada tema que dominas te da un cinturón.'),
+      h('li', null, h('b', null, 'Cada acierto suma puntos y cada fallo resta. '), 'Los puntos solo abren el examen: para subir de rango hay que demostrar que dominas lo que pide y aprobarlo sin ayuda. Son ' + N.RANGOS.length + ' rangos, de ' + N.RANGOS[0].n + ' a ' + N.RANGOS[N.RANGOS.length - 1].n + ', y cada uno significa que sabes hacer lo que dice su nombre. Y cada tema que dominas te da un cinturón.'),
       h('li', null, h('b', null, 'Y también inglés: '), 'el que usan los programadores, desde cero, para entenderlo y hablarlo.')),
     h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Qué quieres practicar'), chips('lang', [['mezcla', 'Los tres'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']])),
     h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Retos al día'), chips('meta', [[10, '10'], [20, '20'], [30, '30']])),
@@ -594,7 +594,7 @@ PINTA.hoy = function () {
       ex && ex.disponible ? h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('examen') }, `Hacer el examen de «${ex.nombre}»`))
         : ex && rg.i === P.d.rangoMax ? h('div', { class: 'fila' }, h('button', { class: 'btn chico', id: 'ver-requisitos', onclick: () => ir('examen') }, 'Ver qué me falta para el examen')) : null)
       : h('p', null, 'Estás en la cima. Sigue practicando: si los puntos bajan de 30.000, bajas de rango.'),
-    h('details', { class: 'desplegable' }, h('summary', null, 'Los 10 rangos y cómo se ganan los puntos'), escaleraRangos(), tablaPuntos()));
+    h('details', { class: 'desplegable' }, h('summary', null, `Los ${N.RANGOS.length} rangos y cómo se ganan los puntos`), escaleraRangos(), tablaPuntos()));
   const rango = h('section', { class: 'tarjeta' },
     h('div', { class: 'entre' }, h('div', { class: 'fila' }, cinturon(i), h('h2', null, 'Cinturón: ' + CINTURONES[i].n)), h('span', { class: 'insignia num' }, `${i} de ${D.temas.length} temas`)),
     i >= 10 ? h('p', null, 'Dominaste los 10 temas. Ya sabes lo básico de los tres lenguajes: toca hacer un proyecto pequeño tuyo.')
@@ -1224,7 +1224,7 @@ PINTA.lab = function () {
       h('div', { class: 'fila' }, h('button', { class: 'btn plano', onclick: () => abrirTema(x.tema.id) }, 'Ver la lección'), h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: lab.lang }) }, 'Salir al espacio libre')))
     : h('div', { class: 'tarjeta' }, h('h1', null, 'Laboratorio'),
       h('p', { class: 'tenue' }, `Espacio libre para escribir ${NL[lab.lang]} y ejecutarlo aquí mismo, sin instalar nada. Si el programa pide datos, los escribes en la consola. Con «Paso a paso» ves qué hace cada línea y cómo cambian las variables.`),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Entiende lo de un primer curso: variables, decisiones, bucles, arreglos, funciones, texto' + (lab.lang === 'py' ? ', listas y diccionarios' : lab.lang === 'cpp' ? ', vector y string' : '') + '. Para programas grandes, instala el lenguaje en tu PC.'));
+      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Entiende variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'py' ? ', listas, diccionarios, conjuntos, excepciones, clases y herencia' : lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos' : '') + '. Para programas de varios archivos usa «Proyectos»' + (lab.lang === 'py' ? ', que también tiene Python completo (CPython).' : '.')));
   if (lab.modo === 'traza' && lab.traza) { el.append(h('div', { class: 'columna' }, tabs, cab, ...vistaTraza().filter(Boolean))); return; }
   editor = U.editor({ valor: codigoInicial(), lang: lab.lang, alCambiar: v => ls.set('borrador-' + claveBorrador(), v), alEjecutar: ejecutar });
   const reiniciar = h('button', { class: 'btn plano', onclick: () => {
