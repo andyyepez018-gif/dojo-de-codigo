@@ -41,9 +41,70 @@ function cambiado(ruta) {
 async function guarda() {
   clearTimeout(tGuardar); if (!st.p) return;
   const p = st.p, t = p.modificado; st.guardado = 'guardando'; pintaEstado();
-  try { await almacen.guarda(p); diario.limpia(p.id, t); if (st.p === p && p.modificado === t) { st.guardado = 'guardado'; pintaEstado(); } }
+  try { await almacen.guarda(p); diario.limpia(p.id, t); programaSubida(p); if (st.p === p && p.modificado === t) { st.guardado = 'guardado'; pintaEstado(); } }
   catch (e) { st.guardado = 'error'; pintaEstado(); aviso('No se pudo guardar el proyecto: ' + (e.message || e) + '. Exporta una copia (.zip) para no perder el trabajo.', 7000); }
 }
+/* ── Copia en la cuenta (Supabase): cada proyecto se sube al guardarse y se baja en los otros aparatos.
+   El aparato es la caché (y funciona sin internet); la cuenta, la copia que no se pierde. Gana la versión
+   más reciente, sin mezclar. Los borrados dejan una marca para llegar a los demás aparatos. ── */
+const nube = dep.nube || null, LIMITE_NUBE = 2800000;
+st.nube = 'local'; st.grandes = new Set();
+const enCuenta = () => !!(nube && nube.activa());
+const estadoNube = e => e && e.codigo === 'sin_tabla' ? 'sin_tabla' : e && e.codigo === 'red' ? 'sin_red' : e && e.codigo === 'sin_sesion' ? 'local' : 'error';
+let tSubida = null;
+function programaSubida(p) { if (!enCuenta()) return; clearTimeout(tSubida); if (st.nube !== 'sin_tabla') st.nube = 'subiendo'; tSubida = setTimeout(() => subeUno(p).then(() => { if (st.nube !== 'grande') st.nube = 'ok'; pintaEstado(); }, e => { st.nube = estadoNube(e); pintaEstado(); }), 1500); }
+async function subeUno(p) {
+  if (JSON.stringify(p).length > LIMITE_NUBE) { st.grandes.add(p.id); if (st.p && st.p.id === p.id) st.nube = 'grande'; return; }
+  st.grandes.delete(p.id); await nube.guardaProyecto(p);
+}
+let sincronizando = null;
+function sincroniza() {
+  if (!enCuenta()) { st.nube = 'local'; pintaEstado(); return Promise.resolve(); }
+  if (sincronizando) return sincronizando;
+  sincronizando = (async () => {
+    let recargar = false; st.nube = 'sincronizando'; pintaEstado();
+    try {
+      /* En un aparato compartido: si ahora entra otra cuenta, los proyectos de la anterior se quitan del aparato
+         (siguen en su cuenta). Lo que había sin cuenta pasa a ser de quien entra. */
+      const yo = nube.usuario(), dueno = ls.get('ide-dueno', null);
+      if (dueno && dueno !== yo) {
+        for (const x of await almacen.lista()) { await almacen.borra(x.id); diario.limpia(x.id); }
+        st.p = null; st.estados.clear(); ls.set('ide-ultimo', null); ls.set('ide-borrados', {}); recargar = true;
+      }
+      ls.set('ide-dueno', yo);
+      const filas = await nube.listaProyectos(), locales = await almacen.lista(), borrados = ls.get('ide-borrados', {}) || {};
+      const plan = IDE.planSincronia(locales.map(x => ({ id: x.id, modificado: x.modificado })), filas.map(f => ({ id: f.id, modificado: Number(f.modificado) || 0, borrado: !!f.borrado })), borrados);
+      for (const id of plan.bajar) {
+        const f = await nube.leeProyecto(id); if (!f || f.borrado) continue;
+        let q; try { q = IDE.sanea(f.datos); } catch (e) { continue; }
+        q.modificado = Number(f.modificado) || q.modificado;
+        if (st.p && st.p.id === id && st.guardado !== 'guardado') continue;   // aquí hay cambios sin guardar: se suben después
+        await almacen.guarda(q); if (st.p && st.p.id === id) { st.p = q; st.estados.clear(); recargar = true; }
+      }
+      for (const id of plan.subir) { const q = await almacen.carga(id); if (q) await subeUno(q); }
+      for (const id of plan.borrarLocal) { await almacen.borra(id); diario.limpia(id); if (st.p && st.p.id === id) { st.p = null; ls.set('ide-ultimo', null); recargar = true; } }
+      for (const id of plan.marcarBorrado) await nube.borraProyecto(id, borrados[id]);
+      for (const id of [...plan.olvidar, ...plan.marcarBorrado]) delete borrados[id];
+      ls.set('ide-borrados', borrados);
+      st.nube = st.p && st.grandes.has(st.p.id) ? 'grande' : 'ok';
+      if (plan.bajar.length || plan.borrarLocal.length) recargar = true;
+    } catch (e) { st.nube = estadoNube(e); }
+    finally { sincronizando = null; }
+    await refrescaLista();
+    if (recargar && contenedor && contenedor.isConnected) pinta(); else pintaEstado();
+  })();
+  return sincronizando;
+}
+/* Borrar un proyecto: del aparato y de la cuenta (si no hay conexión, la marca queda para la próxima vez) */
+/* Antes de cerrar la sesión: guardar y subir lo que falte */
+async function antesDeSalir() { try { await guarda(); clearTimeout(tSubida); if (st.p && enCuenta()) await subeUno(st.p); await sincroniza(); } catch (e) { /* sin conexión: queda en el aparato */ } }
+async function borraProyecto(id) {
+  await almacen.borra(id); diario.limpia(id); if (ls.get('ide-ultimo') === id) ls.set('ide-ultimo', null);
+  if (!enCuenta()) return;
+  const b = ls.get('ide-borrados', {}) || {}; b[id] = Date.now(); ls.set('ide-borrados', b);
+  try { await nube.borraProyecto(id, b[id]); delete b[id]; ls.set('ide-borrados', b); } catch (e) { st.nube = estadoNube(e); }
+}
+window.addEventListener('online', () => { if (contenedor && contenedor.isConnected) sincroniza(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && st.guardado !== 'guardado') { if (st.p && st.p.activo) diario.anota(st.p, st.p.activo); guarda(); } });
 /* Otra pestaña pudo cambiar el mismo proyecto: al volver aquí, si lo guardado es más nuevo y aquí no hay
    cambios pendientes, se carga lo nuevo (así esta pestaña no pisa el trabajo de la otra) */
@@ -455,8 +516,11 @@ const marcaLang = ruta => h('span', { class: 'marca-lang', style: `--c:${COLOR_L
 
 function pintaEstado() {
   const e = $('#ide-estado'); if (!e) return;
-  e.textContent = { guardado: 'Guardado', pendiente: 'Cambios…', guardando: 'Guardando…', error: 'No se pudo guardar' }[st.guardado];
-  e.className = 'ide-estado ' + st.guardado;
+  const local = { guardado: 'Guardado', pendiente: 'Cambios…', guardando: 'Guardando…', error: 'No se pudo guardar' }[st.guardado];
+  const NUBE = { ok: ' · en tu cuenta', subiendo: ' · subiendo a tu cuenta…', sincronizando: ' · sincronizando…', sin_red: ' · sin conexión: se subirá al volver', sin_tabla: ' · solo en este aparato (falta preparar la cuenta)', error: ' · no se pudo subir a tu cuenta', grande: ' · demasiado grande para la cuenta: solo en este aparato', local: enCuenta() ? '' : nube ? ' · solo en este aparato (entra con tu cuenta para guardarlo)' : ' · en este aparato' };
+  e.textContent = local + (st.guardado === 'guardado' ? NUBE[st.nube] || '' : '');
+  e.className = 'ide-estado ' + st.guardado + (st.guardado === 'guardado' && ['sin_tabla', 'error', 'grande'].includes(st.nube) ? ' aviso-nube' : '');
+  e.title = st.nube === 'sin_tabla' ? 'La base de datos de la cuenta aún no tiene la tabla de proyectos (supabase/esquema.sql).' : '';
 }
 function pintaBarra() {
   const b = $('#ide-ejecutar'); if (!b) return;
@@ -635,7 +699,7 @@ function pintaPortada(el) {
   if (st.lista.length) el.append(h('div', { class: 'tarjeta' }, h('h2', null, 'Tus proyectos'),
     h('ul', { class: 'lista-proyectos' }, ...st.lista.map(x => h('li', null,
       h('button', { class: 'proyecto-ide', onclick: () => abreProyecto(x.id) }, h('b', null, x.nombre), h('small', { class: 'tenue' }, `${x.n} archivos · ${fecha(x.modificado)}`)),
-      h('button', { class: 'btn plano chico', 'aria-label': 'Borrar ' + x.nombre, onclick: async () => { if (await confirma(`¿Borrar el proyecto «${x.nombre}»? No se puede deshacer (si quieres, expórtalo antes).`)) { await almacen.borra(x.id); diario.limpia(x.id); if (ls.get('ide-ultimo') === x.id) ls.set('ide-ultimo', null); await refrescaLista(); pinta(); } } }, 'Borrar'))))));
+      h('button', { class: 'btn plano chico', 'aria-label': 'Borrar ' + x.nombre, onclick: async () => { if (await confirma(`¿Borrar el proyecto «${x.nombre}»? Se borra también de tu cuenta y de tus otros aparatos. No se puede deshacer (si quieres, expórtalo antes).`)) { await borraProyecto(x.id); await refrescaLista(); pinta(); } } }, 'Borrar'))))));
 }
 function pinta() {
   const el = contenedor; if (!el) return;
@@ -649,7 +713,7 @@ function pinta() {
     op('Nuevo archivo', () => nuevoArchivo('')), op('Nueva carpeta', () => nuevaCarpeta('')), op('Importar archivos o .zip aquí', () => importa(false)),
     op('Exportar el proyecto (.zip)', exporta), op('Renombrar el proyecto', async () => { const n = await pregunta('Nombre del proyecto', p.nombre); if (n) { p.nombre = n.slice(0, 80); cambiado(); pinta(); } }),
     op('Otros proyectos…', async () => { await guarda(); st.p = null; ls.set('ide-ultimo', null); await refrescaLista(); pinta(); }),
-    op('Borrar el proyecto', async () => { if (await confirma(`¿Borrar el proyecto «${p.nombre}»? No se puede deshacer.`)) { await almacen.borra(p.id); diario.limpia(p.id); st.p = null; ls.set('ide-ultimo', null); await refrescaLista(); pinta(); } }, 'peligro')));
+    op('Borrar el proyecto', async () => { if (await confirma(`¿Borrar el proyecto «${p.nombre}»? Se borra también de tu cuenta y de tus otros aparatos. No se puede deshacer.`)) { const id = p.id; st.p = null; await borraProyecto(id); await refrescaLista(); pinta(); } }, 'peligro')));
   const barra = h('div', { class: 'ide-barra' },
     h('button', { class: 'btn chico icono-solo', 'aria-label': st.explorador ? 'Ocultar el explorador' : 'Mostrar el explorador', 'aria-pressed': String(st.explorador), title: 'Explorador', html: ICO.carpeta, onclick: () => { st.explorador = !st.explorador; ls.set('ide-explorador', st.explorador); pinta(); } }),
     menuProyecto,
@@ -682,8 +746,8 @@ async function mostrar(el) {
   contenedor = el;
   if (!CM && !st.fallo) { el.textContent = ''; el.append(h('p', { class: 'tenue' }, 'Cargando el editor…')); await preparaEditor(); }
   if (contenedor !== el || !el.isConnected) return;
-  if (!st.p) { await refrescaLista(); const u = ls.get('ide-ultimo', null); if (u && st.lista.some(x => x.id === u)) { await abreProyecto(u); return; } }
-  pinta();
+  if (!st.p) { await refrescaLista(); const u = ls.get('ide-ultimo', null); if (u && st.lista.some(x => x.id === u)) { await abreProyecto(u); sincroniza(); return; } }
+  pinta(); sincroniza();
 }
 /* Para abrir un proyecto ya hecho (por ejemplo, un proyecto guiado de las rutas web) */
 async function abreArchivos(nombre, archivos, entrada, guia) { await refrescaLista(); await creaProyecto(nombre, 'vacio', archivos, entrada, guia); }
@@ -708,6 +772,6 @@ window.addEventListener('message', e => {
   if (st.panel === 'consola') pintaPanel();
   if (st.consola.length > 2000) st.consola.splice(0, st.consola.length - 2000);
 });
-return { mostrar, salir, abreArchivos, guarda, _st: st };
+return { mostrar, salir, abreArchivos, guarda, sincroniza, antesDeSalir, todos: async () => { const l = await almacen.lista(); const out = []; for (const x of l) { const q = await almacen.carga(x.id); if (q) out.push(q); } return out; }, restaura: async lista => { let n = 0; for (const x of lista) { try { const q = IDE.sanea(x); await almacen.guarda(q); programaSubida(q); n++; } catch (e) { /* uno dañado: se salta */ } } await refrescaLista(); return n; }, _st: st };
 };
 })(window);

@@ -119,11 +119,33 @@ async function guardaProgreso(datos) {
   const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
   await pide('/rest/v1/progreso?on_conflict=id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal', cuerpo: { id: s.user.id, datos, actualizado: Number(datos && datos.actualizado) || 0, modificado: new Date().toISOString() } });
 }
+/* ── Proyectos del laboratorio (tabla «proyectos»; si aún no existe en Supabase, codigo 'sin_tabla') ── */
+const sinTabla = e => { if (e && (e.codigo === '42P01' || e.codigo === 'PGRST205' || /relation .*proyectos.* does not exist|Could not find the table/i.test(e.message || ''))) e.codigo = 'sin_tabla'; throw e; };
+async function listaProyectos() {
+  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  return (await pide('/rest/v1/proyectos?select=id,nombre,modificado,borrado&order=modificado.desc', { token: await token() }).catch(sinTabla)) || [];
+}
+async function leeProyecto(id) {
+  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  const f = await pide(`/rest/v1/proyectos?id=eq.${encodeURIComponent(id)}&select=datos,modificado,borrado`, { token: await token() }).catch(sinTabla);
+  return f && f[0] ? f[0] : null;
+}
+async function guardaProyecto(p) {
+  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  await pide('/rest/v1/proyectos?on_conflict=usuario,id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
+    cuerpo: { usuario: s.user.id, id: p.id, nombre: String(p.nombre).slice(0, 80) || 'Proyecto', datos: p, modificado: Number(p.modificado) || 0, borrado: false } }).catch(sinTabla);
+}
+/* Borrar deja una marca (sin el contenido) para que el borrado llegue a los demás aparatos */
+async function borraProyecto(id, cuando) {
+  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  await pide('/rest/v1/proyectos?on_conflict=usuario,id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
+    cuerpo: { usuario: s.user.id, id, nombre: 'borrado', datos: {}, modificado: Number(cuando) || Date.now(), borrado: true } }).catch(sinTabla);
+}
 async function borraCuenta() {
   await pide('/rest/v1/rpc/borrar_mi_cuenta', { metodo: 'POST', token: await token(), cuerpo: {} });
   guarda(CLAVE_SESION, null);
 }
 
-const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, borraCuenta, validaRegistro, ErrorCuenta, MENSAJES };
+const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, validaRegistro, ErrorCuenta, MENSAJES };
 if (typeof module !== 'undefined' && module.exports) module.exports = Cuenta; else raiz.Cuenta = Cuenta;
 })(typeof window !== 'undefined' ? window : globalThis);

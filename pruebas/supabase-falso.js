@@ -4,9 +4,9 @@
 const URL_FALSA = 'https://prueba-dojo.supabase.co';
 const ANON = 'anon-de-prueba-' + 'x'.repeat(40);
 async function supabaseFalso(c, opciones = {}) {
-  const sb = { usuarios: new Map(), progreso: new Map(), tokens: new Map(), refrescos: new Map(), llamadas: [], caerRed: false, confirmar: !!opciones.confirmar };
-  let n = 0;
-  const sesion = u => { const t = 'tok-' + (++n), rt = 'ref-' + n; sb.tokens.set(t, u.id); sb.refrescos.set(rt, u.id); return { access_token: t, refresh_token: rt, expires_in: 3600, token_type: 'bearer', user: { id: u.id, email: u.email, user_metadata: u.meta } }; };
+  const sb = opciones.sb || { usuarios: new Map(), progreso: new Map(), proyectos: new Map(), sinTablaProyectos: !!opciones.sinTablaProyectos, tokens: new Map(), refrescos: new Map(), llamadas: [], caerRed: false, confirmar: !!opciones.confirmar };
+  sb.n = sb.n || 0;   // compartido si varios contextos (aparatos) usan el mismo backend
+  const sesion = u => { const t = 'tok-' + (++sb.n), rt = 'ref-' + sb.n; sb.tokens.set(t, u.id); sb.refrescos.set(rt, u.id); return { access_token: t, refresh_token: rt, expires_in: 3600, token_type: 'bearer', user: { id: u.id, email: u.email, user_metadata: u.meta } }; };
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type, prefer', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' };
   const json = (route, status, body) => route.fulfill({ status, headers: Object.assign({ 'Content-Type': 'application/json' }, cors), body: body === undefined ? '' : JSON.stringify(body) });
   await c.route(URL_FALSA + '/**', async route => {
@@ -46,8 +46,26 @@ async function supabaseFalso(c, opciones = {}) {
       if (cuerpo.id !== yo) return json(route, 403, { code: '42501', message: 'new row violates row-level security policy' });
       sb.progreso.set(yo, { datos: cuerpo.datos, actualizado: cuerpo.actualizado }); return json(route, 201);
     }
+    /* Proyectos del laboratorio: clave (usuario, id); cada uno solo ve y cambia los suyos */
+    if (ruta === '/rest/v1/proyectos') {
+      if (sb.sinTablaProyectos) return json(route, 404, { code: 'PGRST205', message: "Could not find the table 'public.proyectos' in the schema cache" });
+      const mios = [...sb.proyectos.values()].filter(x => x.usuario === yo);
+      if (metodo === 'GET') {
+        const id = (u.searchParams.get('id') || '').replace(/^eq\./, '');
+        const filas = (id ? mios.filter(x => x.id === id) : mios).sort((a, b) => b.modificado - a.modificado);
+        const campos = (u.searchParams.get('select') || '').split(',');
+        return json(route, 200, filas.map(x => Object.fromEntries(campos.map(k => [k, x[k]]))));
+      }
+      if (metodo === 'POST') {
+        if (cuerpo.usuario !== yo) return json(route, 403, { code: '42501', message: 'new row violates row-level security policy' });
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(cuerpo.id)) return json(route, 400, { code: '23514', message: 'check constraint' });
+        if (!sb.proyectos.has(yo + '/' + cuerpo.id) && mios.filter(x => !x.borrado).length >= 200) return json(route, 400, { code: 'P0001', message: 'Máximo 200 proyectos por cuenta' });
+        sb.proyectos.set(yo + '/' + cuerpo.id, { usuario: yo, id: cuerpo.id, nombre: cuerpo.nombre, datos: cuerpo.datos, modificado: cuerpo.modificado, borrado: !!cuerpo.borrado });
+        return json(route, 201);
+      }
+    }
     if (ruta === '/rest/v1/perfiles') { const x = sb.usuarios.get(yo); return json(route, 200, [{ nombre: x.meta.nombre, ficha: x.meta.ficha, correo: x.email }]); }
-    if (ruta === '/rest/v1/rpc/borrar_mi_cuenta') { sb.usuarios.delete(yo); sb.progreso.delete(yo); return json(route, 204); }
+    if (ruta === '/rest/v1/rpc/borrar_mi_cuenta') { sb.usuarios.delete(yo); sb.progreso.delete(yo); for (const k of [...sb.proyectos.keys()]) if (k.startsWith(yo + '/')) sb.proyectos.delete(k); return json(route, 204); }
     return json(route, 404, { message: 'no existe ' + ruta });
   });
   await c.addInitScript(([url, anon]) => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url, anon })); } catch (e) { /* nada */ } }, [URL_FALSA, ANON]);

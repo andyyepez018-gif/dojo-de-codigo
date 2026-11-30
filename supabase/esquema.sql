@@ -74,3 +74,42 @@ begin
 end $$;
 revoke all on function public.borrar_mi_cuenta() from public, anon;
 grant execute on function public.borrar_mi_cuenta() to authenticated;
+
+-- ── Proyectos del laboratorio (versión 2.0): cada proyecto del IDE, para no perderlo al cambiar de aparato ──
+-- «borrado» deja una marca para que el borrado llegue también a los otros aparatos del aprendiz.
+-- Límite de tamaño por proyecto: 3 MB (los proyectos más grandes se quedan solo en el aparato).
+create table if not exists public.proyectos (
+  usuario uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  id text not null check (id ~ '^[A-Za-z0-9_-]{1,40}$'),
+  nombre text not null check (char_length(nombre) between 1 and 80),
+  datos jsonb not null default '{}'::jsonb,
+  modificado bigint not null default 0,
+  borrado boolean not null default false,
+  actualizado timestamptz not null default now(),
+  primary key (usuario, id),
+  constraint proyectos_tamano check (pg_column_size(datos) < 3000000)
+);
+alter table public.proyectos enable row level security;
+revoke all on public.proyectos from anon;
+grant select, insert, update, delete on public.proyectos to authenticated;
+drop policy if exists "proyectos propios: ver" on public.proyectos;
+drop policy if exists "proyectos propios: crear" on public.proyectos;
+drop policy if exists "proyectos propios: cambiar" on public.proyectos;
+drop policy if exists "proyectos propios: borrar" on public.proyectos;
+create policy "proyectos propios: ver" on public.proyectos for select to authenticated using ((select auth.uid()) = usuario);
+create policy "proyectos propios: crear" on public.proyectos for insert to authenticated with check ((select auth.uid()) = usuario);
+create policy "proyectos propios: cambiar" on public.proyectos for update to authenticated using ((select auth.uid()) = usuario) with check ((select auth.uid()) = usuario);
+create policy "proyectos propios: borrar" on public.proyectos for delete to authenticated using ((select auth.uid()) = usuario);
+-- Máximo 200 proyectos por aprendiz (evita que una cuenta llene la base de datos gratuita)
+create or replace function public.limite_proyectos() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- En un «upsert» este disparador también salta cuando la fila ya existe (y se va a actualizar): eso no cuenta
+  if not exists (select 1 from public.proyectos where usuario = new.usuario and id = new.id)
+     and (select count(*) from public.proyectos where usuario = new.usuario and not borrado) >= 200 then
+    raise exception 'Máximo 200 proyectos por cuenta' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists proyectos_limite on public.proyectos;
+create trigger proyectos_limite before insert on public.proyectos for each row execute function public.limite_proyectos();

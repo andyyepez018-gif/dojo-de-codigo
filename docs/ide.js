@@ -389,8 +389,33 @@ function diario(ls) {
   };
 }
 
+/* ── Sincronía con la cuenta: qué subir, qué bajar y qué borrar (gana la versión más reciente; nunca se mezcla).
+   locales: [{ id, modificado }] · nube: [{ id, modificado, borrado }] · borrados: { id: cuándo se borró aquí } ── */
+function planSincronia(locales, nube, borrados = {}) {
+  const L = new Map(locales.map(x => [x.id, x])), Nb = new Map(nube.map(x => [x.id, x]));
+  const plan = { bajar: [], subir: [], borrarLocal: [], marcarBorrado: [], olvidar: [] };
+  for (const [id, n] of Nb) {
+    const l = L.get(id), b = borrados[id];
+    if (n.borrado) {
+      if (l && !(l.modificado > n.modificado)) plan.borrarLocal.push(id);      // se borró en otro aparato
+      else if (l) plan.subir.push(id);                                          // aquí se cambió después: vuelve
+      if (b !== undefined) plan.olvidar.push(id);
+      continue;
+    }
+    if (!l) {
+      if (b !== undefined && b >= n.modificado) plan.marcarBorrado.push(id);     // se borró aquí (sin conexión) después
+      else { plan.bajar.push(id); if (b !== undefined) plan.olvidar.push(id); }
+      continue;
+    }
+    if (n.modificado > l.modificado) plan.bajar.push(id);
+    else if (l.modificado > n.modificado) plan.subir.push(id);
+  }
+  for (const [id] of L) if (!Nb.has(id)) plan.subir.push(id);
+  for (const id of Object.keys(borrados)) if (!Nb.has(id) && !L.has(id)) plan.olvidar.push(id);
+  return plan;
+}
 const IDE = { LIMITES, PLANTILLAS, LANG_DE_EXT, NOMBRE_LANG, langDe, nombreDe, carpetaDe, extension, normaliza, nuevoProyecto, sanea, adivinaEntrada,
   tamano, existe, escribir, crearArchivo, crearCarpeta, renombrar, borrar, nombreLibre, abrir, cerrar, arbol, buscar, reemplazar, destino,
-  codigoPruebas, leePruebas, crc32, aZip, deZip, almacen, almacenMemoria, diario };
+  codigoPruebas, leePruebas, crc32, aZip, deZip, almacen, almacenMemoria, diario, planSincronia };
 if (typeof module !== 'undefined' && module.exports) module.exports = IDE; else raiz.IDE = IDE;
 })(typeof window !== 'undefined' ? window : globalThis);

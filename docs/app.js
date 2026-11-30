@@ -171,6 +171,7 @@ function preguntaPasar(local) {
 /* Cerrar sesión: el progreso se queda en la cuenta y se borra de este aparato (puede ser un PC compartido) */
 async function saleCuenta(caducada) {
   if (!caducada && P.enNube) { clearTimeout(P.t); P.t = null; try { await P.guardar(); } catch (e) { /* lo que no se subió se pierde de este aparato */ } }
+  if (!caducada && P.enNube) await VP.antesDeSalir();   // los proyectos del laboratorio también
   await C.sale();
   ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false;
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();
@@ -394,12 +395,16 @@ let espera = ls.get('espera', null);   // { inicio, retos }
 let foco = ls.get('foco', null);       // { inicio, minutos }
 /* Sesiones según el tiempo que tengas: 5 minutos (retos y repasos) o 20 (un poco de todo).
    «Una hora» es el bloque de foco de 60 minutos. Sirven en cualquier momento, no solo esperando a Claude. */
-let sesion = ls.get('sesion', null);   // { tipo, inicio, minutos, base, cumplida }
-if (sesion && Date.now() - sesion.inicio > (sesion.minutos + 30) * 60e3) { sesion = null; ls.set('sesion', null); }
+/* Ojo: se guarda en «sesion-estudio». Hasta la 1.16 usaba «sesion», la MISMA clave que la sesión de la cuenta
+   (cuenta.js): con cuenta, al recargar se leía la sesión de la cuenta como si fuera una de estudio y la app no
+   arrancaba (pantalla en blanco). Además, una sesión con forma rara se descarta en vez de romper la app. */
+let sesion = ls.get('sesion-estudio', null);   // { tipo, inicio, minutos, base, cumplida }
 const SESIONES = {
   corta: { minutos: 5, n: 'Sesión de 5 minutos', metas: [['retos', 'Retos', 5, 'retos']] },
   media: { minutos: 20, n: 'Sesión de 20 minutos', metas: [['retos', 'Retos', 8, 'retos'], ['ingles', 'Inglés', 5, 'ingles'], ['jerga', 'Habla', 5, 'habla']] }
 };
+const sesionValida = x => !!(x && SESIONES[x.tipo] && Number.isFinite(x.inicio) && Number.isFinite(x.minutos) && x.base && ['retos', 'ingles', 'jerga'].every(k => Number.isFinite(x.base[k])));
+if (!sesionValida(sesion) || Date.now() - sesion.inicio > (sesion.minutos + 30) * 60e3) { sesion = null; ls.set('sesion-estudio', null); }
 const hechosSesion = () => { const x = N.leeDia(P.d), b = sesion.base; return { retos: x.retos - b.retos, ingles: x.ingles - b.ingles, jerga: x.jerga - b.jerga }; };
 function empiezaSesion(tipo) {
   if (tipo === 'larga') { empiezaFoco(60); return; }
@@ -407,14 +412,14 @@ function empiezaSesion(tipo) {
   if (espera) terminaEspera(true);
   const x = N.leeDia(P.d);
   sesion = { tipo, inicio: Date.now(), minutos: SESIONES[tipo].minutos, base: { retos: x.retos, ingles: x.ingles, jerga: x.jerga }, cumplida: false };
-  ls.set('sesion', sesion); pintaBandas();
+  ls.set('sesion-estudio', sesion); pintaBandas();
   if (tipo === 'corta' && N.pendientes(P.d, D).length >= 3) { P.d.ajustes.tema = 'repaso'; P.cambio(); aviso('Empezamos por tus repasos de hoy: es lo que más rinde en 5 minutos.', 4000); }
   nuevoReto(); ir('retos');
 }
 function terminaSesion(porTiempo) {
   if (!sesion) return;
   const x = hechosSesion(), min = Math.max(1, Math.round((Date.now() - sesion.inicio) / 60e3));
-  sesion = null; ls.set('sesion', null); pintaBandas();
+  sesion = null; ls.set('sesion-estudio', null); pintaBandas();
   aviso(`${porTiempo ? 'Tiempo cumplido' : 'Sesión terminada'}: ${x.retos} ${x.retos === 1 ? 'reto' : 'retos'}, ${x.ingles} de inglés y ${x.jerga} de habla en ${min} min.`, 6000);
   if (vista === 'hoy') PINTA.hoy();
 }
@@ -481,7 +486,7 @@ function tic() {
     for (const [k, n, meta] of S.metas) { const b = $('#ses-' + k); if (b) b.textContent = `${n} ${Math.min(x[k], meta)}/${meta}${x[k] >= meta ? ' ✓' : ''}`; }
     const t = $('#texto-sesion'), cumplida = S.metas.every(([k, , meta]) => x[k] >= meta);
     if (t) t.textContent = cumplida ? '¡Hecho! Sigue si quieres' : 'cuando acabe el tiempo, te aviso';
-    if (cumplida && !sesion.cumplida) { sesion.cumplida = true; ls.set('sesion', sesion); aviso('Sesión cumplida. Si te queda tiempo, sigue; si no, ¡bien hecho!', 4500); }
+    if (cumplida && !sesion.cumplida) { sesion.cumplida = true; ls.set('sesion-estudio', sesion); aviso('Sesión cumplida. Si te queda tiempo, sigue; si no, ¡bien hecho!', 4500); }
   }
   if (espera) {
     const r = $('#reloj-espera'); if (r) r.textContent = mmss((Date.now() - espera.inicio) / 1000);
@@ -1458,7 +1463,9 @@ PINTA.estudio = () => VS.pinta();
 const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
 PINTA.examen = () => VE.pinta();
-const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x) });
+/* Los proyectos del laboratorio se guardan también en la cuenta (Supabase) si hay cuentas y se entró */
+const nubeProyectos = conCuentas ? { activa: () => !!C.sesion() && P.enNube, usuario: () => (C.sesion() || { user: {} }).user.id, listaProyectos: C.listaProyectos, leeProyecto: C.leeProyecto, guardaProyecto: C.guardaProyecto, borraProyecto: C.borraProyecto } : null;
+const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x), nube: nubeProyectos });
 const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.ingles = () => VI.pinta();
 

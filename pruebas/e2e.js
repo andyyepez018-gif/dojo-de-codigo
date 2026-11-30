@@ -634,6 +634,8 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     const ana = [...sb.usuarios.values()][0];
     ok('registro: se crea la cuenta con nombre, ficha y el aviso aceptado', ana && ana.email === 'ana@correo.com' && ana.meta.nombre === 'Ana Pérez' && ana.meta.ficha === '2834567' && ana.meta.acepta_datos === true && ana.password === 'clave1234');
     ok('tras registrarse entra a la app y el menú dice quién es', /Ana Pérez · ficha 2834567/.test(await p.textContent('#pie-lateral')) && await p.evaluate(() => !document.querySelector('.app').inert));
+    await p.reload(); await pausa(800);
+    ok("con la sesión iniciada, al recargar la app arranca (antes: pantalla en blanco por compartir la clave «sesion»)", await p.locator("#menu-lateral a").count() > 0 && !(await p.locator("#acceso").count()));
     await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
     for (let k = 0; k < 3; k++) { await responderReto(p); await p.waitForSelector('.respuesta'); await cierraFiesta(p); await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
     await pausa(2600);

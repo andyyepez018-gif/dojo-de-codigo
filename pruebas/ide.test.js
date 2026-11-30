@@ -127,6 +127,19 @@ const lanza = (f, re) => { try { f(); return false; } catch (e) { return re ? re
     ok('diario: no pisa una versión más nueva', dia.recupera(viejo).length === 0 && viejo.archivos['main.py'] === 'nuevo de verdad');
     dia.limpia(q.id, q.modificado); ok('diario: se limpia al guardar', !(ls.get('ide-diario', {})[q.id])); }
 
+  /* Sincronía con la cuenta */
+  { const P = (l, n, b) => I.planSincronia(l, n, b), j = o => JSON.stringify(o);
+    ok('sync: proyecto nuevo aquí se sube', j(P([{ id: 'a', modificado: 5 }], []).subir) === '["a"]');
+    ok('sync: proyecto de otro aparato se baja', j(P([], [{ id: 'a', modificado: 5 }]).bajar) === '["a"]');
+    ok('sync: gana el más reciente (nube)', j(P([{ id: 'a', modificado: 5 }], [{ id: 'a', modificado: 9 }]).bajar) === '["a"]');
+    ok('sync: gana el más reciente (aquí)', j(P([{ id: 'a', modificado: 9 }], [{ id: 'a', modificado: 5 }]).subir) === '["a"]');
+    { const r = P([{ id: 'a', modificado: 5 }], [{ id: 'a', modificado: 5 }]); ok('sync: iguales no hacen nada', !r.bajar.length && !r.subir.length && !r.borrarLocal.length); }
+    ok('sync: borrado en otro aparato se borra aquí', j(P([{ id: 'a', modificado: 5 }], [{ id: 'a', modificado: 6, borrado: true }]).borrarLocal) === '["a"]');
+    ok('sync: si aquí se cambió después del borrado, vuelve a subirse', j(P([{ id: 'a', modificado: 8 }], [{ id: 'a', modificado: 6, borrado: true }]).subir) === '["a"]');
+    { const r = P([], [{ id: 'a', modificado: 5 }], { a: 7 }); ok('sync: borrado aquí sin conexión se propaga', j(r.marcarBorrado) === '["a"]' && !r.bajar.length); }
+    { const r = P([], [{ id: 'a', modificado: 9 }], { a: 7 }); ok('sync: si otro aparato lo cambió después de borrarlo aquí, se recupera', j(r.bajar) === '["a"]' && j(r.olvidar) === '["a"]'); }
+    ok('sync: marcas de borrado ya aplicadas se olvidan', j(P([], [], { z: 1 }).olvidar) === '["z"]');
+    ok('sync: un borrado en la nube no baja nada si aquí no existe', (() => { const r = P([], [{ id: 'a', modificado: 5, borrado: true }]); return !r.bajar.length && !r.borrarLocal.length; })()); }
   console.log(`\n${bien} bien, ${mal} mal`);
   process.exit(mal ? 1 : 0);
 })();
