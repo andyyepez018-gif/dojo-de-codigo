@@ -63,6 +63,18 @@ const escapar = texto => texto.replace(/[&"<]/g, c => ({ '&': '&amp;', '"': '&qu
 const urlEjecutor = typeof document === 'undefined' ? null : document.currentScript?.src;
 const urlsPHP = new WeakMap();
 let hiloPHPDisponible;
+let precargandoPHP;
+const MAX_CARGA_PHP_MS = 90000;
+const ERROR_CARGA_PHP = 'No se pudo preparar PHP. La primera vez necesitas conexión a internet.';
+
+function informarPHP(alProgreso) {
+  try { alProgreso?.('Preparando PHP…'); } catch { /* El estado visual no controla el hilo. */ }
+}
+
+function precargaPHP() {
+  precargandoPHP ??= ejecutarInterno({ lang: 'php' }, true).finally(() => { precargandoPHP = null; });
+  return precargandoPHP.then(resultado => resultado.errores.length === 0);
+}
 
 function crearHiloPHP() {
   if (typeof module !== 'undefined' && module.exports) {
@@ -104,8 +116,21 @@ function errorJS(mensaje, linea) {
   return linea > 0 ? { linea, mensaje: texto } : { mensaje: texto };
 }
 
-function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post = {}, limiteMs = 5000 }) {
-  const inicioMs = Date.now();
+function ejecutar(opciones) {
+  if (opciones.lang === 'php' && precargandoPHP) {
+    const inicioMs = Date.now();
+    informarPHP(opciones.alProgreso);
+    return precargandoPHP.then(resultado => resultado.errores.length
+      ? { ...resultado, ms: Date.now() - inicioMs }
+      : ejecutarInterno({ ...opciones, alProgreso: undefined }, false, inicioMs));
+  }
+  return ejecutarInterno(opciones);
+}
+
+function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, get = {}, post = {},
+  limiteMs = 5000, alProgreso }, soloPreparar = false, inicioMs = Date.now()) {
+  const entradaPHP = lang === 'php' && typeof entrada === 'string' && Object.hasOwn(archivos, entrada)
+    ? entrada : undefined;
   return new Promise(resolve => {
     let salida = '';
     let cerrar = () => {};
@@ -117,11 +142,13 @@ function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post =
       cerrar();
       const resultado = { salida, errores, ms: Date.now() - inicioMs, cortado };
       if (lang === 'php' && /^\s*<(?:!doctype\s+html|[a-z][\w-]*(?:\s|\/?>))/i.test(salida)) {
-        resultado.html = vistaPrevia({ archivos: { ...archivos, 'index.html': salida } });
+        const rutaHTML = entradaPHP ?? 'index.html';
+        resultado.html = vistaPrevia({ archivos: { ...archivos, [rutaHTML]: salida }, entrada: rutaHTML });
       }
       resolve(resultado);
     };
-    const reloj = setTimeout(() => fin([{ mensaje: 'Se agotó el tiempo de ejecución.' }], true), limiteMs);
+    const cortar = () => fin([{ mensaje: 'Se agotó el tiempo de ejecución.' }], true);
+    let reloj = lang === 'php' ? undefined : setTimeout(cortar, limiteMs);
     if (lang !== 'js' && lang !== 'php') {
       fin([{ mensaje: 'Lenguaje desconocido.' }]);
       return;
@@ -133,19 +160,35 @@ function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post =
     };
     try {
       if (lang === 'php') {
+        informarPHP(alProgreso);
         const hilo = hiloPHPDisponible || crearHiloPHP();
         hiloPHPDisponible = null;
         let reutilizar = false;
+        let preparando = true;
         const mensaje = ({ data }) => {
-          if (data.tipo === 'fin') {
+          if (data.tipo === 'listo') {
+            clearTimeout(reloj);
+            preparando = false;
+            if (soloPreparar) {
+              reutilizar = true;
+              return fin();
+            }
+            reloj = setTimeout(cortar, limiteMs);
+            try {
+              hilo.postMessage({ codigo: String(codigo), entradas: entradas.map(String), archivos,
+                entrada: entradaPHP, get, post });
+            } catch (error) { fallo(error); }
+          } else if (data.tipo === 'fin') {
             reutilizar = true;
             fin(data.valor);
           } else if (data.tipo === 'fallo') {
             fallo(data.valor);
           } else recibir(data);
         };
-        const fallo = error => fin([{ mensaje: 'No se pudo ejecutar PHP. ' + (error.message || error) }]);
+        const fallo = error => fin([{ mensaje: (preparando ? ERROR_CARGA_PHP : 'No se pudo ejecutar PHP.') +
+          ' ' + (error.message || error) }]);
         const falloMensaje = () => fallo('No se pudo leer la respuesta del hilo.');
+        const falloSalida = () => fallo('El hilo terminó sin devolver un resultado.');
         const esNode = typeof hilo.on === 'function';
         const mensajeNode = data => mensaje({ data });
         cerrar = () => {
@@ -153,6 +196,7 @@ function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post =
             hilo.off('message', mensajeNode);
             hilo.off('error', fallo);
             hilo.off('messageerror', falloMensaje);
+            hilo.off('exit', falloSalida);
           } else {
             hilo.onmessage = hilo.onerror = hilo.onmessageerror = null;
             const url = urlsPHP.get(hilo);
@@ -171,12 +215,14 @@ function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post =
           hilo.on('message', mensajeNode);
           hilo.on('error', fallo);
           hilo.on('messageerror', falloMensaje);
+          hilo.on('exit', falloSalida);
         } else {
           hilo.onmessage = mensaje;
           hilo.onerror = fallo;
           hilo.onmessageerror = falloMensaje;
         }
-        hilo.postMessage({ codigo: String(codigo), entradas: entradas.map(String), archivos, get, post });
+        reloj = setTimeout(() => fallo('Se agotó el tiempo de carga.'), MAX_CARGA_PHP_MS);
+        hilo.postMessage({ tipo: 'preparar' });
         return;
       }
       if (typeof module !== 'undefined' && module.exports) {
@@ -223,7 +269,7 @@ function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post =
       iframe.srcdoc = inicio({ canal, modo: 'js' }, "script-src " + permisoArranque() + "; worker-src blob:");
       document.body.append(iframe);
     } catch (error) {
-      fin([{ mensaje: error.message }]);
+      fin([{ mensaje: lang === 'php' ? ERROR_CARGA_PHP + ' ' + error.message : error.message }]);
     }
   });
 }
@@ -290,7 +336,7 @@ function permisoArranque() {
   return "'sha256-mwtsY+XfjHf39cgOb9e5mgmz8Qf7Yxtk/DmrIMRa00k='";
 }
 
-const EjecutorWeb = { ejecutar, vistaPrevia };
+const EjecutorWeb = { ejecutar, vistaPrevia, precargaPHP };
 if (typeof module !== 'undefined' && module.exports) module.exports = EjecutorWeb;
 else raiz.EjecutorWeb = EjecutorWeb;
 })(typeof window === 'undefined' ? globalThis : window);
