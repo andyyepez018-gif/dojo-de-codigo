@@ -1446,12 +1446,19 @@ function practicaRequisito(x) {
   } else if (x.area === 'ingles') { const e = N.estadoUnidad(P.d, I, x.id); if (e.retos && !e.conversa) VI.abrirUnidad(x.id); else VI.practicar(x.id); }
   else if (x.area === 'habla') VH.practicar(x.id);
 }
-const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+/* Rutas web: ir a los proyectos del laboratorio y los puntos de lo web (una sola vez por ejercicio, paso o proyecto) */
+function irAProyectos() { if (lab.lang !== 'proyectos') { lab.lang = 'proyectos'; ls.set('lab-lang', 'proyectos'); } lab.ejercicio = null; if (vista === 'lab') { const l = $('#v-lab'); if (l) l.textContent = ''; PINTA.lab(); } else ir('lab'); }
+function alAprobarWeb(x) {
+  if (typeof N.sumaPuntosWeb !== 'function') return 0;
+  const r = N.sumaPuntosWeb(P.d, x); if (!r || !r.puntos) return 0;
+  trataPuntos(r, true); P.cambio(); return r.puntos;
+}
+const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.estudio = () => VS.pinta();
 const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
 PINTA.examen = () => VE.pinta();
-const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso });
+const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x) });
 const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.ingles = () => VI.pinta();
 

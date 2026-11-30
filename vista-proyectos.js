@@ -6,6 +6,7 @@
 'use strict';
 raiz.VistaProyectos = function (dep) {
 const { U, IDE, M, E, aviso } = dep;
+const WB = () => raiz.Web, CW = () => raiz.ComprobarWeb;
 const { $, h, ls } = U;
 const W = () => raiz.EjecutorWeb;
 
@@ -68,10 +69,11 @@ async function abreProyecto(id) {
   if (W() && W().precargaPHP && Object.keys(p.archivos).some(r => IDE.langDe(r) === 'php')) W().precargaPHP().catch(() => {});
   pinta();
 }
-async function creaProyecto(nombre, plantilla, archivos, entrada) {
+async function creaProyecto(nombre, plantilla, archivos, entrada, guia) {
   if (st.lista.length >= IDE.LIMITES.proyectos) { aviso(`Puedes tener hasta ${IDE.LIMITES.proyectos} proyectos: borra o exporta alguno.`); return; }
   let p = IDE.nuevoProyecto(nombre, plantilla);
   if (archivos) { p = IDE.sanea(Object.assign(p, { archivos, carpetas: [], abiertos: [], activo: null, entrada: entrada || '' })); p.abiertos = [p.entrada].filter(Boolean); p.activo = p.entrada || null; }
+  if (guia) { p.guia = { id: guia.id, paso: guia.paso || 0, hechos: [] }; st.panel = 'guia'; }
   await almacen.guarda(p); await refrescaLista(); await abreProyecto(p.id);
 }
 
@@ -504,6 +506,8 @@ function pintaPanel() {
       B.q && !B.error ? h('p', { class: 'tenue', style: 'font-size:13px' }, `${B.res.length}${B.res.length >= 500 ? '+' : ''} coincidencias`) : null,
       h('ul', { class: 'ide-resultados' }, ...B.res.slice(0, 300).map(x => h('li', null, h('button', { class: 'enlace', onclick: () => irALinea(x.ruta, x.linea, x.col) },
         h('span', { class: 'tenue mono' }, `${x.ruta}:${x.linea}`), ' ', h('span', { class: 'mono' }, x.texto.slice(Math.max(0, x.col - 30), x.col - 1)), h('mark', null, x.texto.substr(x.col - 1, x.largo)), h('span', { class: 'mono' }, x.texto.slice(x.col - 1 + x.largo, x.col + 60)))))));
+  } else if (st.panel === 'guia' && st.p.guia && proyectoGuiado()) {
+    pintaGuia(c);
   } else if (st.panel === 'ajustes') {
     const A = st.ajustes, cambia = (k, v) => { A[k] = v; reconfigura(); pintaPanel(); };
     c.append(h('div', { class: 'ide-ajustes' },
@@ -515,6 +519,45 @@ function pintaPanel() {
       h('dl', { class: 'atajos-ide' }, ...[['Ctrl + Enter', 'Ejecutar'], ['Ctrl + S', 'Guardar ahora (se guarda solo)'], ['Ctrl + P', 'Abrir archivo por nombre'], ['Ctrl + F / Ctrl + H', 'Buscar / reemplazar en el archivo'], ['Ctrl + Shift + F', 'Buscar en todo el proyecto'], ['Shift + Alt + F', 'Formatear'], ['Ctrl + /', 'Comentar'], ['Ctrl + Espacio', 'Sugerencias'], ['Alt + clic', 'Varios cursores'], ['Ctrl + Shift + [ / ]', 'Plegar / desplegar']].flatMap(([k, v]) => [h('dt', null, h('kbd', null, k)), h('dd', null, v)])),
       st.fallo ? h('p', { class: 'mal' }, 'El editor avanzado no pudo cargar (' + st.fallo + '): se usa uno sencillo.') : null));
   }
+}
+/* ── Proyecto guiado: el paso actual, comprobarlo y pasar al siguiente ── */
+function proyectoGuiado() { const W_ = WB(); return W_ && st.p && st.p.guia ? W_.proyectos.find(x => x.id === st.p.guia.id) : null; }
+function pintaGuia(c) {
+  const g = st.p.guia, pr = proyectoGuiado(), paso = pr.pasos[g.paso], ultimo = g.paso + 1 >= pr.pasos.length, hecho = g.hechos.includes(g.paso);
+  c.append(h('div', { class: 'pila guia-ide' },
+    h('span', { class: 'etiqueta' }, `${pr.titulo} · paso ${g.paso + 1} de ${pr.pasos.length}`), h('h3', null, paso.titulo), h('p', { style: 'white-space:pre-line' }, paso.enunciado || pr.enunciado),
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario chico', id: 'ide-comprobar-paso', onclick: comprobarPaso }, 'Comprobar el paso'),
+      hecho && !ultimo ? h('button', { class: 'btn chico', onclick: siguientePaso }, 'Ir al paso siguiente →') : null,
+      hecho && ultimo ? h('span', { class: 'insignia bien' }, '¡Proyecto terminado!') : null,
+      h('details', { class: 'ide-solucion' }, h('summary', null, 'Ver la solución de este paso'), h('ul', null, ...Object.keys(paso.solucion || {}).map(r => h('li', null, h('button', { class: 'enlace', onclick: () => verSolucion(r, paso.solucion[r]) }, r)))))),
+    st.guiaRes ? h('div', { class: 'pila' }, h('b', { class: st.guiaRes.ok ? 'bien' : 'mal' }, st.guiaRes.ok ? 'Paso superado.' : `${st.guiaRes.resultados.filter(x => x.ok).length} de ${st.guiaRes.resultados.length} comprobaciones`),
+      h('ul', { class: 'checks' }, ...st.guiaRes.resultados.map(x => h('li', { class: x.ok ? 'si' : '' }, (x.ok ? '✓ ' : '○ ') + (x.archivo ? x.archivo + ': ' : '') + x.que, !x.ok && x.detalle ? h('small', { class: 'tenue', style: 'display:block' }, x.detalle) : null)))) : null));
+}
+async function comprobarPaso() {
+  const g = st.p.guia, pr = proyectoGuiado(); if (!pr || !CW()) return;
+  guardaEstadoActual(); st.guiaRes = { ok: false, resultados: [] }; pintaPanel();
+  const b = $('#ide-comprobar-paso'); if (b) { b.disabled = true; b.textContent = 'Comprobando…'; }
+  const r = await CW().pasoProyecto(pr.pasos[g.paso], st.p.archivos); st.guiaRes = r;
+  if (r.ok && !g.hechos.includes(g.paso)) {
+    g.hechos.push(g.paso); cambiado();
+    const pts = dep.alAprobarWeb && dep.alAprobarWeb({ tipo: g.paso + 1 >= pr.pasos.length ? 'proyecto' : 'paso', id: `${pr.id}-${g.paso}`, proyecto: pr.id });
+    aviso((g.paso + 1 >= pr.pasos.length ? '¡Proyecto terminado!' : 'Paso superado.') + (pts ? ` +${pts} puntos.` : ''));
+  }
+  pintaPanel();
+}
+async function siguientePaso() {
+  const g = st.p.guia, pr = proyectoGuiado(), sig = pr.pasos[g.paso + 1]; if (!sig) return;
+  if (!await confirma('El paso siguiente empieza con sus propios archivos de partida (los de tu solución actual quedan en la carpeta «mi-paso-' + (g.paso + 1) + '»). ¿Seguir?', 'Seguir')) return;
+  guardaEstadoActual();
+  const copia = 'mi-paso-' + (g.paso + 1);
+  for (const [r, v] of Object.entries(st.p.archivos)) if (!/^mi-paso-\d+\//.test(r)) { try { IDE.crearArchivo(st.p, IDE.nombreLibre(st.p, copia + '/' + r), v); } catch (e) { /* lleno */ } }
+  for (const [r, v] of Object.entries(sig.archivos)) { if (r in st.p.archivos) IDE.escribir(st.p, r, v); else IDE.crearArchivo(st.p, r, v); }
+  g.paso++; st.guiaRes = null; st.estados.clear(); cambiado(); pinta();
+}
+function verSolucion(ruta, texto) {
+  const d = h('dialog', { class: 'dialogo-ide', 'aria-label': 'Solución de ' + ruta, style: 'width:min(820px, calc(100vw - 32px))' });
+  d.append(h('h2', null, 'Solución: ' + ruta), U.bloqueCodigo(texto, IDE.langDe(ruta) === 'css' ? 'html' : IDE.langDe(ruta)), h('button', { class: 'btn', onclick: () => d.close() }, 'Cerrar'));
+  d.addEventListener('close', () => setTimeout(() => d.remove(), 0)); document.body.append(d); d.showModal();
 }
 function pintaArbol(nodo, nivel) {
   const out = [];
@@ -608,7 +651,7 @@ function pinta() {
   el.append(h('div', { class: 'ide' + (st.explorador ? '' : ' sin-explorador') }, barra, explorador,
     h('div', { class: 'ide-centro' }, h('div', { id: 'ide-pestanas', class: 'ide-pestanas', role: 'tablist', 'aria-label': 'Archivos abiertos' }), caja),
     h('section', { class: 'ide-abajo', 'aria-label': 'Consola y herramientas' },
-      h('div', { class: 'ide-pestanas-panel', role: 'tablist' }, tab('consola', 'Consola'), tab('vista', 'Vista previa'), tab('problemas', 'Problemas', 'ide-tab-problemas'), tab('pruebas', 'Pruebas', 'ide-tab-pruebas'), tab('buscar', 'Buscar'), tab('ajustes', 'Ajustes')),
+      h('div', { class: 'ide-pestanas-panel', role: 'tablist' }, p.guia && proyectoGuiado() ? tab('guia', 'Guía') : null, tab('consola', 'Consola'), tab('vista', 'Vista previa'), tab('problemas', 'Problemas', 'ide-tab-problemas'), tab('pruebas', 'Pruebas', 'ide-tab-pruebas'), tab('buscar', 'Buscar'), tab('ajustes', 'Ajustes')),
       h('div', { id: 'ide-panel', class: 'ide-panel', role: 'tabpanel' }))));
   if (explorador) pintaExplorador();
   pintaPestanas(); montaEditor(caja); pintaBarra(); pintaEstado(); pintaPanel(); pintaContadorProblemas(); pintaContadorPruebas();
@@ -623,7 +666,7 @@ async function mostrar(el) {
   pinta();
 }
 /* Para abrir un proyecto ya hecho (por ejemplo, un proyecto guiado de las rutas web) */
-async function abreArchivos(nombre, archivos, entrada) { await refrescaLista(); await creaProyecto(nombre, 'vacio', archivos, entrada); }
+async function abreArchivos(nombre, archivos, entrada, guia) { await refrescaLista(); await creaProyecto(nombre, 'vacio', archivos, entrada, guia); }
 function salir() { if (st.ejecutando) detener(); guarda(); if (st.vista) { guardaEstadoActual(); st.vista.destroy(); st.vista = null; } contenedor = null; }
 /* Consola de la vista previa: lo que la página manda con console.log */
 window.addEventListener('message', e => {

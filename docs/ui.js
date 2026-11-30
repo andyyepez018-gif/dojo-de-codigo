@@ -23,7 +23,7 @@ const ls = {
   set(k, v) { try { if (v === null || v === undefined) localStorage.removeItem('dojo-' + k); else localStorage.setItem('dojo-' + k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } }
 };
 const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const NL = { ps: 'PSeInt', py: 'Python', cpp: 'C++', html: 'HTML' };
+const NL = { ps: 'PSeInt', py: 'Python', cpp: 'C++', html: 'HTML', css: 'CSS', js: 'JavaScript', php: 'PHP' };
 const reduceMovimiento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function aviso(texto, ms = 3400) {
@@ -38,17 +38,31 @@ const KW = {
   py: new Set('def return if elif else while for in and or not is True False None break continue pass import from global del lambda'.split(' ')),
   cpp: new Set('int double float bool char string void auto vector if else while for do return break continue switch case default true false using namespace std const include long short unsigned static_cast'.split(' '))
 };
+/* Lenguajes web (rutas de HTML, CSS, JavaScript y PHP) */
+Object.assign(KW, {
+  js: new Set('const let var function return new class extends import export from async await try catch finally throw typeof instanceof of in true false null undefined this super yield delete void static get set'.split(' ')),
+  php: new Set('echo print function fn return new class extends implements interface trait public private protected static const readonly enum match try catch finally throw true false null array as use namespace require require_once include include_once declare abstract final self parent instanceof'.split(' ')),
+  css: new Set('important media supports layer container import keyframes from to and not only screen print root'.split(' '))
+});
 const FN = {
   ps: new Set('raiz rc abs trunc redon azar aleatorio longitud mayusculas minusculas subcadena concatenar convertiranumero convertiratexto'.split(' ')),
   py: new Set('print input int float str len range abs round max min sum sorted list dict type enumerate reversed'.split(' ')),
   cpp: new Set('endl getline sqrt pow abs max min to_string stoi stod setprecision setw fixed main'.split(' '))
 };
+Object.assign(FN, {
+  js: new Set('console log alert prompt parseInt parseFloat setTimeout setInterval fetch'.split(' ')),
+  php: new Set('htmlspecialchars strlen count isset empty trim explode implode json_encode array_map array_filter printf sprintf var_dump print_r'.split(' '))
+});
 /* Palabras de control (deciden por dónde sigue el programa): VS Code las pinta de otro color (morado) */
 const CTL = {
   ps: new Set('si entonces sino finsi mientras hacer finmientras para cada hasta con paso finpara repetir que segun finsegun caso de otro modo'.split(' ')),
   py: new Set('if elif else while for in return break continue pass'.split(' ')),
   cpp: new Set('if else while for do return break continue switch case default'.split(' '))
 };
+Object.assign(CTL, {
+  js: new Set('if else for while do switch case default break continue return'.split(' ')),
+  php: new Set('if else elseif foreach for while do switch case default break continue return endif endforeach endwhile'.split(' '))
+});
 const normaliza = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const RE = {
   py: /(#.*$)|([fF]?"(?:[^"\\]|\\.)*"?|[fF]?'(?:[^'\\]|\\.)*'?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_À-ſ][\wÀ-ſ]*)/g,

@@ -107,6 +107,9 @@ const lanza = (f, re) => { try { f(); return false; } catch (e) { return re ? re
   ok('sanea rechaza basura', lanza(() => I.sanea({ nombre: 'x' }), /No es un proyecto/));
   { const s = I.sanea({ id: '<script>', nombre: 'x'.repeat(200), archivos: { 'a.js': '1', 'b': 3, 'c/d.txt': 'z' }, abiertos: ['nope', 'a.js'], activo: 'nope', entrada: 'nope' });
     ok('sanea: id seguro, nombre corto, solo textos, pestañas válidas', /^p/.test(s.id) && s.nombre.length === 80 && !('b' in s.archivos) && JSON.stringify(s.abiertos) === '["a.js"]' && s.activo === 'a.js' && s.entrada === 'a.js' && s.carpetas.includes('c')); }
+  { const s = I.sanea({ archivos: { 'a.html': '' }, guia: { id: 'contacto', paso: '2', hechos: [0, 1, 'x', 99] } });
+    ok('sanea conserva la guía de un proyecto guiado (y limpia sus datos)', s.guia && s.guia.id === 'contacto' && s.guia.paso === 2 && JSON.stringify(s.guia.hechos) === '[0,1]', s.guia);
+    ok('sanea descarta una guía con id raro', !I.sanea({ archivos: {}, guia: { id: '<x>' } }).guia); }
   ok('sanea rechaza rutas peligrosas', lanza(() => I.sanea({ archivos: { '../x': '1' } })));
 
   /* Almacén y diario de recuperación */

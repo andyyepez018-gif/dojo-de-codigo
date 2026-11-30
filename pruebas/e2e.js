@@ -211,7 +211,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   console.log('9. Sin internet y actualización');
   await c.close();
   ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 860 } }, { v: 2, bienvenida: true }));
-  await p.goto(URL); await pausa(1500); await p.reload(); await pausa(700);
+  await p.goto(URL); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload(); await pausa(700);
   ok('el service worker controla la página', await p.evaluate(() => !!navigator.serviceWorker.controller));
   const cdp = await c.newCDPSession(p);
   ok('el navegador la acepta como instalable', (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.length === 0);

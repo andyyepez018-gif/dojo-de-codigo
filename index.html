@@ -734,6 +734,16 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
   .ide-panel { max-height: 50vh; }
   .ide-destino { display: none; }
 }
+/* Rutas web en Estudio y proyectos guiados */
+.vista-ejemplo { width: 100%; min-height: 180px; border: 1px solid var(--linea); border-radius: var(--r); background: #fff; resize: vertical; }
+.lista-ejercicios-web { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.ejercicio-web.hecho { border-color: var(--bien); }
+.ejercicio-web.hecho b { color: var(--bien); }
+.nivel-capitulos { margin: 14px 0 6px; }
+.lenguajes-estudio.web .lenguaje-estudio { border-top: 3px solid var(--kihada-vivo); }
+.guia-ide h3 { font-size: 16px; }
+.ide-solucion summary { cursor: pointer; font-size: 13px; color: var(--ai); }
+.ide-solucion ul { margin: 6px 0 0; padding-left: 18px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* Colores como VS Code (tema oscuro Dark+): mismo código, otro tema. Va al final para mandar sobre lo anterior. */
 :root[data-codigo="vscode"] { --pizarra: #1E1E1E; --pizarra-borde: #2B2B2B; --pz-texto: #D4D4D4; --pz-tenue: #858585; --pz-kw: #569CD6; --pz-ctl: #C586C0; --pz-str: #CE9178; --pz-num: #B5CEA8; --pz-fn: #DCDCAA; --pz-var: #9CDCFE; --pz-com: #6A9955; --pz-sel: #264F78; }
@@ -791,6 +801,7 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 <script src="voz.js"></script>
 <script src="vista-ingles.js"></script>
 <script src="vista-habla.js"></script>
+<script src="vista-estudio-web.js"></script>
 <script src="vista-estudio.js"></script>
 <script src="vista-examen.js"></script>
 <script src="app.js"></script>
