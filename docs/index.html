@@ -762,6 +762,32 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 .practica-avanzada { border-left: 4px solid var(--kihada-vivo); }
 .item-av.hecho { border-color: var(--bien); }
 .item-av.hecho b { color: var(--bien); }
+/* Perfil (como en las redes: la foto lleva a tu página) */
+.avatar { width: var(--tam); height: var(--tam); border-radius: 50%; flex: none; display: inline-grid; place-items: center; overflow: hidden;
+  background: var(--color); color: #fff; font: 700 calc(var(--tam) * .4)/1 var(--f-titulo); box-shadow: 0 0 0 2px var(--superficie), 0 0 0 3px var(--color); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.boton-perfil { display: inline-flex; border-radius: 50%; text-decoration: none; transition: transform .15s; }
+.boton-perfil:hover { transform: scale(1.06); }
+.boton-perfil:focus-visible { outline: 2px solid var(--ai); outline-offset: 3px; }
+.perfil-cabecera { padding: 0; overflow: hidden; }
+.portada-perfil { height: 140px; position: relative; background: linear-gradient(135deg, var(--color), color-mix(in srgb, var(--color) 55%, #000)); }
+.portada-perfil .kanji { position: absolute; right: 18px; bottom: -10px; font: 900 120px/1 var(--f-titulo); color: rgba(255, 255, 255, .12); }
+.cuerpo-perfil { display: flex; gap: 20px; align-items: flex-start; padding: 14px 22px 20px; flex-wrap: wrap; }
+.foto-perfil { position: relative; margin-top: -80px; }   /* solo la foto se monta sobre la portada */
+.foto-perfil .avatar.grande { box-shadow: 0 0 0 5px var(--superficie); }
+.cambiar-foto { position: absolute; right: -6px; bottom: 4px; box-shadow: var(--sombra); }
+.cuerpo-perfil h1 { font-size: 26px; overflow-wrap: anywhere; }
+.bio-perfil { color: var(--tinta-2); max-width: 60ch; }
+.rango-perfil { gap: 10px; align-items: center; }
+.editar-perfil { padding: 0 22px 20px; max-width: 520px; }
+.datos-perfil { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.dato-perfil { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--hundido); }
+.dato-perfil b { font: 700 22px/1.1 var(--f-titulo); }
+.dato-perfil span { font-size: 13.5px; }
+.logros-perfil { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.logros-perfil li { display: flex; gap: 12px; align-items: center; }
+.logros-perfil li > span { display: grid; }
+@media (max-width: 520px) { .cuerpo-perfil { justify-content: center; text-align: center; } .rango-perfil { justify-content: center; } .cuerpo-perfil .fila { justify-content: center; } }
 .ide-solucion summary { cursor: pointer; font-size: 13px; color: var(--ai); }
 .ide-solucion ul { margin: 6px 0 0; padding-left: 18px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -795,6 +821,7 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
       <section id="v-lab" data-vista="lab" hidden></section>
       <section id="v-plan" data-vista="plan" hidden></section>
       <section id="v-examen" data-vista="examen" hidden></section>
+      <section id="v-perfil" data-vista="perfil" hidden></section>
     </div>
   </main>
   <nav class="pestanas" id="menu-pestanas" aria-label="Secciones"></nav>
@@ -827,6 +854,7 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 <script src="vista-estudio-web.js"></script>
 <script src="vista-estudio.js"></script>
 <script src="examen-extra.js"></script>
+<script src="vista-perfil.js"></script>
 <script src="vista-examen.js"></script>
 <script src="app.js"></script>
 

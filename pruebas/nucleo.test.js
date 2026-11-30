@@ -585,5 +585,13 @@ ok('R54 · el alcance acumulado de élite conserva todos los bancos básicos', N
   const e = N.normaliza({ v: 4, estudio: { 'estudio-leidos-py': { empezar: true, '<x>': true, largo: 'x'.repeat(41) }, 'mal key!': { a: 1 }, 'web-eval-js': 87, lista: [1] } }, D, I, J).estudio;
   ok('d.estudio conserva lo válido y descarta lo raro', JSON.stringify(e) === JSON.stringify({ 'estudio-leidos-py': { empezar: true }, 'web-eval-js': 87 }), e);
 }
+{ // Perfil: nombre, frase y foto validados
+  const ok1 = N.normaliza({ v: 4, perfil: { nombre: '  Ana\n Pérez  ', bio: 'Hola'.repeat(60), foto: 'data:image/jpeg;base64,/9j/AAA=' } }, D, I, J).perfil;
+  ok('perfil: limpia el nombre, recorta la frase y acepta una foto JPEG', ok1.nombre === 'Ana Pérez' && ok1.bio.length === 160 && ok1.foto === 'data:image/jpeg;base64,/9j/AAA=', ok1);
+  const malo = N.normaliza({ v: 4, perfil: { foto: 'data:image/svg+xml;base64,PHN2Zz4=' } }, D, I, J).perfil;
+  const malo2 = N.normaliza({ v: 4, perfil: { foto: 'javascript:alert(1)' } }, D, I, J).perfil;
+  const grande = N.normaliza({ v: 4, perfil: { foto: 'data:image/png;base64,' + 'A'.repeat(170000) } }, D, I, J).perfil;
+  ok('perfil: rechaza SVG, URLs raras y fotos demasiado grandes', !malo.foto && !malo2.foto && !grande.foto);
+}
 console.log(bien + ' bien, ' + mal + ' mal');
 process.exit(mal ? 1 : 0);

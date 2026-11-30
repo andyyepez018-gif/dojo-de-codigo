@@ -82,8 +82,8 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.screenshot({ path: path.join(CAPTURAS, '02-hoy.png'), fullPage: true });
 
   console.log('2. Retos (todas las clases), espera y paso a paso desde un reto');
-  await p.getByRole('button', { name: 'Le acabo de escribir a Claude' }).click(); await p.waitForSelector('.reto');
-  ok('la banda de espera aparece', await p.locator('.banda.espera').isVisible());
+  await p.locator('#menu-lateral a[href="#retos"]').click(); await p.waitForSelector('.reto');
+  ok('ya no existe el modo «esperas de Claude»', await p.getByRole('button', { name: /escribir a Claude|Esperar a Claude/ }).count() === 0 && await p.locator('.banda.espera').count() === 0);
   const vistos = new Set();
   for (let i = 0; i < 16; i++) {
     vistos.add(await p.locator('.reto .etiqueta').first().textContent());
@@ -101,8 +101,6 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.getByRole('button', { name: 'Ver paso a paso' }).click();
   await p.waitForSelector('.traza .controles-traza', { timeout: 8000 });
   ok('desde un reto se abre el paso a paso', await p.locator('.traza').isVisible());
-  await p.getByRole('button', { name: 'Claude ya respondió' }).click();
-  ok('terminar la espera la anota', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dojo-progreso')).dias)[0].esperas) === 1);
 
   console.log('3. Laboratorio: hilo aparte, datos, detener, avisos');
   await p.locator('#menu-lateral a[href="#lab"]').click(); await p.waitForSelector('#editor-codigo');
@@ -517,7 +515,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   console.log('17. ¿Cuánto tiempo tienes? Sesiones de 5 y 20 minutos y una hora');
   ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, { v: 2, bienvenida: true, puntos: 50 }));
   await p.goto(URL + '#hoy'); await p.waitForSelector('.tiempos');
-  ok('la portada pregunta cuánto tiempo tienes, con tres opciones y la espera de Claude aparte', /¿Cuánto tiempo tienes\?/.test(await p.textContent('.portada')) && await p.locator('.tiempos .btn').count() === 3 && await p.getByRole('button', { name: 'Le acabo de escribir a Claude' }).count() === 1);
+  ok('la portada pregunta cuánto tiempo tienes, con tres opciones y sin el modo de esperas de Claude', /¿Cuánto tiempo tienes\?/.test(await p.textContent('.portada')) && await p.locator('.tiempos .btn').count() === 3 && !/Claude/.test(await p.textContent('.portada')));
   await p.screenshot({ path: path.join(CAPTURAS, '29-cuanto-tiempo.png') });
   await p.locator('.tiempos .btn', { hasText: '20 minutos' }).click(); await p.waitForSelector('.banda.sesion');
   ok('20 minutos: barra con reloj y las tres partes', /Sesión de 20 minutos/.test(await p.textContent('.banda.sesion')) && /Retos 0\/8/.test(await p.textContent('.banda.sesion')) && /Habla 0\/5/.test(await p.textContent('.banda.sesion')));

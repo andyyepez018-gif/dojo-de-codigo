@@ -181,7 +181,7 @@ async function saleCuenta(caducada) {
   /* Si la subida falló (sin conexión), lo no subido se guarda aparte para esa cuenta y se sube cuando vuelva a entrar */
   { const s = C.sesion(); if (s && P.pendiente) ls.set('progreso-pendiente-' + s.user.id, P.d); }
   await C.sale();
-  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false;
+  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta();
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();
   muestraAcceso('entrar', caducada ? 'Tu sesión caducó: vuelve a entrar.' : '');
 }
@@ -217,7 +217,7 @@ function pintaRango() {
   const rg = N.rangoActual(P.d), r = N.racha(P.d);
   for (const id of ['rango-lateral', 'rango-cabecera']) {
     const el = $('#' + id); if (!el) continue; el.textContent = '';
-    el.append(U.emblema(rg.i, id === 'rango-lateral' ? 34 : 28, rg.rango.n),
+    el.append(VPF.botonPerfil(id === 'rango-lateral' ? 40 : 32), U.emblema(rg.i, id === 'rango-lateral' ? 34 : 28, rg.rango.n),
       h('span', { class: 'rango-texto' }, h('b', { class: 'rango-nombre' }, rg.rango.n), h('small', { class: 'num' }, `${U.miles(P.d.puntos)} puntos`)),
       h('span', { class: 'insignia kihada num', title: 'Días seguidos practicando (5 retos, 5 ejercicios de inglés o 10 min de foco)' }, `${r} ${r === 1 ? 'día' : 'días'}`));
     if (id === 'rango-lateral') { const pr = partesRango(); if (pr) el.append(pr); }
@@ -390,13 +390,13 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
   if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   vista = v; pintaMenus();
-  document.title = (NOMBRE_VISTA[v] || 'Examen de ascenso') + ' · Dojo de código';
+  document.title = (NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso')) + ' · Dojo de código';
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
   PINTA[v]();
   if (cambia) { window.scrollTo(0, 0); const s = $('#v-' + v); if (s && !U.reduceMovimiento()) { s.classList.remove('aparece'); void s.offsetWidth; s.classList.add('aparece'); } }
@@ -404,11 +404,11 @@ function mostrar(v, forzar) {
 window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
 function repintar() { U.aplicaAspecto(P.d.ajustes.aspecto); aplicaTemaCodigo(); pintaRango(); pintaBandas(); pintaMenus(); PINTA[vista](); }
 
-/* ───────────── La espera de Claude y el bloque de foco ───────────── */
-let espera = ls.get('espera', null);   // { inicio, retos }
+/* ───────────── Sesiones y bloque de foco ───────────── */
+ls.set('espera', null);   // el antiguo modo «esperas de Claude» ya no existe: se limpia lo que quedara guardado
 let foco = ls.get('foco', null);       // { inicio, minutos }
 /* Sesiones según el tiempo que tengas: 5 minutos (retos y repasos) o 20 (un poco de todo).
-   «Una hora» es el bloque de foco de 60 minutos. Sirven en cualquier momento, no solo esperando a Claude. */
+   «Una hora» es el bloque de foco de 60 minutos. */
 /* Ojo: se guarda en «sesion-estudio». Hasta la 1.16 usaba «sesion», la MISMA clave que la sesión de la cuenta
    (cuenta.js): con cuenta, al recargar se leía la sesión de la cuenta como si fuera una de estudio y la app no
    arrancaba (pantalla en blanco). Además, una sesión con forma rara se descarta en vez de romper la app. */
@@ -423,7 +423,6 @@ const hechosSesion = () => { const x = N.leeDia(P.d), b = sesion.base; return { 
 function empiezaSesion(tipo) {
   if (tipo === 'larga') { empiezaFoco(60); return; }
   if (foco) { aviso('Estás en un bloque de foco: termínalo primero.'); return; }
-  if (espera) terminaEspera(true);
   const x = N.leeDia(P.d);
   sesion = { tipo, inicio: Date.now(), minutos: SESIONES[tipo].minutos, base: { retos: x.retos, ingles: x.ingles, jerga: x.jerga }, cumplida: false };
   ls.set('sesion-estudio', sesion); pintaBandas();
@@ -437,24 +436,7 @@ function terminaSesion(porTiempo) {
   aviso(`${porTiempo ? 'Tiempo cumplido' : 'Sesión terminada'}: ${x.retos} ${x.retos === 1 ? 'reto' : 'retos'}, ${x.ingles} de inglés y ${x.jerga} de habla en ${min} min.`, 6000);
   if (vista === 'hoy') PINTA.hoy();
 }
-if (espera && Date.now() - espera.inicio > 90 * 60e3) { espera = null; ls.set('espera', null); }
-const hechosHoy = () => { const x = N.leeDia(P.d); return x.retos + x.ingles; };
-function empiezaEspera(adonde = 'retos') {
-  if (foco) { aviso('Estás en un bloque de foco: ahora toca no mirar a Claude.'); ir('retos'); return; }
-  espera = { inicio: Date.now(), retos: hechosHoy() }; ls.set('espera', espera); pintaBandas();
-  if (adonde === 'ingles') VI.practicar(); else ir('retos');
-}
-function terminaEspera(convertida) {
-  if (!espera) return;
-  const seg = Math.round((Date.now() - espera.inicio) / 1000), hechos = hechosHoy() - espera.retos;
-  const d = N.dia(P.d); if (convertida) { d.esperas++; d.segEspera += seg; } else d.perdidas++;
-  P.cambio(); espera = null; ls.set('espera', null); pintaBandas();
-  if (convertida) aviso(hechos > 0 ? `Espera aprovechada: ${mmss(seg)} y ${hechos} ${hechos === 1 ? 'reto' : 'retos'}. Vuelve con Claude.` : 'Anotado. La próxima espera, haz al menos un reto.');
-  else aviso('Anotado, sin castigo. Lo importante es darse cuenta. A la próxima.');
-  if (vista === 'hoy') PINTA.hoy();
-}
 function empiezaFoco(minutos) {
-  if (espera) terminaEspera(true);
   if (sesion) terminaSesion(false);
   foco = { inicio: Date.now(), minutos: minutos || P.d.ajustes.foco }; ls.set('foco', foco); pintaBandas();
   if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
@@ -481,14 +463,8 @@ function pintaBandas() {
   } else if (foco) {
     el.append(h('div', { class: 'banda foco', role: 'status' },
       h('span', { class: 'reloj', id: 'reloj-foco' }, '--:--'),
-      h('span', { class: 'texto' }, h('b', null, 'Bloque de foco'), ' · sin mirar a Claude.'),
+      h('span', { class: 'texto' }, h('b', null, 'Bloque de foco'), ' · sin interrupciones.'),
       h('button', { class: 'btn chico', onclick: () => terminaFoco(false) }, 'Terminar')));
-  } else if (espera) {
-    el.append(h('div', { class: 'banda espera', role: 'status' },
-      h('span', { class: 'pulso', 'aria-hidden': 'true' }), h('span', { class: 'reloj', id: 'reloj-espera' }, '00:00'),
-      h('span', { class: 'texto', id: 'texto-espera' }, 'Claude trabaja. Tú, a practicar.'),
-      h('button', { class: 'btn chico lleno', onclick: () => terminaEspera(true) }, 'Claude ya respondió'),
-      h('button', { class: 'btn chico', onclick: () => terminaEspera(false) }, 'Me distraje')));
   }
   tic();
 }
@@ -501,11 +477,6 @@ function tic() {
     const t = $('#texto-sesion'), cumplida = S.metas.every(([k, , meta]) => x[k] >= meta);
     if (t) t.textContent = cumplida ? '¡Hecho! Sigue si quieres' : 'cuando acabe el tiempo, te aviso';
     if (cumplida && !sesion.cumplida) { sesion.cumplida = true; ls.set('sesion-estudio', sesion); aviso('Sesión cumplida. Si te queda tiempo, sigue; si no, ¡bien hecho!', 4500); }
-  }
-  if (espera) {
-    const r = $('#reloj-espera'); if (r) r.textContent = mmss((Date.now() - espera.inicio) / 1000);
-    const t = $('#texto-espera'); const n = hechosHoy() - espera.retos;
-    if (t) t.textContent = n > 0 ? `Claude trabaja · llevas ${n} ${n === 1 ? 'ejercicio' : 'ejercicios'} en esta espera` : 'Claude trabaja. Tú, a practicar.';
   }
   if (foco) {
     const quedan = foco.minutos * 60 - (Date.now() - foco.inicio) / 1000; const r = $('#reloj-foco');
@@ -563,13 +534,13 @@ function tarjetaBienvenida() {
     h('span', { class: 'etiqueta' }, 'Bienvenido al Dojo'),
     h('h1', { id: 'bienvenida-t' }, 'Aprende a programar en los ratos muertos'),
     h('ol', { class: 'pasos' },
-      h('li', null, h('b', null, 'En cualquier rato libre, '), 'elige cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te prepara la práctica. Y cada vez que le escribas a Claude, practica hasta que te conteste en vez de abrir TikTok.'),
+      h('li', null, h('b', null, 'En cualquier rato libre, '), 'elige cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te prepara la práctica. En vez de abrir TikTok en una espera, haz unos retos.'),
       h('li', null, h('b', null, 'Una vez al día, '), 'haz un bloque de foco: lee la lección y escribe el ejercicio en el laboratorio.'),
       h('li', null, h('b', null, 'Cada acierto suma puntos y cada fallo resta. '), 'Los puntos solo abren el examen: para subir de rango hay que demostrar que dominas lo que pide y aprobarlo sin ayuda. Son ' + N.RANGOS.length + ' rangos, de ' + N.RANGOS[0].n + ' a ' + N.RANGOS[N.RANGOS.length - 1].n + ', y cada uno significa que sabes hacer lo que dice su nombre. Y cada tema que dominas te da un cinturón.'),
       h('li', null, h('b', null, 'Y también inglés: '), 'el que usan los programadores, desde cero, para entenderlo y hablarlo.')),
     h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Qué quieres practicar'), chips('lang', [['mezcla', 'Los tres'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']])),
     h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Retos al día'), chips('meta', [[10, '10'], [20, '20'], [30, '30']])),
-    h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', onclick: () => { P.d.bienvenida = true; P.cambio(); PINTA.hoy(); aviso('Listo. Cada rato libre, y cada vez que le escribas a Claude, vuelve aquí.'); } }, 'Empezar')));
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', onclick: () => { P.d.bienvenida = true; P.cambio(); PINTA.hoy(); aviso('Listo. Cada rato libre, vuelve aquí.'); } }, 'Empezar')));
 }
 PINTA.hoy = function () {
   const el = $('#v-hoy'); el.textContent = '';
@@ -578,26 +549,23 @@ PINTA.hoy = function () {
   const boton = (tipo, titulo, sub) => h('button', { class: 'btn tiempo', onclick: () => empiezaSesion(tipo) }, h('b', null, titulo), h('small', null, sub));
   const portada = h('div', { class: 'portada' },
     h('span', { class: 'kanji', 'aria-hidden': 'true' }, '道'),
-    h('span', { class: 'etiqueta', style: 'color:inherit;opacity:.85' }, espera ? 'Claude está trabajando' : foco ? 'Bloque de foco en marcha' : sesion ? 'Sesión en marcha' : 'Practicar ahora'),
-    h('h1', null, espera ? 'Sigue con los retos hasta que responda' : foco ? 'Ahora toca escribir código' : sesion ? 'Lo tienes en la barra de arriba' : '¿Cuánto tiempo tienes?'),
-    h('p', null, espera ? 'Cuando Claude termine, toca «Claude ya respondió» arriba y vuelve con él.' : foco ? 'Abre la lección del tema actual (o tu proyecto) y escribe código con calma.' : sesion ? 'Toca Retos, Inglés o Habla en la barra para ir a cada parte. Te aviso cuando acabe el tiempo.' : 'Elige y el Dojo te prepara la práctica. En el bus, en una fila, antes de dormir o mientras Claude trabaja.'),
-    espera ? h('button', { class: 'btn primario grande', onclick: () => ir('retos') }, 'Seguir con los retos')
-      : foco ? h('button', { class: 'btn primario grande', onclick: () => abrirTema(t.id) }, 'Abrir la lección')
+    h('span', { class: 'etiqueta', style: 'color:inherit;opacity:.85' }, foco ? 'Bloque de foco en marcha' : sesion ? 'Sesión en marcha' : 'Practicar ahora'),
+    h('h1', null, foco ? 'Ahora toca escribir código' : sesion ? 'Lo tienes en la barra de arriba' : '¿Cuánto tiempo tienes?'),
+    h('p', null, foco ? 'Abre la lección del tema actual (o tu proyecto) y escribe código con calma.' : sesion ? 'Toca Retos, Inglés o Habla en la barra para ir a cada parte. Te aviso cuando acabe el tiempo.' : 'Elige y el Dojo te prepara la práctica. En el bus, en una fila o antes de dormir.'),
+    foco ? h('button', { class: 'btn primario grande', onclick: () => abrirTema(t.id) }, 'Abrir la lección')
       : sesion ? h('button', { class: 'btn primario grande', onclick: () => ir('retos') }, 'Seguir practicando')
-      : h('div', { class: 'pila' }, h('div', { class: 'tiempos' }, boton('corta', '5 minutos', 'Retos y repasos'), boton('media', '20 minutos', 'Retos, inglés y habla'), boton('larga', '1 hora', 'Lección, laboratorio o proyecto')),
-          h('div', { class: 'fila' }, h('button', { class: 'btn secundario', onclick: () => empiezaEspera('retos') }, 'Le acabo de escribir a Claude'), h('button', { class: 'btn secundario', onclick: () => empiezaEspera('ingles') }, 'Esperar a Claude con inglés'))));
-  const paso = N.siguientePaso(P.d, D, { foco: !!foco, espera: !!espera }, I);
-  const siguiente = espera ? null : h('section', { class: 'tarjeta siguiente', 'aria-labelledby': 'sig-t' },
+      : h('div', { class: 'pila' }, h('div', { class: 'tiempos' }, boton('corta', '5 minutos', 'Retos y repasos'), boton('media', '20 minutos', 'Retos, inglés y habla'), boton('larga', '1 hora', 'Lección, laboratorio o proyecto'))));
+  const paso = N.siguientePaso(P.d, D, { foco: !!foco }, I);
+  const siguiente = h('section', { class: 'tarjeta siguiente', 'aria-labelledby': 'sig-t' },
     h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, 'Siguiente paso'), h('span', { class: 'insignia ai' }, `Tema ${D.temas.indexOf(t) + 1}: ${t.titulo}`)),
     h('h2', { id: 'sig-t' }, paso.titulo), h('p', { class: 'tenue' }, paso.texto),
     h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => accionPaso(paso) }, paso.boton)));
-  const mins = Math.round(d.segEspera / 60);
   const metrica = (etq, valor, de, barra, pct, nota) => h('div', { class: 'metrica' }, h('span', { class: 'etiqueta' }, etq), h('b', { class: 'num' }, String(valor), h('small', null, de)), h('div', { class: 'barra ' + barra, role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(pct)), 'aria-label': etq }, h('i', { style: `width:${Math.min(100, pct)}%` })), h('small', null, nota));
   const metricas = h('div', { class: 'metricas' },
     metrica('Retos hoy', d.retos, ` / ${meta}`, '', d.retos / meta * 100, d.retos ? `${Math.round(d.aciertos / d.retos * 100)} % de aciertos` : 'Empieza por uno'),
     metrica('Inglés hoy', d.ingles, ` / ${metaI}`, '', d.ingles / metaI * 100, d.ingles ? `${Math.round(d.inglesOk / d.ingles * 100)} % bien` : 'Escuchar y hablar'),
-    metrica('Foco hoy', d.foco, ` / ${P.d.ajustes.foco} min`, 'kihada', d.foco / P.d.ajustes.foco * 100, 'Escribir código sin Claude'),
-    metrica('Esperas', d.esperas, d.perdidas ? ` · ${d.perdidas} a TikTok` : ' aprovechadas', 'bien', d.esperas + d.perdidas ? d.esperas / (d.esperas + d.perdidas) * 100 : 0, mins ? `${mins} min convertidos en práctica` : 'Cada espera cuenta'));
+    metrica('Foco hoy', d.foco, ` / ${P.d.ajustes.foco} min`, 'kihada', d.foco / P.d.ajustes.foco * 100, 'Escribir código con calma'),
+    metrica('Racha', N.racha(P.d), N.racha(P.d) === 1 ? ' día' : ' días', 'bien', Math.min(100, N.racha(P.d) / 7 * 100), 'Días seguidos practicando'));
   const rg = N.rangoActual(P.d), ex = rg.examen;
   const rangoT = h('section', { class: 'tarjeta rango-tarjeta', 'aria-labelledby': 'rango-t' },
     h('div', { class: 'cabeza-rango' }, U.emblema(rg.i, 58, rg.rango.n),
@@ -633,7 +601,7 @@ PINTA.hoy = function () {
       : h('p', { class: 'tenue' }, 'Cuando falles el mismo tipo de reto varias veces, aparecerá aquí para que lo practiques a propósito.'));
   const focoT = foco ? null : h('section', { class: 'tarjeta' },
     h('div', { class: 'entre' }, h('h2', null, `Bloque de foco · ${P.d.ajustes.foco} min`), h('span', { class: 'insignia kihada' }, 'Una vez al día')),
-    h('p', { class: 'tenue' }, 'Las esperas sirven para repasar; lo nuevo se aprende escribiendo código con calma. Antes de empezar, dale a Claude una tarea grande y entera, para que trabaje solo todo el bloque.'),
+    h('p', { class: 'tenue' }, 'Los ratos cortos sirven para repasar; lo nuevo se aprende escribiendo código con calma, sin interrupciones. Silencia el móvil y elige la lección o el proyecto antes de empezar.'),
     h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => empiezaFoco() }, 'Empezar el bloque'), h('button', { class: 'btn plano', onclick: () => ir('plan') }, 'Por qué funciona')));
   const sem = N.semana(P.d), tope = Math.max(meta, ...sem.map(v => v.retos)), letras = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
   const barras = h('div', { class: 'semana', role: 'img', 'aria-label': 'Retos de los últimos 7 días: ' + sem.map(v => v.retos).join(', ') },
@@ -1302,13 +1270,13 @@ function pintaHtml() {
 
 /* ───────────── PLAN ───────────── */
 const REGLAS = [
-  { e: 'Disparador', t: 'Misma señal, otra respuesta', p: 'Decide de antemano qué haces cuando llega la espera: «si le escribo a Claude, entonces abro el Dojo». Los planes «si… entonces» funcionan mucho mejor que las buenas intenciones: en un análisis de 94 estudios con más de 8.000 personas tuvieron un efecto entre medio y grande.', f: 'Gollwitzer y Sheeran (2006), metaanálisis de las intenciones de implementación.', u: 'https://doi.org/10.1016/S0065-2601(06)38002-1' },
+  { e: 'Disparador', t: 'Misma señal, otra respuesta', p: 'Decide de antemano qué haces cuando llega un rato muerto: «si estoy esperando (el bus, una fila, una descarga), entonces abro el Dojo». Los planes «si… entonces» funcionan mucho mejor que las buenas intenciones: en un análisis de 94 estudios con más de 8.000 personas tuvieron un efecto entre medio y grande.', f: 'Gollwitzer y Sheeran (2006), metaanálisis de las intenciones de implementación.', u: 'https://doi.org/10.1016/S0065-2601(06)38002-1' },
   { e: 'Trabas', t: 'Ponle trabas a TikTok y quítaselas al Dojo', p: 'Lo que está a un toque gana. Saca TikTok de la pantalla de inicio, ponle un límite diario y pon el Dojo en su sitio. Abrirlo tiene que costar menos que abrir TikTok.' },
   { e: 'Recordar', t: 'Practica sacando la respuesta de tu cabeza', p: 'Por eso aquí casi todo son preguntas y no lecturas. Responder fija lo aprendido mucho más que releer: en clases reales, las preguntas cortas mejoraron lo aprendido en torno a media desviación típica.', f: 'Yang y otros (2021), metaanálisis de estudios en clase, Psychological Bulletin.', u: 'https://doi.org/10.1037/bul0000309' },
   { e: 'Espaciar', t: 'Lo que fallas vuelve, y lo que aciertas también', p: 'Cada tipo de reto tiene su calendario: si lo fallas vuelve pronto; si lo aciertas, vuelve en 1, 3, 7, 16 y 35 días. Repasar justo antes de olvidar es de lo mejor respaldado de la psicología del aprendizaje.', f: 'Carpenter, Pan y Butler (2022), Nature Reviews Psychology.', u: 'https://www.nature.com/articles/s44159-022-00089-1' },
   { e: 'Ordenar', t: 'Ordenar líneas antes de escribirlas', p: 'Los retos de ordenar líneas (los «problemas de Parsons») ayudan a practicar más rápido y con menos atascos, sobre todo a quien todavía no se ve capaz de programar, y se aprende lo mismo que escribiendo desde cero.', f: 'Hou, Ericson y Wang (2023), Universidad de Míchigan.', u: 'https://arxiv.org/abs/2311.18115' },
   { e: 'Ver', t: 'Mira lo que pasa por dentro', p: 'Con «Paso a paso» ves qué línea se ejecuta y cómo cambian las variables. Ver el programa por dentro es la forma más rápida de entender por qué falla.' },
-  { e: 'Foco', t: 'Lo nuevo se aprende con calma', p: 'Las esperas sirven para repasar. Un tema nuevo se aprende con un rato seguido escribiendo código sin mirar a Claude: el bloque de foco. Antes de empezarlo, dale a Claude una parte entera para que trabaje solo todo ese rato.' },
+  { e: 'Foco', t: 'Lo nuevo se aprende con calma', p: 'Los ratos cortos sirven para repasar. Un tema nuevo se aprende con un rato seguido escribiendo código sin interrupciones: el bloque de foco. Antes de empezarlo, silencia el móvil y elige qué vas a hacer.' },
   { e: 'Avisos', t: 'Que Claude te avise; no lo vigiles', p: 'Si Claude te avisa cuando termina, no hace falta estar pendiente de la pantalla. Y si te distraes, tócalo en «Me distraje»: no resta nada, sirve para que lo veas.' }
 ];
 const CHECKS = [
@@ -1331,8 +1299,8 @@ PINTA.plan = function () {
   const hechos = CHECKS.filter(c => P.d.plan.checks[c[0]]).length;
   el.append(h('div', { class: 'columna' },
     h('div', { class: 'tarjeta' }, h('h1', null, 'Tu plan contra el scroll'),
-      h('p', null, 'Lo que te pasa tiene explicación: cada mensaje a Claude abre una espera de unos minutos, y esa espera es la señal que te lleva a TikTok. TikTok gana porque está a un toque y premia al instante. No se arregla con fuerza de voluntad: se arregla decidiendo qué haces en ese mismo momento y poniéndole trabas a lo otro.'),
-      h('p', { class: 'tenue' }, 'Este Dojo está hecho para esa espera: retos de 30 segundos en el móvil o en el PC. Y una vez al día, un bloque de foco para aprender de verdad.')),
+      h('p', null, 'Lo que te pasa tiene explicación: cada rato muerto (una espera, una fila, una pausa) es la señal que te lleva a TikTok. TikTok gana porque está a un toque y premia al instante. No se arregla con fuerza de voluntad: se arregla decidiendo qué haces en ese mismo momento y poniéndole trabas a lo otro.'),
+      h('p', { class: 'tenue' }, 'Este Dojo está hecho para esos ratos: retos de 30 segundos en el móvil o en el PC. Y una vez al día, un bloque de foco para aprender de verdad.')),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Las ideas que lo sostienen'),
       ...REGLAS.map(r => h('div', { class: 'regla' }, h('span', { class: 'insignia ai' }, r.e), h('div', null, h('h3', null, r.t), h('p', { class: 'tenue' }, r.p), r.f ? h('p', { class: 'fuente' }, 'Fuente: ', h('a', { href: r.u, target: '_blank', rel: 'noopener noreferrer' }, r.f)) : null)))),
     h('section', { class: 'tarjeta' }, h('div', { class: 'entre' }, h('h2', null, 'Prepara el terreno'), h('span', { class: 'insignia' + (hechos === CHECKS.length ? ' bien' : '') }, `${hechos} de ${CHECKS.length}`)),
@@ -1483,6 +1451,10 @@ function alLogro(x) {
   const r = N.registraLogro(P.d, x); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r;
 }
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
+/* Perfil (se entra tocando la foto) */
+const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
+  proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
+PINTA.perfil = () => VPF.pinta();
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
 /* Lo de Estudio que antes solo vivía en el aparato ahora va en el perfil (d.estudio, se guarda en la cuenta).
    La primera vez que se lee una clave que aún está solo en el aparato, se pasa al perfil. */

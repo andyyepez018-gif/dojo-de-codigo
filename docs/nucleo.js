@@ -18,7 +18,7 @@ function catalogo(nombre, archivo) {
   return cacheNode.get(nombre);
 }
 const bancos = () => ({ A: catalogo('Avanzado', './avanzado.js'), W: catalogo('Web', './web.js') });
-const REGLA = 'Si le mando un mensaje a Claude, entonces abro el Dojo y hago retos hasta que me responda.';
+const REGLA = 'Si tengo un rato muerto (una espera, una fila, una pausa), entonces abro el Dojo y hago unos retos.';
 const INTERVALOS = [0, 1, 3, 7, 16, 35];   // días hasta el siguiente repaso según la caja (0 = fallado)
 
 /* El rango aprobado se conserva. Para ascender hacen falta puntos de las tres áreas,
@@ -172,7 +172,7 @@ const entero = (x, min = 0, max = 1e9) => { x = Math.round(Number(x)); return Nu
 
 function NUEVO() {
   return {
-    v: 4, actualizado: 0, estudio: {}, puntos: 0, rangoMax: 0, combo: 0, dias: {}, temas: {}, ejercicios: {}, tarjetas: {}, html: {}, bienvenida: false,
+    v: 4, actualizado: 0, estudio: {}, perfil: {}, puntos: 0, rangoMax: 0, combo: 0, dias: {}, temas: {}, ejercicios: {}, tarjetas: {}, html: {}, bienvenida: false,
     ingles: { unidades: {}, tarjetas: {} }, jerga: { bloques: {}, tarjetas: {} }, examenes: { legado: 0, historial: [], repaso: [] }, escritos: {}, proyectos: {},
     premios: {}, web: { hechos: {}, pasos: {}, evaluaciones: {} }, logros: {}, retencion: {}, practica: null,
     porLang: { ps: { retos: 0, aciertos: 0 }, py: { retos: 0, aciertos: 0 }, cpp: { retos: 0, aciertos: 0 } },
@@ -353,12 +353,26 @@ function limpiaEstudio(e) {
   }
   return out;
 }
+/* Perfil: nombre para mostrar, una frase y la foto (una imagen pequeña JPEG/PNG/WebP en base64, ≤ 120 KB).
+   Cualquier otra cosa se descarta: la foto se pinta en un <img> y no puede llevar código. */
+const FOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+function limpiaPerfil(x) {
+  const out = {};
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return out;
+  const texto = (v, max) => typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+  const nombre = texto(x.nombre, 40), bio = texto(x.bio, 160);
+  if (nombre) out.nombre = nombre;
+  if (bio) out.bio = bio;
+  if (typeof x.foto === 'string' && x.foto.length <= 160000 && FOTO_OK.test(x.foto)) out.foto = x.foto;
+  return out;
+}
 function normaliza(d, D, I, J) {
   if (D && I && J) CONT = { D, I, J };   // para comprobar lo que hay que dominar antes de cada examen
   const n = NUEVO(); if (!d || typeof d !== 'object' || Array.isArray(d)) { tramoDe(n); return n; }
   const hoy = hoyClave();
   n.actualizado = entero(d.actualizado, 0, 1e15); n.puntos = entero(d.puntos);
   n.estudio = limpiaEstudio(d.estudio);
+  n.perfil = limpiaPerfil(d.perfil);
   const ex = d.examenes && typeof d.examenes === 'object' && !Array.isArray(d.examenes) ? d.examenes : null;
   const rangoValido = k => Number.isInteger(k) && k >= 0 && k < RANGOS.length;
   if ([1, 2, 3].includes(d.v)) recuperaEscalera(d, n, ex);
@@ -1098,11 +1112,11 @@ function siguientePaso(d, D, estado = {}, I = null) {
     return { id: 'requisito', titulo: `Para el examen te falta «${f.titulo}»`, texto: `${NOMBRE_AREA[f.area]}: ${f.falta}`, accion: 'requisito', req: f, boton: 'Practicarlo' };
   }
   if (ex && ex.disponible && !estado.foco) return { id: 'examen', titulo: `Examen para «${ex.nombre}»`, texto: `Ya tienes los puntos y dominas lo que entra. Para subir de rango, aprueba el examen: ${ex.preguntas} preguntas sin ayuda de código, inglés y habla; hay que acertarlas todas.`, accion: 'examen', boton: 'Ver el examen' };
-  if (estado.foco) return { id: 'foco', titulo: 'Estás en tu bloque de foco', texto: `Lee la lección de «${t.titulo}» y resuelve su ejercicio sin mirar a Claude.`, accion: 'tema', boton: 'Abrir la lección' };
+  if (estado.foco) return { id: 'foco', titulo: 'Estás en tu bloque de foco', texto: `Lee la lección de «${t.titulo}» y resuelve su ejercicio sin interrupciones.`, accion: 'tema', boton: 'Abrir la lección' };
   if (dominados(d, D) >= D.temas.length) return { id: 'fin', titulo: 'Dominaste los diez temas', texto: 'Ya tienes la base de los tres lenguajes. Ahora toca un proyecto tuyo en el laboratorio, y repasar para no olvidar.', accion: 'lab', boton: 'Ir al laboratorio' };
   if (e.retos && !e.ej) return { id: 'ejercicio', titulo: `Te falta el ejercicio de «${t.titulo}»`, texto: 'Ya dominas sus retos. Escribe el ejercicio en el laboratorio para ganar el siguiente cinturón.', accion: 'ejercicio', boton: 'Resolver el ejercicio' };
   if (pend >= 3) return { id: 'repaso', titulo: `Tienes ${pend} repasos para hoy`, texto: 'Son retos que fallaste o aprendiste hace días. Repasarlos a tiempo es lo que hace que no se olviden.', accion: 'repaso', boton: 'Repasar ahora' };
-  if (hoy.retos < d.ajustes.meta) { const f = d.ajustes.meta - hoy.retos; return { id: 'retos', titulo: hoy.retos ? `Te faltan ${f} retos para tu meta` : `Hoy toca: ${d.ajustes.meta} retos`, texto: `Tema actual: «${t.titulo}». Unos minutos en cada espera de Claude bastan.`, accion: 'retos', boton: hoy.retos ? 'Seguir con los retos' : 'Empezar' }; }
+  if (hoy.retos < d.ajustes.meta) { const f = d.ajustes.meta - hoy.retos; return { id: 'retos', titulo: hoy.retos ? `Te faltan ${f} retos para tu meta` : `Hoy toca: ${d.ajustes.meta} retos`, texto: `Tema actual: «${t.titulo}». Unos minutos en cada rato libre bastan.`, accion: 'retos', boton: hoy.retos ? 'Seguir con los retos' : 'Empezar' }; }
   if (I && hoy.ingles < d.ajustes.metaIngles) { const u = unidadActual(d, I), f = d.ajustes.metaIngles - hoy.ingles; return { id: 'ingles', titulo: hoy.ingles ? `Te faltan ${f} ejercicios de inglés` : `Ahora, ${d.ajustes.metaIngles} ejercicios de inglés`, texto: `Unidad ${u.n}: «${u.titulo}». Escuchar, leer y hablar el inglés que usan los programadores.`, accion: 'ingles', boton: 'Practicar inglés' }; }
   if (hoy.foco < 10) return { id: 'foco', titulo: 'Meta de retos cumplida: falta el foco', texto: 'Lo nuevo se aprende escribiendo código con calma. Un bloque al día marca la diferencia.', accion: 'foco', boton: 'Empezar el bloque' };
   return { id: 'hecho', titulo: 'Día completo', texto: 'Retos y foco hechos. Si quieres más, prueba algo tuyo en el laboratorio o adelanta el tema siguiente.', accion: 'lab', boton: 'Ir al laboratorio' };
