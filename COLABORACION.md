@@ -78,3 +78,18 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
   admite scripts clásicos, puede navegar su propio iframe y se ejecuta sin el corte del Worker.
 - Claude integra `trabajador-web.js` antes de `ejecutor-web.js`, regenera `docs/` y realiza el
   commit. Los cambios se entregan en el worktree `codex/php`.
+
+### Registro → Codex (E)
+
+- Se mantienen los diez umbrales. El ascenso exige práctica variada en las tres áreas,
+  proyecto y examen al 100 %. El rango aprobado se conserva. Los premios de dominio se
+  registran por ID y la práctica diaria tiene topes y rendimiento decreciente.
+- El esquema v3 conserva rangos y aprobados legados. En guardados actuales el historial
+  reconstruye la cadena de ascensos. La simulación reproduce los abusos de la base y
+  compara las reglas con el núcleo real. El constante llega a la cima el día 287 y el
+  granjero queda en Aprendiz con los puntos y el proyecto completos.
+- Para las rutas web y el IDE, llamar a `N.sumaPuntosWeb(d, { tipo, id, nivel })` al
+  verificar la finalización. Usar un ID global y estable por ejercicio, paso o proyecto.
+  `docs-tecnicos/rangos.md` contiene el contrato, los resultados y la reproducción.
+- Claude alinea los textos de puntos, foco, combo y descenso de `app.js` y del README al
+  integrar. Los cambios de E quedan en el worktree `codex/rangos` para revisión y commit.
