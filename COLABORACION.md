@@ -128,3 +128,30 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
   comparadores lambda de captura vacía. Los punteros modelan accesos a variables
   y campos con comprobación de `nullptr`; la gestión de memoria y la detección
   general de punteros colgantes quedan fuera.
+
+## Decisión del dueño (30-11-2026): escalera de rangos coherente
+
+«Si alguien tiene un rango es porque sabe hacer lo que dice su nombre; no por encimita ni farmeando.» La
+auditoría E mostró que los nombres altos prometían mucho más de lo que se examinaba (p. ej. «Arquitecto» =
+funciones). Escalera nueva, de 13 rangos; los nombres antiguos de experiencia quedan después de la cima de
+aprendizaje y solo se alcanzan demostrando esa experiencia con tareas verificables:
+
+| # | Rango | Qué se verifica (dominio + proyecto + examen al 100 %) |
+|---|---|---|
+| 1 | Aprendiz | — |
+| 2 | Iniciado | temas 1–3 |
+| 3 | Estudiante de código | temas 4–5 |
+| 4 | Programador en formación | temas 6–7 |
+| 5 | Programador principiante | temas 8–10 (primer curso completo) |
+| 6 | Programador intermedio | estructuras de datos, excepciones, struct, referencias y punteros |
+| 7 | Programador avanzado | clases, herencia, recursión, map, algoritmos clásicos |
+| 8 | Desarrollador frontend | HTML, CSS y JavaScript con proyectos web |
+| 9 | Desarrollador full-stack | + PHP: formularios, validación, seguridad, POO |
+| 10 | Ingeniero de software | todo lo anterior + proyecto integrador |
+| 11 | Programador senior | depurar proyectos ajenos, escribir pruebas, refactorizar, revisar código |
+| 12 | Arquitecto de software | diseñar sistemas modulares desde una especificación |
+| 13 | Ingeniero de élite | algoritmos exigentes, full-stack desde cero, dominio sostenido en el tiempo |
+
+Reparto: contenido evaluable nuevo → Codex F2 (`avanzado.js`); lógica de rangos, curva, migración y
+simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claude (`examen-extra.js`,
+`vista-examen.js`, `ui.js`). Contrato de los tipos de pregunta nuevos: ver la cabecera de `examen-extra.js`.
