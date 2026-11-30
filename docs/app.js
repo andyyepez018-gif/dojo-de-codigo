@@ -1023,7 +1023,7 @@ function detalleTema(t) {
 
 /* ───────────── LABORATORIO ───────────── */
 const lab = { lang: ls.get('lab-lang', 'py'), ejercicio: null, html: ls.get('lab-html', 'html-1'), modo: 'editar', traza: null, paso: 0, datos: '' };
-if (!['ps', 'py', 'cpp', 'html'].includes(lab.lang)) lab.lang = 'py';
+if (!['ps', 'py', 'cpp', 'html', 'proyectos'].includes(lab.lang)) lab.lang = 'py';
 let editor = null, ejec = null, resultados = null, ultimoFallo = null, entradasRun = [], avisosRun = [];
 const claveBorrador = () => lab.lang === 'html' ? 'html-' + lab.html : lab.ejercicio ? `ej-${lab.ejercicio}-${lab.lang}` : 'libre-' + lab.lang;
 const INICIO_LIBRE = {
@@ -1045,7 +1045,9 @@ function detenerEjecucion() { if (ejec && ejec.activo) ejec.detener(); ejec = nu
 function abrirLab(o = {}) {
   detenerEjecucion();
   lab.ejercicio = o.ejercicio && D.ejercicioPorId(o.ejercicio) ? o.ejercicio : null;
-  lab.lang = o.lang || (lab.ejercicio && lab.lang === 'html' ? 'py' : lab.lang); ls.set('lab-lang', lab.lang);
+  if (lab.lang === 'proyectos' && vista === 'lab') VP.salir();
+  /* Un ejercicio, un ejemplo o un código concreto se abren en el editor rápido, no en los proyectos */
+  lab.lang = o.lang || ((lab.ejercicio || o.codigo) && (lab.lang === 'html' || lab.lang === 'proyectos') ? 'py' : lab.lang); ls.set('lab-lang', lab.lang);
   if (o.codigo) ls.set('borrador-' + claveBorrador(), o.codigo);
   lab.datos = (o.entradas || []).join('\n'); resultados = null; ultimoFallo = null; lab.modo = 'editar'; lab.traza = null;
   if (vista === 'lab') PINTA.lab(); else ir('lab');

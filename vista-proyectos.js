@@ -55,6 +55,8 @@ async function abreProyecto(id) {
   st.p = p; st.estados.clear(); st.consola = []; st.problemas = []; st.pruebas = null; st.srcdoc = '';
   ls.set('ide-ultimo', p.id);
   if (rec.length) { aviso(`Se recuperaron cambios sin guardar de ${rec.join(', ')}.`, 6000); await guarda(); }
+  /* Un proyecto con PHP: el motor se prepara en segundo plano para que «Ejecutar» vaya al momento */
+  if (W() && W().precargaPHP && Object.keys(p.archivos).some(r => IDE.langDe(r) === 'php')) W().precargaPHP().catch(() => {});
   pinta();
 }
 async function creaProyecto(nombre, plantilla, archivos, entrada) {
@@ -250,14 +252,13 @@ async function ejecutar(rutaPedida) {
     if (!W()) { escribeConsola('error', `Ejecutar ${d.lang === 'js' ? 'JavaScript' : 'PHP'} no está disponible en esta versión.`); return; }
     muestraPanel('consola');
     const codigo = d.tipo === 'js' ? codigoJS(d.ruta) : archivos[d.ruta];
-    if (d.tipo === 'php') escribeConsola('info', 'PHP se prepara la primera vez (unos segundos); luego va rápido.');
     let cancelado = false; st.ejecutando = { detener: () => { cancelado = true; escribeConsola('info', '■ Detenido.'); } }; pintaBarra();
     try {
-      const r = await W().ejecutar({ lang: d.lang, codigo, entradas, archivos, ruta: d.ruta, entrada: d.ruta, get: parsePares(st.get), post: parsePares(st.post), limiteMs: 8000 });
+      const r = await W().ejecutar({ lang: d.lang, codigo, entradas, archivos, ruta: d.ruta, entrada: d.ruta, get: parsePares(st.get), post: parsePares(st.post), limiteMs: 8000, alProgreso: t => escribeConsola('info', t + ' (la primera vez tarda unos segundos)') });
       if (cancelado) return;
       st.ejecutando = null;
       if (r.salida) lineas(r.salida).forEach(l => escribeConsola('salida', l));
-      (r.errores || []).forEach(e => escribeConsola('error', (e.linea ? `Línea ${e.linea}: ` : '') + e.mensaje));
+      (r.errores || []).forEach(e => escribeConsola('error', (e.archivo ? `${e.archivo}${e.linea ? ', línea ' + e.linea : ''}: ` : e.linea ? `Línea ${e.linea}: ` : '') + e.mensaje));
       if (r.cortado) escribeConsola('error', 'Se cortó: tardaba demasiado (¿un bucle que no termina?).');
       escribeConsola('info', `■ Terminado en ${Math.round(r.ms || 0)} ms.`);
       if (d.tipo === 'php' && r.html) { st.srcdoc = r.html; st.htmlPhp = true; }
@@ -267,19 +268,29 @@ async function ejecutar(rutaPedida) {
   }
   /* PSeInt, Python, C++: el motor del Dojo, con consola que pide datos */
   muestraPanel('consola');
-  const cola = entradas.slice();
+  const cola = entradas.slice(), base = st.consola.length;
   let ctl = null;
   ctl = E.ejecutar(archivos[d.ruta], d.lang, {
-    salida: evs => { const nuevos = evs.slice(ctl && ctl.visto || 0); if (ctl) ctl.visto = evs.length; for (const ev of nuevos) if (ev.t === 'out' || ev.tipo === 'out' || typeof ev.texto === 'string') lineas(ev.texto !== undefined ? ev.texto : ev.v).forEach(l => escribeConsola('salida', l)); },
-    pide: () => { if (cola.length) { const v = cola.shift(); escribeConsola('entrada', v); ctl.enviar(v); } else { st.pideDato = true; pintaPanel(); } },
+    /* Los eventos del motor son acumulativos (el último texto va creciendo): se rehace su parte de la consola */
+    salida: evs => {
+      const out = []; let texto = '';
+      const vuelca = () => { if (texto) { lineas(texto).forEach(l => out.push({ tipo: 'salida', texto: l })); texto = ''; } };
+      for (const ev of evs) {
+        if (ev.t === 'borrar') { out.length = 0; texto = ''; continue; }
+        if (ev.t === 'out') { texto += ev.s; continue; }
+        if (ev.t === 'in') { if (texto && !texto.endsWith('\n')) texto += ev.s + '\n'; else { vuelca(); out.push({ tipo: 'entrada', texto: ev.s }); } }
+      }
+      vuelca();
+      st.consola = st.consola.slice(0, base).concat(out); if (st.panel === 'consola') pintaPanel();
+    },
+    pide: () => { if (cola.length) ctl.enviar(cola.shift()); else { st.pideDato = true; pintaPanel(); } },
     avisos: av => av.forEach(a => escribeConsola('aviso', `Línea ${a.linea}: ${a.texto}`)),
     error: e => { escribeConsola('error', `Línea ${e.linea || '?'}: ${e.message}${e.pista ? ' · ' + e.pista : ''}`); fin(); },
     fin: () => { escribeConsola('info', '■ Terminado.'); fin(); },
     detenido: () => { escribeConsola('info', '■ Detenido.'); fin(); }
   });
-  ctl.visto = 0;
   function fin() { st.ejecutando = null; st.pideDato = false; pintaBarra(); pintaPanel(); }
-  st.ejecutando = { detener: () => ctl.detener(), enviar: v => { st.pideDato = false; escribeConsola('entrada', v); ctl.enviar(v); } };
+  st.ejecutando = { detener: () => ctl.detener(), enviar: v => { st.pideDato = false; ctl.enviar(v); } };
   pintaBarra();
 }
 /* JavaScript de varios archivos: los .js del proyecto como en una página, el de entrada el último */
@@ -608,7 +619,9 @@ function salir() { if (st.ejecutando) detener(); guarda(); if (st.vista) { guard
 /* Consola de la vista previa: lo que la página manda con console.log */
 window.addEventListener('message', e => {
   const d = e.data; if (!st.iframe || e.source !== st.iframe.contentWindow || !d || d.canal !== 'dojo-vista-previa' || d.tipo !== 'consola') return;
-  const v = d.valor || {}; st.consola.push({ tipo: v.nivel === 'error' ? 'error' : v.nivel === 'warn' ? 'aviso' : 'salida', texto: String(v.texto).slice(0, 5000) });
+  const v = d.valor || {}, tipo = v.nivel === 'error' ? 'error' : v.nivel === 'warn' ? 'aviso' : 'salida';
+  lineas(String(v.texto).slice(0, 5000)).forEach(texto => st.consola.push({ tipo, texto }));
+  if (st.panel === 'consola') pintaPanel();
   if (st.consola.length > 2000) st.consola.splice(0, st.consola.length - 2000);
 });
 return { mostrar, salir, abreArchivos, guarda, _st: st };

@@ -9,6 +9,12 @@ const URL = 'http://localhost:8770/';
 const capturas = process.argv[2] || null; if (capturas) fs.mkdirSync(capturas, { recursive: true });
 let bien = 0, mal = 0; const ok = (n, c, d) => { if (c) { bien++; console.log('  ✓ ' + n); } else { mal++; console.log('  ✗ ' + n + (d !== undefined ? ' → ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const pausa = ms => new Promise(r => setTimeout(r, ms));
+/* Espera a que la consola del IDE cumpla un patrón (sin waitForFunction: la CSP de la app prohíbe eval) */
+async function esperaConsola(p, re, ms = 15000) {
+  const fin = Date.now() + ms;
+  while (Date.now() < fin) { const t = await p.evaluate(() => (document.querySelector('.ide-consola') || {}).innerText || ''); if (re.test(t)) return t; await pausa(150); }
+  throw new Error('La consola no llegó a ' + re + ': ' + await p.evaluate(() => (document.querySelector('.ide-consola') || {}).innerText || ''));
+}
 
 (async () => {
   const b = await chromium.launch();
@@ -53,10 +59,11 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
   await foto('ide-02-web');
 
   console.log('3. Editar con autocompletado, errores y formateo');
-  await p.locator('.ide-arbol .nombre-nodo', { hasText: 'js' }).click();
-  await p.locator('.ide-arbol .nombre-nodo', { hasText: 'app.js' }).click(); await p.waitForSelector('.cm-editor');
-  await p.locator('.cm-content').click(); await p.keyboard.press('Control+End');
-  await p.keyboard.type('\nconst lista = [1, 2, 3];\nlista.');
+  await p.locator('.ide-explorador').getByRole('button', { name: 'Nuevo archivo' }).click();
+  await p.locator('.dialogo-ide input').fill('js/practica.js'); await p.locator('.dialogo-ide button[type=submit]').click(); await p.waitForSelector('.cm-editor');
+  ok('el archivo nuevo se abre y su carpeta se despliega', await p.locator('.pestana-ide.activa', { hasText: 'practica.js' }).count() === 1 && await p.locator('.ide-arbol .nombre-nodo', { hasText: 'practica.js' }).count() === 1);
+  await p.locator('.cm-content').click();
+  await p.keyboard.type('const lista = [1, 2, 3];\nlista.');
   await p.keyboard.press('Control+Space'); await pausa(400);
   ok('autocompletado sugiere métodos', await p.locator('.cm-tooltip-autocomplete').count() === 1);
   await p.keyboard.press('Escape');
@@ -100,7 +107,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
   console.log('6. Guardado y recuperación');
   await pausa(1200);
   ok('dice «Guardado»', /Guardado/.test(await p.locator('#ide-estado').innerText()));
-  await p.reload(); await p.waitForSelector('.cm-editor', { timeout: 20000 });
+  await p.reload(); await pausa(3000); await foto('ide-recarga'); await p.waitForSelector('.cm-editor', { timeout: 20000 });
   ok('al recargar vuelve al mismo proyecto con sus cambios', await p.locator('.nombre-proyecto').innerText() === 'Mi web' && await p.locator('.ide-arbol .nombre-nodo', { hasText: 'ideas.md' }).count() === 1);
   // Cierre «de golpe»: se escribe y se recarga antes de que el almacén guarde (el diario lo recupera)
   await p.locator('.ide-arbol .nombre-nodo', { hasText: 'index.html' }).click(); await p.waitForSelector('.cm-editor');
@@ -120,14 +127,14 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
   ok('importa el .zip como proyecto nuevo con todos sus archivos', await p.locator('.ide-arbol .nombre-nodo', { hasText: 'ideas.md' }).count() === 1 && await p.locator('.ide-arbol .nombre-nodo', { hasText: 'estilos.css' }).count() >= 0);
 
   console.log('8. JavaScript: consola y pruebas automáticas');
-  await aPortada(); await nuevoProyecto('JavaScript', 'Medias');
-  await p.locator('#ide-ejecutar').click(); await p.waitForFunction(() => /Terminado/.test(document.querySelector('.ide-consola')?.innerText || ''), null, { timeout: 15000 });
+  await aPortada(); await nuevoProyecto('JavaScript (consola', 'Medias');
+  await p.locator('#ide-ejecutar').click(); await esperaConsola(p, /Terminado/, 15000);
   ok('ejecuta JavaScript de verdad', /Media: 8\.13/.test(await consola()), await consola());
   await p.getByRole('button', { name: 'Probar' }).click(); await p.waitForSelector('.ide-panel .checks li', { timeout: 15000 });
   ok('las pruebas pasan (2 de 2)', /2 de 2 pruebas pasan/.test(await p.locator('.ide-panel').innerText()));
   await p.locator('.ide-arbol .nombre-nodo', { hasText: 'main.js' }).click();
   await escribe('while (true) {}\n'); await pausa(300);
-  await p.locator('#ide-ejecutar').click(); await p.waitForFunction(() => /tiempo|Se cortó/.test(document.querySelector('.ide-consola')?.innerText || ''), null, { timeout: 20000 });
+  await p.locator('#ide-ejecutar').click(); await esperaConsola(p, /tiempo|Se cortó/, 20000);
   ok('un bucle infinito se corta y la app sigue respondiendo', /Se cortó|tiempo/.test(await consola()));
   await foto('ide-04-js');
 
@@ -135,7 +142,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
   await aPortada(); await nuevoProyecto('Python', 'Saludo');
   await p.locator('#ide-ejecutar').click(); await p.waitForSelector('.ide-panel input.campo.mono', { timeout: 10000 });
   await p.locator('.ide-panel input.campo.mono').fill('Ana'); await p.keyboard.press('Enter');
-  await p.waitForFunction(() => /Hola, Ana/.test(document.querySelector('.ide-consola')?.innerText || ''), null, { timeout: 10000 });
+  await esperaConsola(p, /Hola, Ana/, 10000);
   ok('pide el dato en la consola y responde', /Hola, Ana/.test(await consola()));
   await escribe('x = (1 +\nprint(x)\n'); await pausa(1200);
   ok('el analizador del Dojo marca el error de Python al escribir', await p.locator('.cm-lint-marker-error').count() >= 1);
@@ -146,7 +153,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
   await p.locator('.ide-datos summary').click();
   await p.locator('.ide-datos textarea').nth(2).fill('nombre=<b>Ana</b>');
   await p.locator('#ide-ejecutar').click();
-  await p.waitForFunction(() => /Terminado|No se pudo|tiempo/.test(document.querySelector('.ide-consola')?.innerText || ''), null, { timeout: 120000 });
+  await esperaConsola(p, /Terminado|No se pudo|tiempo/, 120000);
   const salidaPhp = await consola();
   ok('PHP se ejecuta: usa funciones de otro archivo y escapa la entrada', /Hola, &lt;b&gt;Ana&lt;\/b&gt;/.test(salidaPhp), salidaPhp.slice(0, 600));
   await p.locator('.ide-pestanas-panel [data-p=vista]').click(); await pausa(500);

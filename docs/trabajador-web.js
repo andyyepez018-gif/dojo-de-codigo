@@ -35,6 +35,8 @@ const INI_PHP = [
 ].join('\n');
 
 let cargarPHP;
+let instanciaPHP;
+let flujosPHP;
 function prepararPHP() {
   if (typeof module !== 'undefined' && module.exports) {
     return import('php-wasm/PhpNode').then(({ PhpNode }) => flujos =>
@@ -77,7 +79,7 @@ function literalPHP(valor) {
   return "'" + JSON.stringify(valor).replace(/[\\']/g, c => '\\' + c) + "'";
 }
 
-function erroresPHP(stderr) {
+function erroresPHP(stderr, ejercicio) {
   const avisos = [];
   const lineas = stderr.replace(/\r\n/g, '\n').split('\n');
   for (let i = 0; i < lineas.length; i++) {
@@ -90,7 +92,7 @@ function erroresPHP(stderr) {
     }
     const [, tipo, detalle] = diagnostico;
     const ubicacion = / in (\/proyecto\/.*?) on line (\d+)$/.exec(detalle) ||
-      / in (\/proyecto\/[^:]+):(\d+)$/.exec(detalle);
+      / in (\/proyecto\/.*):(\d+)$/.exec(detalle);
     let pista = {
       'Parse error': 'Error de sintaxis. Revisa los signos y las palabras de esa línea.',
       'Fatal error': 'PHP detuvo la ejecución por un error.',
@@ -101,8 +103,11 @@ function erroresPHP(stderr) {
     if (/Undefined variable/.test(detalle)) pista += ' Declara la variable antes de usarla.';
     if (/undefined function/i.test(detalle)) pista += ' Comprueba el nombre de la función y si está definida.';
     if (/Failed opening|Failed to open stream/i.test(detalle)) pista += ' Comprueba la ruta y los archivos del proyecto.';
-    const mensaje = pista + ' ' + texto;
-    avisos.push(ubicacion ? { linea: Number(ubicacion[2]), mensaje } : { mensaje });
+    const mensaje = pista + ' ' + texto.replaceAll('/proyecto/', '');
+    const archivo = ubicacion?.[1].slice('/proyecto/'.length);
+    avisos.push(ubicacion ? {
+      ...(ejercicio && archivo === '.dojo-entrada.php' ? {} : { archivo }), linea: Number(ubicacion[2]), mensaje
+    } : { mensaje });
   }
   return avisos;
 }
@@ -129,13 +134,24 @@ function canalPHP(enviar) {
   };
 }
 
-async function ejecutarPHP({ codigo, entradas, archivos, get, post }, avisar) {
+async function inicializarPHP() {
+  if (instanciaPHP) return;
   cargarPHP ??= prepararPHP();
   const crear = await cargarPHP;
+  instanciaPHP = crear({
+    stdout: valor => flujosPHP?.salida.byte(valor),
+    stderr: valor => flujosPHP?.diagnosticos.byte(valor)
+  });
+  await instanciaPHP.binary;
+}
+
+async function ejecutarPHP({ codigo, entradas, archivos, entrada, get, post }, avisar) {
   let stderr = '';
   const salida = canalPHP(texto => avisar({ tipo: 'salida', valor: texto }));
   const diagnosticos = canalPHP(texto => { stderr += texto; });
-  const php = crear({ stdout: salida.byte, stderr: diagnosticos.byte });
+  const php = instanciaPHP;
+  instanciaPHP = null;
+  flujosPHP = { salida, diagnosticos };
   const { FS } = await php.binary;
   FS.mkdir('/proyecto');
   for (const [nombre, contenido] of Object.entries(archivos)) {
@@ -144,9 +160,9 @@ async function ejecutarPHP({ codigo, entradas, archivos, get, post }, avisar) {
     FS.writeFile(ruta, String(contenido));
   }
   // Respeta las líneas originales y permite mezclar bloques PHP con HTML.
-  const entrada = '/proyecto/.dojo-entrada.php';
-  FS.writeFile(entrada, codigo);
-  FS.chdir('/proyecto');
+  const ruta = rutaPHP(entrada ?? '.dojo-entrada.php');
+  if (entrada === undefined) FS.writeFile(ruta, codigo);
+  FS.chdir(ruta.slice(0, ruta.lastIndexOf('/')));
   const bytes = new TextEncoder().encode(entradas.map(dato => dato + '\n').join(''));
   for (let pos = 0; pos < bytes.length; pos += 8192) php.input(bytes.subarray(pos, pos + 8192));
   const estado = await php.run('<?php ' +
@@ -155,16 +171,32 @@ async function ejecutarPHP({ codigo, entradas, archivos, get, post }, avisar) {
     '$_GET = json_decode(' + literalPHP(get) + ', true);' +
     '$_POST = json_decode(' + literalPHP(post) + ', true);' +
     '$_REQUEST = array_replace($_GET, $_POST);' +
-    'require "' + entrada + '";');
+    '$_SERVER["REQUEST_METHOD"] = $_POST ? "POST" : "GET";' +
+    '$_SERVER["QUERY_STRING"] = http_build_query($_GET, "", "&");' +
+    '$_SERVER["SCRIPT_NAME"] = $_SERVER["PHP_SELF"] = json_decode(' + literalPHP('/' + (entrada ?? '.dojo-entrada.php')) + ');' +
+    '$_SERVER["REQUEST_URI"] = $_SERVER["SCRIPT_NAME"] . ($_SERVER["QUERY_STRING"] === "" ? "" : "?" . $_SERVER["QUERY_STRING"]);' +
+    '$_SERVER["HTTP_HOST"] = $_SERVER["SERVER_NAME"] = "localhost";' +
+    'require json_decode(' + literalPHP(ruta) + ');');
   salida.vaciar();
   diagnosticos.vaciar();
-  const errores = erroresPHP(stderr);
+  const errores = erroresPHP(stderr, entrada === undefined);
   if (estado && !errores.length) errores.push({ mensaje: 'PHP terminó con el código ' + estado + '.' });
   avisar({ tipo: 'fin', valor: errores });
 }
 
-function atenderPHP(datos, avisar) {
-  ejecutarPHP(datos, avisar).catch(error => avisar({ tipo: 'fallo', valor: String(error.message || error) }));
+async function atenderPHP(datos, avisar) {
+  try {
+    if (datos.tipo === 'preparar') {
+      await inicializarPHP();
+      avisar({ tipo: 'listo' });
+    } else {
+      await ejecutarPHP(datos, avisar);
+    }
+  } catch (error) {
+    avisar({ tipo: 'fallo', valor: String(error.message || error) });
+  } finally {
+    flujosPHP = null;
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
