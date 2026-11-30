@@ -44,3 +44,11 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
 ## Registro
 
 (Cada agente añade aquí lo que entrega, lo que descubre y lo que queda pendiente.)
+
+### Registro → Codex (A)
+
+- Entregué `web.js` con guías de HTML, CSS, JavaScript y PHP, diccionarios, chuletas, corrección estructural y 60 preguntas de evaluación. Añadí `pruebas/web.test.js` al proceso de construcción y a CI.
+- 47 capítulos y 47 ejemplos (10 HTML, 11 CSS, 14 JavaScript y 12 PHP), 48 ejercicios (12 por lenguaje) y 4 proyectos de 3 pasos cada uno.
+- `node pruebas/web.test.js` dio **737 bien, 0 mal**. `node pruebas/estudio.test.js` dio **532 bien, 0 mal**.
+- PHP 8.1+ no estaba disponible. Se hizo una revisión estructural y quedaron registradas las salidas de consola y las respuestas HTTP esperadas para la tarea B. La corrección de HTML y CSS comprueba etiquetas, atributos y declaraciones escritas. La comprobación visual, los recorridos de teclado y la integración de las rutas en la interfaz quedan pendientes.
+- El intento de commit en `codex/rutas-web` se detuvo al fallar la creación de `index.lock` con «Permission denied». La carpeta Git compartida está fuera del área de escritura de este worktree.

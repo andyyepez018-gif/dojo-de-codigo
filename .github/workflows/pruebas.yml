@@ -27,6 +27,8 @@ jobs:
         run: node pruebas/escribir.test.js
       - name: Guías de estudio (cada ejemplo se ejecuta)
         run: node pruebas/estudio.test.js
+      - name: Rutas web y comprobaciones de ejercicios
+        run: node pruebas/web.test.js
       - name: Cómo armar un programa (3 lenguajes)
         run: node pruebas/armar.test.js
       - name: Cuentas de los aprendices (Supabase)
