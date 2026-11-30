@@ -15,15 +15,22 @@
 - La vista envía `{ canal: 'dojo-vista-previa', tipo: 'consola', valor: { nivel, texto } }`
   mediante `postMessage`. El anfitrión comprueba `evento.source === iframe.contentWindow`
   y presenta `valor.texto` con `textContent`. Los mensajes son texto producido por el alumno.
-- `EjecutorWeb.ejecutar({ lang: 'php', codigo, entradas = [], archivos = {}, get = {}, post = {}, limiteMs = 5000 })`
+- `EjecutorWeb.ejecutar({ lang: 'php', codigo, entrada, entradas = [], archivos = {}, get = {}, post = {}, limiteMs = 5000, alProgreso })`
   ejecuta un archivo PHP con las etiquetas habituales y admite mezclar PHP con HTML. Los
-  archivos del proyecto se montan en `/proyecto`. Cada entrada UTF-8 termina en un salto de
+  archivos del proyecto se montan en `/proyecto`. Si `entrada` coincide con un archivo,
+  se ejecuta desde el directorio que lo contiene. En los demás casos se ejecuta `codigo`.
+  Cada entrada UTF-8 termina en un salto de
   línea y se puede leer desde `STDIN` con `fgets` o `readline`. `get` y `post` son mapas
   de valores JSON que rellenan `$_GET`, `$_POST` y `$_REQUEST` para los ejercicios de formularios.
   `salida` conserva el stdout. Cuando este empieza con marcado HTML, el resultado también trae
   `html`, un `srcdoc` listo para un iframe con `sandbox="allow-scripts"`. Los diagnósticos de
-  stderr llevan la línea que reporta PHP y una explicación en español. Los errores de un
-  archivo incluido conservan su ruta en el mensaje.
+  stderr llevan la línea que reporta PHP y una explicación en español. Los errores de
+  archivos del proyecto también traen `archivo` con la ruta relativa. `$_SERVER` incluye
+  `REQUEST_METHOD` (POST si `post` contiene campos), `QUERY_STRING`, `SCRIPT_NAME`, `PHP_SELF`,
+  `REQUEST_URI`, `HTTP_HOST` y `SERVER_NAME`. El host simulado es `localhost`.
+- `EjecutorWeb.precargaPHP()` prepara PHP en segundo plano y resuelve a `true` si está
+  listo. Una ejecución solicitada durante la precarga espera al mismo hilo. `alProgreso`
+  recibe «Preparando PHP…». `ms` mide el tiempo total desde la llamada a `ejecutar`.
 
 ## Aislamiento y CSP
 
@@ -51,9 +58,11 @@ el binario WebAssembly. Se mantiene bloqueado `eval` de JavaScript. El bootstrap
 script de la app y los módulos vendorizados. El adaptador deshabilita el puente Vrzno, sus
 funciones, los sockets y el acceso a URLs de PHP. En el hilo, `fetch` admite solo el binario
 local y el recurso vacío interno del loader. `XMLHttpRequest` y `WebSocket` quedan deshabilitados.
-El plazo incluye la inicialización. Al vencer, se termina el Worker y la próxima ejecución
-crea otro. Un hilo ocioso conserva los módulos y bytes del WASM. Cada programa obtiene una
-instancia nueva con un sistema de archivos en memoria independiente.
+El plazo `limiteMs` empieza cuando el Worker indica que la instancia PHP está lista. La
+inicialización tiene un plazo propio de 90 segundos y un mensaje que explica que el primer
+uso requiere internet. Al vencer cualquiera de los plazos, se termina el Worker y la próxima
+ejecución crea otro. Un hilo ocioso conserva los módulos y bytes del WASM. Cada programa
+obtiene una instancia nueva con un sistema de archivos en memoria independiente.
 
 ## Selección del runtime de PHP
 
@@ -122,10 +131,12 @@ Medianas en milisegundos en Node v24.21.0, Windows x64, AMD Ryzen 3 3250U.
 | `php-wasm@0.2.0`, PHP 8.4.1 | 815,144 | 1,124 | 364,325 | 16,672 |
 | Playground 3.1.67, PHP 8.4.28 | 700,465 | 4,746 | 105,793 | 7,340 |
 
-`node pruebas/ejecutor-web.test.js` produjo **25 bien, 0 mal**. La prueba del loader web
+`node pruebas/ejecutor-web.test.js` produjo **28 bien, 0 mal**. La prueba del loader web
 ejecuta los módulos publicados en un Worker de Node con `eval` bloqueado, comprueba include
 y STDIN, y constata una sola descarga local en dos ejecuciones. La prueba de plazo verifica
-que el bucle empieza antes de interrumpirlo y que otra ejecución puede arrancar. El modo
+que el bucle empieza antes de interrumpirlo y que otra ejecución puede arrancar. Una señal
+de listo retrasada verifica que la carga queda fuera del plazo y que la precarga comparte
+el mismo hilo con la ejecución. El modo
 `--navegador` verifica el Worker y la CSP efectiva con Playwright sobre la salida del montaje.
 El montaje temporal mantuvo 47 entradas de precaché. Una prueba del Service Worker generado
 con red simulada confirmó que el WASM tuvo una descarga y que la segunda solicitud se

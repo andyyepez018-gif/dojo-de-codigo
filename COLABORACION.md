@@ -66,7 +66,12 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
   módulos y WASM en la primera descarga. Se necesita conexión la primera vez con el Service
   Worker activo. `wasm-unsafe-eval` habilita la compilación WASM en el Worker PHP que
   hereda la CSP. Se mantienen los permisos `blob:` y el hash del arranque de JS/vista previa.
-- Pruebas locales **25 bien, 0 mal**, incluido el binario web en un Worker de Node con
+- Revisión cruzada: `entrada` ejecuta el archivo montado desde su directorio y los
+  diagnósticos traen `archivo` relativo. PHP simula `$_SERVER` y `$_REQUEST`.
+  `alProgreso` informa de la preparación y `precargaPHP()` comparte el hilo con la
+  próxima ejecución. El arranque tiene 90 segundos propios. `limiteMs` comienza
+  cuando PHP está listo.
+- Pruebas locales **28 bien, 0 mal**, incluido el binario web en un Worker de Node con
   `eval` bloqueado. El montaje temporal mantuvo 47 entradas de precaché y la prueba del
   Service Worker confirmó la carga diferida y la reutilización con red simulada apagada.
   Queda por ejecutar la verificación bajo Chromium. La vista previa

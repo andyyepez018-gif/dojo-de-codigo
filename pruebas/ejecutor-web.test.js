@@ -7,7 +7,7 @@ const { join } = require('node:path');
 const { pathToFileURL, fileURLToPath } = require('node:url');
 const { runInThisContext, constants } = require('node:vm');
 const { Worker, parentPort, workerData } = require('node:worker_threads');
-const { ejecutar, vistaPrevia } = require('../ejecutor-web');
+const { ejecutar, vistaPrevia, precargaPHP } = require('../ejecutor-web');
 
 const bucle = '<?php $s = 0; for ($i = 0; $i < 1000000; $i++) $s += $i; echo $s;';
 const auxiliar = '<?php function saludo() { return "hola"; }';
@@ -105,6 +105,7 @@ async function probarBinarioWeb() {
           if (tipo === 'fallo') throw new Error(valor);
           if (tipo === 'descarga') descargas.push(valor);
           if (tipo === 'salida') salida += valor;
+          if (tipo === 'listo') hilo.postMessage(datos);
           if (tipo !== 'fin') return;
           assert.deepEqual(valor, []);
           assert.equal(salida, '8.4.1 hola web\n');
@@ -112,10 +113,10 @@ async function probarBinarioWeb() {
           assert.match(descargas[0], /\/php\/[a-f0-9]{40}\.wasm$/);
           if (++terminadas === 2) return resolve();
           salida = '';
-          hilo.postMessage(datos);
+          hilo.postMessage({ tipo: 'preparar' });
         } catch (error) { reject(error); }
       });
-      hilo.postMessage(datos);
+      hilo.postMessage({ tipo: 'preparar' });
     });
   } finally {
     clearTimeout(reloj);
@@ -259,6 +260,62 @@ async function principal() {
   }
   if (instalado) {
     const php = (codigo, opciones) => ejecutar({ lang: 'php', codigo, limiteMs: 8000, ...opciones });
+    await caso('PHP precarga compartida y carga lenta fuera del plazo', async () => {
+      const hilos = require('node:worker_threads');
+      let creados = 0;
+      let atrasos = 2;
+      hilos.Worker = class extends Worker {
+        constructor(...args) { super(...args); creados++; }
+        emit(evento, mensaje, ...resto) {
+          if (evento === 'message' && mensaje.tipo === 'listo' && atrasos > 0) {
+            atrasos--;
+            setTimeout(() => super.emit(evento, mensaje, ...resto), 500);
+            return true;
+          }
+          return super.emit(evento, mensaje, ...resto);
+        }
+      };
+      try {
+        const precarga = precargaPHP();
+        const segunda = precargaPHP();
+        const progreso = [];
+        const r = await php('<?php echo "listo";', { limiteMs: 400, alProgreso: texto => progreso.push(texto) });
+        assert.deepEqual(await Promise.all([precarga, segunda]), [true, true]);
+        assert.equal(creados, 1);
+        assert.equal(r.cortado, false);
+        assert.equal(r.salida, 'listo');
+        assert.ok(r.ms >= 500);
+        assert.deepEqual(progreso, ['Preparando PHP…']);
+      } finally {
+        hilos.Worker = Worker;
+      }
+    });
+    await caso('PHP entrada real en subcarpeta y diagnóstico relativo', async () => {
+      const r = await php('<?php echo "ignorado";', { entrada: 'admin/index.php', archivos: {
+        'admin/index.php': '<?php require "lib.php"; require __DIR__ . "/../config.php";\necho __FILE__, "|", __DIR__;',
+        'admin/lib.php': '<?php echo "lib|";\necho $faltante;',
+        'config.php': '<?php echo "config|";'
+      } });
+      assert.equal(r.salida, 'lib|config|/proyecto/admin/index.php|/proyecto/admin');
+      assert.deepEqual(r.errores.map(({ archivo, linea }) => [archivo, linea]), [['admin/lib.php', 2]]);
+      const fallo = await php('', { entrada: 'admin/index.php', archivos: {
+        'admin/index.php': '<?php\necho ;'
+      } });
+      assert.equal(fallo.errores[0].archivo, 'admin/index.php');
+      assert.equal(fallo.errores[0].linea, 2);
+    });
+    await caso('PHP $_SERVER y $_REQUEST para GET y POST', async () => {
+      const codigo = '<?php echo json_encode([$_SERVER["REQUEST_METHOD"], $_SERVER["QUERY_STRING"],' +
+        '$_SERVER["SCRIPT_NAME"], $_SERVER["PHP_SELF"], $_SERVER["REQUEST_URI"], $_SERVER["HTTP_HOST"],' +
+        '$_SERVER["SERVER_NAME"], $_REQUEST["q"]]);';
+      for (const [metodo, post, valor] of [['GET', {}, 'a b'], ['POST', { q: 'form' }, 'form']]) {
+        const r = await php('', { entrada: 'admin/index.php', archivos: { 'admin/index.php': codigo },
+          get: { q: 'a b' }, post });
+        assert.deepEqual(r.errores, []);
+        assert.deepEqual(JSON.parse(r.salida), [metodo, 'q=a+b', '/admin/index.php',
+          '/admin/index.php', '/admin/index.php?q=a+b', 'localhost', 'localhost', valor]);
+      }
+    });
     for (const [nombre, codigo, esperado, opciones] of [
       ['echo', '<?php echo "hola";', 'hola'],
       ['bucle', bucle, '499999500000'],
