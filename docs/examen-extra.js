@@ -2,7 +2,7 @@
      lectura      ¿qué muestra este programa? (Python/C++ intermedio y avanzado; la respuesta la calcula el motor)
      escribe-av   escribir desde cero una tarea intermedia/avanzada (se corrige ejecutándola con varias pruebas)
      web          un ejercicio de HTML/CSS/JS/PHP (se corrige ejecutándolo de verdad con EjecutorWeb)
-     test         pregunta de opción múltiple (evaluaciones web, diseño de software)
+     test         pregunta de opción múltiple (evaluaciones web, diseño de software, revisión de código)
      algoritmo    un problema de algoritmos con pruebas (Python/C++ con el motor; JavaScript con EjecutorWeb)
    Cada tipo: generar(x) → q | null, cuerpo(q) → nodos, corrige(q) → bool | Promise<bool>, solucion(q), que(q), opciones(q).
    Todo lo que se corrige ejecutando código se ejecuta aislado (motor del Dojo o Workers de EjecutorWeb). */
@@ -76,13 +76,14 @@ raiz.ExamenExtra = function (ctx) {
       generar(x) {
         let p = null;
         if (x.spec.fuente === 'web-eval' && WB()) for (const l of Object.keys(WB().evaluaciones)) { p = WB().evaluaciones[l].find(z => z.id === x.spec.id) || p; if (p) { p = Object.assign({ lang: l }, p); break; } }
-        if (x.spec.fuente === 'diseno' && A() && A().diseno) p = (A().diseno.cuestionario || []).find(z => z.id === x.spec.id) || null;
+        if (x.spec.fuente === 'diseno' && A()) p = (A().cuestionario || (A().diseno && A().diseno.cuestionario) || []).find(z => z.id === x.spec.id) || null;
+        if (x.spec.fuente === 'revision' && A()) { p = (A().revisionExamen || []).find(z => z.id === x.spec.id) || null; if (p) p = Object.assign({}, p, { lang: ({ python: 'py', javascript: 'js' })[p.lang] || p.lang }); }
         return p ? { area: 'test', p, spec: x.spec } : null;
       },
       cuerpo: q => [h('h2', null, q.p.pregunta), q.p.codigo ? bloqueCodigo(q.p.codigo, q.p.lang === 'css' ? 'html' : q.p.lang) : null, opcionesNodo(q.p.opciones, false)],
       corrige: q => q.resp === q.p.correcta,
       solucion: q => 'Era: ' + q.p.opciones[q.p.correcta] + (q.p.explica ? '\n' + q.p.explica : ''),
-      que: q => q.spec.fuente === 'diseno' ? 'Diseño de software' : `Evaluación de ${NOMBRE[q.p.lang] || 'web'}`,
+      que: q => q.spec.fuente === 'diseno' ? 'Diseño de software' : q.spec.fuente === 'revision' ? `Revisión de código · ${NOMBRE[q.p.lang] || q.p.lang}` : `Evaluación de ${NOMBRE[q.p.lang] || 'web'}`,
       opciones: q => q.p.opciones
     },
     algoritmo: {

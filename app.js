@@ -279,7 +279,7 @@ function escaleraRangos() {
   return h('ol', { class: 'escalera' }, ...N.RANGOS.map((R, k) => h('li', { class: k === rg.i ? 'actual' : k <= P.d.rangoMax ? 'logrado' : 'futuro', 'aria-current': k === rg.i ? 'step' : null },
     U.emblema(k, 30, R.n), h('span', { class: 'detalle' }, h('b', null, R.n), h('small', { class: 'tenue' }, R.lema),
       R.examen ? h('small', { class: 'requisito' }, `${U.miles(R.min)} puntos + examen: ${R.examen.preguntas} preguntas (temas 1–${R.examen.temas}, inglés 1–${R.examen.unidades}, habla 1–${R.examen.bloques}), todas bien para aprobar${k <= P.d.rangoMax ? ' · aprobado' : ''}`) : null,
-      h('small', { class: 'sabe-rango' }, 'Sabe: ' + R.sabe.join(' · '))),
+      h('small', { class: 'sabe-rango' }, 'Sabe: ' + R.sabe.map(s => typeof s === 'string' ? s : s.texto).join(' · '))),
     h('span', { class: 'num tenue' }, k === rg.i ? 'Tú' : U.miles(R.min)))));
 }
 
@@ -1450,22 +1450,34 @@ function practicaRequisito(x) {
     P.d.ajustes.tema = x.id; P.cambio(); reto = null; nuevoReto(); ir('retos');
   } else if (x.area === 'ingles') { const e = N.estadoUnidad(P.d, I, x.id); if (e.retos && !e.conversa) VI.abrirUnidad(x.id); else VI.practicar(x.id); }
   else if (x.area === 'habla') VH.practicar(x.id);
+  /* Requisitos de los rangos altos: el capítulo de la guía, los ejercicios web o la práctica avanzada */
+  const a = x.accion || {};
+  if (a.tipo === 'estudio') VS.abreCapitulo(a.lang, a.capitulo);
+  else if (a.tipo === 'web') VS.abreWeb(a.lang);
+  else if (a.tipo === 'avanzado') VS.abreAvanzado(a);
 }
 /* Rutas web: ir a los proyectos del laboratorio y los puntos de lo web (una sola vez por ejercicio, paso o proyecto) */
 function irAProyectos() { if (lab.lang !== 'proyectos') { lab.lang = 'proyectos'; ls.set('lab-lang', 'proyectos'); } lab.ejercicio = null; if (vista === 'lab') { const l = $('#v-lab'); if (l) l.textContent = ''; PINTA.lab(); } else ir('lab'); }
 function alAprobarWeb(x) {
   if (typeof N.sumaPuntosWeb !== 'function') return 0;
-  const r = N.sumaPuntosWeb(P.d, x); if (!r || !r.puntos) return 0;
-  trataPuntos(r, true); P.cambio(); return r.puntos;
+  const r = N.sumaPuntosWeb(P.d, x); if (!r || !r.nuevo) return 0;
+  trataPuntos(r, true); P.cambio(); return r.delta || 0;
 }
-const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+/* Logros de la práctica avanzada (rangos 6–13): una vez cada uno, validados contra el catálogo */
+function alLogro(x) {
+  if (typeof N.registraLogro !== 'function') return null;
+  const r = N.registraLogro(P.d, x); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r;
+}
+function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
+const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
+const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.estudio = () => VS.pinta();
 const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
 PINTA.examen = () => VE.pinta();
 /* Los proyectos del laboratorio se guardan también en la cuenta (Supabase) si hay cuentas y se entró */
 const nubeProyectos = conCuentas ? { activa: () => !!C.sesion() && P.enNube, usuario: () => (C.sesion() || { user: {} }).user.id, listaProyectos: C.listaProyectos, leeProyecto: C.leeProyecto, guardaProyecto: C.guardaProyecto, borraProyecto: C.borraProyecto } : null;
-const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x), nube: nubeProyectos });
+const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x), alLogro: x => alLogro(x), nube: nubeProyectos });
 const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.ingles = () => VI.pinta();
 

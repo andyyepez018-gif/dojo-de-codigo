@@ -131,11 +131,12 @@ async function abreProyecto(id) {
   if (W() && W().precargaPython && p.motorPy === 'completo') W().precargaPython().catch(() => {});
   pinta();
 }
-async function creaProyecto(nombre, plantilla, archivos, entrada, guia) {
+async function creaProyecto(nombre, plantilla, archivos, entrada, guia, guiaAv) {
   if (st.lista.length >= IDE.LIMITES.proyectos) { aviso(`Puedes tener hasta ${IDE.LIMITES.proyectos} proyectos: borra o exporta alguno.`); return; }
   let p = IDE.nuevoProyecto(nombre, plantilla);
   if (archivos) { p = IDE.sanea(Object.assign(p, { archivos, carpetas: [], abiertos: [], activo: null, entrada: entrada || '' })); p.abiertos = [p.entrada].filter(Boolean); p.activo = p.entrada || null; }
   if (guia) { p.guia = { id: guia.id, paso: guia.paso || 0, hechos: [] }; st.panel = 'guia'; }
+  if (guiaAv) { p.guiaAv = { tipo: guiaAv.tipo, id: guiaAv.id }; st.panel = 'guia'; }
   await almacen.guarda(p); await refrescaLista(); await abreProyecto(p.id);
 }
 
@@ -589,6 +590,8 @@ function pintaPanel() {
         h('span', { class: 'tenue mono' }, `${x.ruta}:${x.linea}`), ' ', h('span', { class: 'mono' }, x.texto.slice(Math.max(0, x.col - 30), x.col - 1)), h('mark', null, x.texto.substr(x.col - 1, x.largo)), h('span', { class: 'mono' }, x.texto.slice(x.col - 1 + x.largo, x.col + 60)))))));
   } else if (st.panel === 'guia' && st.p.guia && proyectoGuiado()) {
     pintaGuia(c);
+  } else if (st.panel === 'guia' && st.p.guiaAv && avanzadoGuiado()) {
+    pintaGuiaAv(c);
   } else if (st.panel === 'ajustes') {
     const A = st.ajustes, cambia = (k, v) => { A[k] = v; reconfigura(); pintaPanel(); };
     c.append(h('div', { class: 'ide-ajustes' },
@@ -600,6 +603,27 @@ function pintaPanel() {
       h('dl', { class: 'atajos-ide' }, ...[['Ctrl + Enter', 'Ejecutar'], ['Ctrl + S', 'Guardar ahora (se guarda solo)'], ['Ctrl + P', 'Abrir archivo por nombre'], ['Ctrl + F / Ctrl + H', 'Buscar / reemplazar en el archivo'], ['Ctrl + Shift + F', 'Buscar en todo el proyecto'], ['Shift + Alt + F', 'Formatear'], ['Ctrl + /', 'Comentar'], ['Ctrl + Espacio', 'Sugerencias'], ['Alt + clic', 'Varios cursores'], ['Ctrl + Shift + [ / ]', 'Plegar / desplegar']].flatMap(([k, v]) => [h('dt', null, h('kbd', null, k)), h('dd', null, v)])),
       st.fallo ? h('p', { class: 'mal' }, 'El editor avanzado no pudo cargar (' + st.fallo + '): se usa uno sencillo.') : null));
   }
+}
+/* ── Proyecto avanzado (rangos 11–13): mantenimiento, pruebas, refactorización, diseño o integración ── */
+function avanzadoGuiado() { const PA = raiz.ProyectosAvanzados; return PA && st.p && st.p.guiaAv ? PA.itemDe(st.p.guiaAv.tipo, st.p.guiaAv.id) : null; }
+const NOMBRE_AV = { mantenimiento: 'Mantenimiento de código ajeno', tests: 'Escribir pruebas', refactor: 'Refactorización', diseno: 'Diseño de un sistema', integracion: 'Integración full-stack' };
+function pintaGuiaAv(c) {
+  const g = st.p.guiaAv, item = avanzadoGuiado();
+  c.append(h('div', { class: 'pila guia-ide' }, h('span', { class: 'etiqueta' }, NOMBRE_AV[g.tipo] || g.tipo), h('h3', null, item.titulo || item.id),
+    h('p', { style: 'white-space:pre-line' }, item.enunciado),
+    item.interfaz && g.tipo === 'diseno' ? h('p', { class: 'tenue', style: 'font-size:13px' }, 'Interfaz que deben ofrecer los módulos: ' + Object.entries(item.interfaz).map(([f, fs]) => `${f}: ${[].concat(fs).join(', ')}`).join(' · ')) : null,
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario chico', id: 'ide-comprobar-paso', onclick: comprobarAv }, 'Comprobar mi trabajo'),
+      st.guiaRes && st.guiaRes.ok ? h('span', { class: 'insignia bien' }, '¡Superado!') : null),
+    st.guiaRes ? h('div', { class: 'pila' }, h('b', { class: st.guiaRes.ok ? 'bien' : 'mal' }, st.guiaRes.ok ? 'Todo correcto.' : `${st.guiaRes.resultados.filter(x => x.ok).length} de ${st.guiaRes.resultados.length} comprobaciones`),
+      h('ul', { class: 'checks' }, ...st.guiaRes.resultados.map(x => h('li', { class: x.ok ? 'si' : '' }, (x.ok ? '✓ ' : '○ ') + x.que, !x.ok && x.detalle ? h('small', { class: 'tenue', style: 'display:block' }, x.detalle) : null)))) : null));
+}
+async function comprobarAv() {
+  const g = st.p.guiaAv, item = avanzadoGuiado(); if (!item) return;
+  guardaEstadoActual(); const b = $('#ide-comprobar-paso'); if (b) { b.disabled = true; b.textContent = 'Comprobando…'; }
+  let r; try { r = await raiz.ProyectosAvanzados.corrigeProyecto(g.tipo, item, st.p.archivos); } catch (e) { r = { ok: false, resultados: [{ ok: false, que: 'No se pudo comprobar', detalle: e.message || String(e) }] }; }
+  st.guiaRes = r;
+  if (r.ok && dep.alLogro) { const x = dep.alLogro({ tipo: g.tipo, id: g.id, lang: item.lang }); aviso('¡Superado!' + (x && x.delta ? ` +${x.delta} puntos.` : '')); }
+  pintaPanel();
 }
 /* ── Proyecto guiado: el paso actual, comprobarlo y pasar al siguiente ── */
 function proyectoGuiado() { const W_ = WB(); return W_ && st.p && st.p.guia ? W_.proyectos.find(x => x.id === st.p.guia.id) : null; }
@@ -621,7 +645,8 @@ async function comprobarPaso() {
   const r = await CW().pasoProyecto(pr.pasos[g.paso], st.p.archivos); st.guiaRes = r;
   if (r.ok && !g.hechos.includes(g.paso)) {
     g.hechos.push(g.paso); cambiado();
-    const pts = dep.alAprobarWeb && dep.alAprobarWeb({ tipo: g.paso + 1 >= pr.pasos.length ? 'proyecto' : 'paso', id: `${pr.id}-${g.paso}`, proyecto: pr.id });
+    let pts = dep.alAprobarWeb ? dep.alAprobarWeb({ tipo: 'paso', id: pr.pasos[g.paso].id, proyectoId: pr.id }) : 0;
+    if (g.paso + 1 >= pr.pasos.length && dep.alAprobarWeb) pts += dep.alAprobarWeb({ tipo: 'proyecto', id: pr.id });
     aviso((g.paso + 1 >= pr.pasos.length ? '¡Proyecto terminado!' : 'Paso superado.') + (pts ? ` +${pts} puntos.` : ''));
   }
   pintaPanel();
@@ -735,7 +760,7 @@ function pinta() {
   el.append(h('div', { class: 'ide' + (st.explorador ? '' : ' sin-explorador') }, barra, explorador,
     h('div', { class: 'ide-centro' }, h('nav', { id: 'ide-pestanas', class: 'ide-pestanas', 'aria-label': 'Archivos abiertos' }), caja),
     h('section', { class: 'ide-abajo', 'aria-label': 'Consola y herramientas' },
-      h('div', { class: 'ide-pestanas-panel', role: 'tablist' }, p.guia && proyectoGuiado() ? tab('guia', 'Guía') : null, tab('consola', 'Consola'), tab('vista', 'Vista previa'), tab('problemas', 'Problemas', 'ide-tab-problemas'), tab('pruebas', 'Pruebas', 'ide-tab-pruebas'), tab('buscar', 'Buscar'), tab('ajustes', 'Ajustes')),
+      h('div', { class: 'ide-pestanas-panel', role: 'tablist' }, (p.guia && proyectoGuiado()) || (p.guiaAv && avanzadoGuiado()) ? tab('guia', 'Guía') : null, tab('consola', 'Consola'), tab('vista', 'Vista previa'), tab('problemas', 'Problemas', 'ide-tab-problemas'), tab('pruebas', 'Pruebas', 'ide-tab-pruebas'), tab('buscar', 'Buscar'), tab('ajustes', 'Ajustes')),
       h('div', { id: 'ide-panel', class: 'ide-panel', role: 'tabpanel' }))));
   if (explorador) pintaExplorador();
   pintaPestanas(); montaEditor(caja); pintaBarra(); pintaEstado(); pintaPanel(); pintaContadorProblemas(); pintaContadorPruebas();
@@ -750,7 +775,7 @@ async function mostrar(el) {
   pinta(); sincroniza();
 }
 /* Para abrir un proyecto ya hecho (por ejemplo, un proyecto guiado de las rutas web) */
-async function abreArchivos(nombre, archivos, entrada, guia) { await refrescaLista(); await creaProyecto(nombre, 'vacio', archivos, entrada, guia); }
+async function abreArchivos(nombre, archivos, entrada, guia, guiaAv) { await refrescaLista(); await creaProyecto(nombre, 'vacio', archivos, entrada, guia, guiaAv); }
 function salir() { if (st.ejecutando) detener(); guarda(); if (st.vista) { guardaEstadoActual(); st.vista.destroy(); st.vista = null; } contenedor = null; }
 /* Atajos del IDE en toda la pantalla (no solo con el cursor en el editor): si no, Ctrl+P abriría «Imprimir».
    Dentro del editor los atiende CodeMirror (y aquí no se repiten). */

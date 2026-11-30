@@ -78,8 +78,9 @@ raiz.EstudioWeb = function (ctx) {
   const { U, aviso, proyectos, alAprobar } = ctx;
   const { h, ls, bloqueCodigo } = U;
   const NIVEL = ['', 'Inicial', 'Básico', 'Intermedio', 'Avanzado', 'Experto'];
-  const hechos = () => ls.get('web-hechos', {}) || {};
-  const marcaHecho = id => { const x = hechos(); if (!x[id]) { x[id] = Date.now(); ls.set('web-hechos', x); return true; } return false; };
+  /* Lo resuelto se guarda en el perfil (d.web.hechos, en la cuenta); sin núcleo web, en el aparato */
+  const hechos = () => (ctx.hechos && ctx.hechos()) || ls.get('web-hechos', {}) || {};
+  const marcaHecho = id => { if (ctx.hechos) return !ctx.hechos()[id]; const x = ls.get('web-hechos', {}) || {}; if (!x[id]) { x[id] = Date.now(); ls.set('web-hechos', x); return true; } return false; };
 
   /* Un ejemplo: se ve el resultado (página, consola o salida de PHP) aquí mismo */
   function ejemplo(ej, lang) {
@@ -136,7 +137,7 @@ raiz.EstudioWeb = function (ctx) {
     async function comprueba() {
       res.textContent = ''; res.append(h('span', { class: 'tenue' }, ej.lang === 'php' ? 'Comprobando con PHP…' : 'Comprobando…'));
       const r = await ejercicio(ej, ed.ta.value); est[ej.id] = r; pintaRes(r);
-      if (r.ok && marcaHecho(ej.id)) { const pts = alAprobar && alAprobar({ tipo: 'ejercicio', id: ej.id, nivel: ej.nivel, lang: ej.lang }); aviso(pts ? `Ejercicio resuelto: +${pts} puntos.` : 'Ejercicio resuelto.'); }
+      if (r.ok && marcaHecho(ej.id)) { const pts = alAprobar && alAprobar({ tipo: 'ejercicio', id: ej.id, nivel: ej.nivel }); aviso(pts ? `Ejercicio resuelto: +${pts} puntos.` : 'Ejercicio resuelto.'); }
     }
     const vista = (ej.lang === 'html' || ej.lang === 'css') ? h('iframe', { class: 'vista-ejemplo', title: 'Así se ve tu página', sandbox: 'allow-scripts' }) : null;
     const refresca = () => { if (vista) vista.srcdoc = X().vistaPrevia({ archivos: { 'index.html': ed.ta.value } }); };
@@ -175,6 +176,7 @@ raiz.EstudioWeb = function (ctx) {
     if (!q) {
       const nota = Math.round(e.bien / e.qs.length * 100), clave = 'web-eval-' + e.lang, mejor = ls.get(clave, 0);
       if (nota > mejor) ls.set(clave, nota);
+      if (!e.registrada && ctx.alEvaluacion) { e.registrada = true; ctx.alEvaluacion(e.lang, e.bien, e.qs.length); }
       return h('section', { class: 'tarjeta' }, h('h1', null, `${e.bien} de ${e.qs.length} (${nota} %)`),
         h('p', null, nota >= 90 ? 'Dominas lo esencial. Pasa a los proyectos guiados.' : nota >= 70 ? 'Vas bien: repasa los capítulos de lo que fallaste.' : 'Repasa la guía con calma y vuelve a intentarlo.'),
         h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { empiezaEvaluacion(e.lang, st); pinta(); } }, 'Repetir'), h('button', { class: 'btn', onclick: volver }, 'Volver a la guía')));

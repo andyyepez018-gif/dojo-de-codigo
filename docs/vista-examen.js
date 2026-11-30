@@ -283,7 +283,7 @@ raiz.VistaExamen = function (ctx) {
         estado),
       ex.disponible ? null : requisitosT,
       proyectoT,
-      h('section', { class: 'tarjeta' }, h('h2', null, `Lo que debe saber un ${ex.nombre}`), h('ul', { class: 'lista sabe' }, ...ex.sabe.map(x => h('li', null, x)))),
+      h('section', { class: 'tarjeta' }, h('h2', null, `Lo que debe saber un ${ex.nombre}`), h('ul', { class: 'lista sabe' }, ...ex.sabe.map(x => h('li', null, typeof x === 'string' ? x : x.texto)))),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que entra'),
         h('div', { class: 'tres-col' },
           h('div', { class: 'pila' }, h('span', { class: 'etiqueta' }, `Programación · temas 1 a ${ex.temas}`), h('ol', { class: 'lista' }, ...temas.map(t => h('li', null, t.titulo)))),

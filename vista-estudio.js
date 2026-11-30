@@ -11,7 +11,8 @@ raiz.VistaEstudio = function (ctx) {
   /* Las guías de programación (estudio.js) y las web (web.js: HTML, CSS, JavaScript y PHP) */
   const WB = raiz.Web, GUIAS = Object.assign({}, G.guias, WB ? WB.guias : {});
   const esWeb = l => !!(WB && WB.LANGS.includes(l));
-  const EW = WB && raiz.EstudioWeb ? raiz.EstudioWeb({ U, aviso, proyectos: ctx.proyectos || (() => null), alAprobar: ctx.alAprobarWeb, irAProyectos: ctx.irAProyectos || (() => {}) }) : null;
+  const EW = WB && raiz.EstudioWeb ? raiz.EstudioWeb({ U, aviso, proyectos: ctx.proyectos || (() => null), alAprobar: ctx.alAprobarWeb, alEvaluacion: ctx.alEvaluacionWeb, hechos: ctx.hechosWeb, irAProyectos: ctx.irAProyectos || (() => {}) }) : null;
+  const VA = ctx.avanzado || null;
   const dic = l => esWeb(l) ? WB.diccionario(l) : G.diccionario(l);
   const guia = () => GUIAS[st.lang];
   const leidos = () => ls.get('estudio-leidos-' + st.lang, {});
@@ -454,6 +455,7 @@ raiz.VistaEstudio = function (ctx) {
       h('section', { class: 'tarjeta portada-estudio' }, h('span', { class: 'etiqueta' }, 'Estudio intensivo'), h('h1', null, '¿Qué quieres estudiar a fondo?'),
         h('p', null, 'Una guía completa de cada lenguaje, desde cero, como si nunca lo hubieras visto: cada instrucción explicada, ejemplos que puedes ejecutar y cambiar, las palabras una a una, los errores típicos, una chuleta y un laboratorio libre. Ideal para la víspera de una evaluación.'),
         h('p', { class: 'tenue' }, 'Aquí no se ganan ni se pierden puntos, ni cuenta para el rango: es solo para aprender.')),
+      VA ? h('button', { class: 'tarjeta acceso practica-avanzada', onclick: () => { VA.portada(); ir_('avanzado'); } }, h('b', null, 'Práctica avanzada · rangos 6 a 13'), h('span', { class: 'tenue' }, 'Demuestra lo que piden los rangos altos: tareas intermedias y avanzadas, proyectos con fallos, pruebas, refactorización, diseño y algoritmos.')) : null,
       h('h2', { class: 'etiqueta' }, 'Programación'),
       h('div', { class: 'lenguajes-estudio' }, ...G.LANGS.map(tarjetaLenguaje)),
       WB ? h('h2', { class: 'etiqueta' }, 'Desarrollo web') : null,
@@ -469,10 +471,15 @@ raiz.VistaEstudio = function (ctx) {
     const foco = document.activeElement && document.activeElement.id;
     el.textContent = '';
     if (st.modo === 'personal') { const c = Pz && Pz.porId(st.personal); if (c) st.lang = c.lang; else st.modo = 'inicio'; }
-    if (!st.lang || !GUIAS[st.lang]) st.modo = 'inicio';
-    el.append(st.modo === 'personal' ? vistaPersonal() : st.modo === 'armar' && Ar ? vistaArmar() : st.modo === 'guiado' && Ar ? vistaGuiado() : st.modo === 'capitulo' ? vistaCapitulo() : st.modo === 'chuleta' ? vistaChuleta() : st.modo === 'diccionario' ? vistaDiccionario() : st.modo === 'prueba' && (st.prueba || st.webEval) ? vistaPrueba() : st.modo === 'ejercicios' && EW ? h('div', { class: 'columna' }, cabecera(), EW.ejercicios(st.lang, st, pinta)) : st.modo === 'lab' ? vistaLab() : st.modo === 'idioma' ? vistaIdioma() : vistaInicio());
+    if ((!st.lang || !GUIAS[st.lang]) && st.modo !== 'avanzado') st.modo = 'inicio';
+    el.append(st.modo === 'personal' ? vistaPersonal() : st.modo === 'armar' && Ar ? vistaArmar() : st.modo === 'guiado' && Ar ? vistaGuiado() : st.modo === 'capitulo' ? vistaCapitulo() : st.modo === 'chuleta' ? vistaChuleta() : st.modo === 'diccionario' ? vistaDiccionario() : st.modo === 'prueba' && (st.prueba || st.webEval) ? vistaPrueba() : st.modo === 'ejercicios' && EW ? h('div', { class: 'columna' }, cabecera(), EW.ejercicios(st.lang, st, pinta)) : st.modo === 'avanzado' && VA ? h('div', { class: 'columna' }, h('button', { class: 'btn plano', style: 'justify-self:start', onclick: () => ir_('inicio', { lang: null }) }, '← Estudio'), VA.vista(pinta)) : st.modo === 'lab' ? vistaLab() : st.modo === 'idioma' ? vistaIdioma() : vistaInicio());
     if (foco && document.getElementById(foco) && el.contains(document.getElementById(foco))) { const x = document.getElementById(foco); x.focus({ preventScroll: true }); if (x.type === 'search') x.setSelectionRange(x.value.length, x.value.length); }
   }
-  return { pinta, inicio: () => { if (st.modo !== 'inicio') st.modo = st.lang ? 'idioma' : 'inicio'; }, abrePersonal: id => ir_('personal', { personal: id }), estado: st };
+  /* Desde los requisitos de un examen: abrir el capítulo, los ejercicios web o la práctica avanzada */
+  const abre = (modo, extra) => { Object.assign(st, { modo }, extra || {}); if (vista() === 'estudio') { pinta(); window.scrollTo(0, 0); } else ir('estudio'); };
+  function abreCapitulo(lang, capitulo) { const g = GUIAS[lang]; if (!g) return abre('inicio'); const k = g.capitulos.findIndex(c => c.id === capitulo); abre(k >= 0 ? 'capitulo' : 'idioma', { lang, cap: Math.max(0, k) }); }
+  function abreWeb(lang) { if (!GUIAS[lang]) return abre('inicio'); abre('ejercicios', { lang, webEj: null }); }
+  function abreAvanzado(accion) { if (VA) VA.abre(accion); abre('avanzado'); }
+  return { pinta, abreCapitulo, abreWeb, abreAvanzado, inicio: () => { if (st.modo !== 'inicio' && st.modo !== 'avanzado') st.modo = st.lang ? 'idioma' : 'inicio'; }, abrePersonal: id => ir_('personal', { personal: id }), estado: st };
 };
 })(window);

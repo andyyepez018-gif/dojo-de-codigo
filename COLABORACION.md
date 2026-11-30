@@ -242,3 +242,21 @@ simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claud
 - En la simulación, el perfil constante llega a Ingeniería de software en el día 362 y
   a élite en el 790. El intensivo llega en los días 191 y 380. Los perfiles sin evidencia
   suficiente permanecen en Aprendiz.
+
+## Estado al 30-11-2026 (Claude) — lo pendiente, por si la sesión se corta
+
+Hecho y en `evolucion`: navegación nueva, IDE (CodeMirror, JS/PHP/CPython reales, ZIP, recuperación, proyectos
+en la cuenta), rutas web (A/A2), contenido avanzado (F/F2), escalera de 13 rangos (E2), práctica avanzada
+(`vista-avanzado.js`, 16/17 en `pruebas/avanzado-e2e.js`), accesibilidad axe 0 infracciones, arreglo de la
+pantalla en blanco con cuenta (también rama `hotfix/1.16.1`, sin publicar). Tabla `proyectos` APLICADA en Supabase.
+
+Pendiente:
+1. Codex E3 (en curso en `codex/rangos`): recuperar las 111 comprobaciones de nucleo quitadas y que los exámenes
+   altos examinen lo propio del rango (≥ 50 %), con banco `revisionExamen` y duración ≤ 60 min. Verificar e integrar.
+2. `pruebas/avanzado-e2e.js`: falla «sin errores en la consola» por avisos de serviceWorker dentro de iframes
+   sandbox (vista previa); investigar qué marco carga app.js.
+3. e2e original: 9 comprobaciones dependen de las reglas de puntos antiguas → actualizarlas a las nuevas y alinear
+   los textos de puntos de app.js (combo, foco, multas) con nucleo.
+4. Pasar al perfil lo que aún está solo en el aparato: capítulos leídos, «armar», personalizado, pieza-aciertos.
+5. Revisión adversarial de Codex sobre toda la rama; versión 2.0.0, README, CI con las suites nuevas, informe final.
+6. Publicar `hotfix/1.16.1` (pantalla en blanco con cuenta) cuando el dueño lo apruebe.

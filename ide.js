@@ -100,6 +100,7 @@ function sanea(x) {
   p.activo = x.activo in archivos ? x.activo : p.abiertos[0] || Object.keys(archivos)[0] || null;
   p.entrada = typeof x.entrada === 'string' && x.entrada in archivos ? x.entrada : adivinaEntrada(p);
   if (x.motorPy === 'completo') p.motorPy = 'completo';
+  if (x.guiaAv && /^(mantenimiento|tests|refactor|diseno|integracion)$/.test(x.guiaAv.tipo) && typeof x.guiaAv.id === 'string' && /^[\w-]{1,60}$/.test(x.guiaAv.id)) p.guiaAv = { tipo: x.guiaAv.tipo, id: x.guiaAv.id };
   /* Proyecto guiado (rutas web): qué proyecto y en qué paso va */
   if (x.guia && typeof x.guia.id === 'string' && /^[\w-]{1,60}$/.test(x.guia.id)) p.guia = { id: x.guia.id, paso: Math.max(0, Math.min(20, parseInt(x.guia.paso, 10) || 0)), hechos: (Array.isArray(x.guia.hechos) ? x.guia.hechos : []).filter(n => Number.isInteger(n) && n >= 0 && n < 21) };
   return p;
