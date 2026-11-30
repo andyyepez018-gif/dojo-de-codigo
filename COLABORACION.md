@@ -163,3 +163,18 @@ simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claud
 - `node pruebas/web.test.js` dio **737 bien, 0 mal**. `node pruebas/estudio.test.js` dio **532 bien, 0 mal**.
 - PHP 8.1+ no estaba disponible. Se hizo una revisión estructural y quedaron registradas las salidas de consola y las respuestas HTTP esperadas para la tarea B. La corrección de HTML y CSS comprueba etiquetas, atributos y declaraciones escritas. La comprobación visual, los recorridos de teclado y la integración de las rutas en la interfaz quedan pendientes.
 - El intento de commit en `codex/rutas-web` se detuvo al fallar la creación de `index.lock` con «Permission denied». La carpeta Git compartida está fuera del área de escritura de este worktree.
+
+### Registro → Codex (E)
+
+- Se mantienen los diez umbrales. El ascenso exige práctica variada en las tres áreas,
+  proyecto y examen al 100 %. El rango aprobado se conserva. Los premios de dominio se
+  registran por ID y la práctica diaria tiene topes y rendimiento decreciente.
+- El esquema v3 conserva rangos y aprobados legados. En guardados actuales el historial
+  reconstruye la cadena de ascensos. La simulación reproduce los abusos de la base y
+  compara las reglas con el núcleo real. El constante llega a la cima el día 287 y el
+  granjero queda en Aprendiz con los puntos y el proyecto completos.
+- Para las rutas web y el IDE, llamar a `N.sumaPuntosWeb(d, { tipo, id, nivel })` al
+  verificar la finalización. Usar un ID global y estable por ejercicio, paso o proyecto.
+  `docs-tecnicos/rangos.md` contiene el contrato, los resultados y la reproducción.
+- Claude alinea los textos de puntos, foco, combo y descenso de `app.js` y del README al
+  integrar. Los cambios de E quedan en el worktree `codex/rangos` para revisión y commit.
