@@ -297,7 +297,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   tFallo = await resuelveIngles(p, false);
   ok('fallar bajo el mínimo baja de rango y lo avisa', /Bajaste a «Aprendiz»/.test(await p.textContent('#aviso')) && /Aprendiz/.test(await p.textContent('#rango-lateral')), [tFallo, await p.textContent('#aviso')]);
   await p.goto(URL + '#hoy'); await p.waitForSelector('.rango-tarjeta');
-  ok('Hoy muestra el rango, los puntos de hoy y el inglés', /Tu rango · 1 de 10/.test(await p.textContent('.rango-tarjeta')) && /Hoy −\d/.test(await p.textContent('.rango-tarjeta')) && /Inglés para programar/.test(await p.textContent('#v-hoy')));
+  ok('Hoy muestra el rango, los puntos de hoy y el inglés', new RegExp('Tu rango · 1 de ' + require('../nucleo.js').RANGOS.length).test(await p.textContent('.rango-tarjeta')) && /Hoy −\d/.test(await p.textContent('.rango-tarjeta')) && /Inglés para programar/.test(await p.textContent('#v-hoy')));
   await p.locator('.rango-tarjeta summary').click();
   ok('la escalera tiene los 10 rangos hasta Ingeniero de élite', await p.locator('.rango-tarjeta .escalera li').count() === 10 && /Ingeniero de élite/.test(await p.textContent('.rango-tarjeta .escalera')));
   await p.screenshot({ path: path.join(CAPTURAS, '16-hoy-rango.png'), fullPage: true });
@@ -514,7 +514,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, { v: 2, bienvenida: true, puntos: 777 }));
   const puntosAhora = () => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).puntos);
   await p.goto(URL + '#estudio'); await p.waitForSelector('.lenguajes-estudio');
-  ok('Estudio está en el menú y ofrece los tres lenguajes', await p.locator('#menu-lateral a[href="#estudio"]').count() === 1 && await p.locator('.lenguaje-estudio').count() === 3);
+  ok('Estudio está en el menú y ofrece los lenguajes de programación y los web', await p.locator('#menu-lateral a[href="#estudio"]').count() === 1 && await p.locator('.lenguaje-estudio').count() === require('../estudio.js').LANGS.length + require('../web.js').LANGS.length);
   await p.locator('.lenguaje-estudio', { hasText: 'PSeInt' }).click(); await p.waitForSelector('.capitulos');
   ok('la guía de PSeInt tiene 12 capítulos', await p.locator('.capitulo').count() === 12);
   await p.getByRole('button', { name: 'Empezar desde cero' }).click(); await p.waitForSelector('.objetivo');
