@@ -142,3 +142,92 @@ El montaje temporal mantuvo 47 entradas de precaché. Una prueba del Service Wor
 con red simulada confirmó que el WASM tuvo una descarga y que la segunda solicitud se
 resolvió solo desde caché. La ejecución local de Chromium sigue limitada por el entorno
 administrado.
+
+## Python de proyectos
+
+`EjecutorWeb.ejecutar({ lang: 'python', codigo, entrada, archivos = {}, entradas = [],
+limiteMs = 5000, alProgreso })` usa CPython 3.14.2 con Pyodide 314.0.8. Los ejercicios
+didácticos y su ejecución paso a paso siguen usando `motor.js`.
+
+Los archivos se montan en memoria bajo `/proyecto`. Si `entrada` coincide con un archivo,
+se ejecuta su contenido y su directorio es el directorio de trabajo. Si se proporciona
+`codigo` directamente, el directorio de trabajo es `/proyecto`. Los dos directorios
+están disponibles en la ruta de importación, por lo que el programa puede importar módulos
+del proyecto y leer sus archivos con `open()`. Cada elemento de `entradas` aporta una
+línea a `sys.stdin`, que devuelve EOF al agotarse. Stdout y stderr intercalados se recogen
+en `salida` hasta el límite habitual de 65 536 caracteres.
+
+Los errores de Python traen `mensaje` y, cuando el traceback los identifica, `archivo`
+relativo al proyecto y `linea` desde 1. Para errores de ejecución se usa el último
+marco del proyecto. Para errores de sintaxis se usa la ubicación que reporta el
+compilador, incluso al importar otro archivo. `alProgreso` recibe «Preparando Python…» y
+`precargaPython()` puede preparar y dejar listo un Worker antes de la primera ejecución.
+El arranque dispone de 90 segundos propios. El plazo de ejecución empieza al recibir
+la señal de listo. Al finalizar o vencer el plazo se termina el Worker, de modo que la
+siguiente ejecución parte con archivos y estado nuevos.
+
+El Worker de módulo creado desde un blob hereda la CSP con `wasm-unsafe-eval`. Carga los módulos del mismo origen
+y el adaptador restringe su `fetch` a los recursos locales de Pyodide. El objeto `js`
+de Python se configura sin los globales del Worker. El Worker separa el cálculo del hilo
+de interfaz y comparte el origen de la app. La integración está pensada para código de
+los proyectos del usuario. La distribución incluye la biblioteca estándar del port WASM y
+los módulos del proyecto. La instalación de paquetes por red, incluido `micropip`, queda
+fuera de la integración. El Service Worker excluye `python/` de la precaché y guarda los
+cinco recursos de arranque al solicitarlos. Tras esa primera carga con el Service Worker
+activo, el runtime arranca sin conexión ni CDN.
+
+## Selección del runtime de Python
+
+| Runtime medido | Licencia y redistribución comercial | Compatibilidad |
+| --- | --- | --- |
+| `pyodide@314.0.8`, CPython 3.14.2 | MPL-2.0 permite redistribución comercial. Se conservan las licencias y se indica cómo obtener la fuente correspondiente de los archivos MPL distribuidos en forma ejecutable. CPython lleva su propia licencia. | CPython con biblioteca estándar para WebAssembly. Node y Workers web admitidos. Los cinco archivos se sirven localmente y se pueden guardar en caché. |
+| `@micropython/micropython-webassembly-browser@1.30.0-preview.323`, variante normal | MIT permite redistribución comercial con aviso de copyright y licencia. | Motor y biblioteca reducidos. El módulo carga un WASM adyacente, por lo que se puede servir y cachear localmente. Se probó en un Worker de Node con la generación dinámica de JavaScript bloqueada. |
+
+Se eligió Pyodide porque ejecuta CPython y cubre los programas de proyectos que requieren
+`dataclasses` y otros módulos ausentes en el build medido de MicroPython. En el sondeo de
+imports, ambos cargaron `json`, `pathlib` y `asyncio`. Pyodide también cargó
+`dataclasses`, `statistics`, `sqlite3`, `decimal`, `ssl`, `socket`, `threading`
+y `multiprocessing`. Poder importar esos módulos no implica que el navegador ofrezca
+TLS, sockets nativos, procesos o hilos de CPython. La biblioteca de Pyodide tiene
+limitaciones específicas de WebAssembly. [Compatibilidad de Pyodide](https://pyodide.org/en/stable/usage/wasm-constraints.html)
+· [Licencia MPL y redistribución](https://www.mozilla.org/en-US/MPL/2.0/FAQ/)
+· [Port WebAssembly de MicroPython](https://github.com/micropython/micropython/tree/master/ports/webassembly)
+· [Licencia MIT de MicroPython](https://github.com/micropython/micropython/blob/master/LICENSE)
+
+Bytes de los archivos que carga cada runtime, sin licencias ni mapas de fuente. Gzip
+es la suma de los tamaños por archivo con `node:zlib.gzipSync` y opciones por defecto.
+
+| Runtime y archivo | Bytes | Gzip |
+| --- | ---: | ---: |
+| Pyodide `pyodide.mjs` | 17 758 | 7 121 |
+| Pyodide `pyodide.asm.mjs` | 1 250 259 | 261 261 |
+| Pyodide `pyodide.asm.wasm` | 9 597 892 | 3 600 730 |
+| Pyodide `pyodide-lock.json` | 119 077 | 25 716 |
+| Pyodide `python_stdlib.zip` | 2 545 550 | 2 503 749 |
+| **Total Pyodide** | **13 530 536** | **6 398 577** |
+| MicroPython `micropython.mjs` | 112 173 | 31 892 |
+| MicroPython `micropython.wasm` | 428 586 | 193 234 |
+| **Total MicroPython** | **540 759** | **225 126** |
+
+Medianas de cinco Workers nuevos por runtime, Node v24.21.0 en Windows x64 y AMD
+Ryzen 3 3250U, con `--disallow-code-generation-from-strings`. Se midió el arranque
+desde antes de `import()` hasta después de ejecutar `import sys; sys.version`,
+sin incluir la creación del Worker. El bucle caliente suma de 0 a 999 999 con
+`for i in range(1_000_000): total += i` y comprueba que el resultado sea
+499 999 500 000. Las medidas se tomaron mientras se ejecutaban pruebas del repositorio.
+
+| Runtime Node | Arranque frío (ms) | Bucle de 1 millón (ms) |
+| --- | ---: | ---: |
+| Pyodide 314.0.8 | 14 812,616 | 1 480,554 |
+| MicroPython 1.30.0-preview.323 | 119,128 | 1 614,186 |
+
+El origen de los archivos y las licencias se recogen en
+[`python/NOTICE`](../python/NOTICE). [Distribución mínima de Pyodide](https://pyodide.org/en/stable/usage/downloading-and-deploying.html)
+
+`node pruebas/ejecutor-web.test.js` dio **35 bien, 0 mal**, con siete casos nuevos
+de Python. El montaje temporal dejó 49 entradas de precaché. Con red simulada,
+el Service Worker guardó los cinco recursos de Python al pedirlos por primera vez
+y los devolvió desde caché con la red apagada. Un arnés de Node simuló un Worker de
+módulo, ejecutó la ruta de carga web con `eval` bloqueado y comprobó que sus tres
+solicitudes por `fetch` se limitaran a los archivos locales. La comprobación opcional
+de CSP en Chromium intentó arrancar Chrome y quedó bloqueada por `spawn EPERM`.

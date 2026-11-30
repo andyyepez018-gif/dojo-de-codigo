@@ -67,10 +67,10 @@ function prepararPHP() {
     new PhpBase(Promise.resolve(binario), { version: VERSION_PHP, autoTransaction: false, ini: INI_PHP, ...flujos }));
 }
 
-function rutaPHP(nombre) {
+function rutaProyecto(nombre) {
   const partes = nombre.split('/');
   if (partes.some(p => !p || p === '.' || p === '..' || /[\\\0]/.test(p))) {
-    throw new Error('Ruta de archivo PHP no válida: ' + nombre);
+    throw new Error('Ruta de archivo del proyecto no válida: ' + nombre);
   }
   return '/proyecto/' + nombre;
 }
@@ -112,7 +112,7 @@ function erroresPHP(stderr, ejercicio) {
   return avisos;
 }
 
-function canalPHP(enviar) {
+function canalSalida(enviar) {
   const buffer = new Uint8Array(4096);
   const decoder = new TextDecoder();
   let pos = 0;
@@ -147,20 +147,20 @@ async function inicializarPHP() {
 
 async function ejecutarPHP({ codigo, entradas, archivos, entrada, get, post }, avisar) {
   let stderr = '';
-  const salida = canalPHP(texto => avisar({ tipo: 'salida', valor: texto }));
-  const diagnosticos = canalPHP(texto => { stderr += texto; });
+  const salida = canalSalida(texto => avisar({ tipo: 'salida', valor: texto }));
+  const diagnosticos = canalSalida(texto => { stderr += texto; });
   const php = instanciaPHP;
   instanciaPHP = null;
   flujosPHP = { salida, diagnosticos };
   const { FS } = await php.binary;
   FS.mkdir('/proyecto');
   for (const [nombre, contenido] of Object.entries(archivos)) {
-    const ruta = rutaPHP(nombre);
+    const ruta = rutaProyecto(nombre);
     FS.mkdirTree(ruta.slice(0, ruta.lastIndexOf('/')));
     FS.writeFile(ruta, String(contenido));
   }
   // Respeta las líneas originales y permite mezclar bloques PHP con HTML.
-  const ruta = rutaPHP(entrada ?? '.dojo-entrada.php');
+  const ruta = rutaProyecto(entrada ?? '.dojo-entrada.php');
   if (entrada === undefined) FS.writeFile(ruta, codigo);
   FS.chdir(ruta.slice(0, ruta.lastIndexOf('/')));
   const bytes = new TextEncoder().encode(entradas.map(dato => dato + '\n').join(''));
@@ -199,10 +199,128 @@ async function atenderPHP(datos, avisar) {
   }
 }
 
+const PISTAS_PYTHON = {
+  NameError: 'Nombre no definido. Comprueba cómo lo escribiste y dónde lo declaraste.',
+  TypeError: 'La operación recibió un tipo de valor que no admite.',
+  IndentationError: 'Revisa la sangría y alinea las instrucciones del mismo bloque.',
+  TabError: 'Usa espacios o tabuladores de forma consistente en la sangría.',
+  SyntaxError: 'Error de sintaxis. Revisa los signos y las palabras de esa línea.',
+  ZeroDivisionError: 'La división o el resto tienen un divisor igual a cero.',
+  IndexError: 'El índice está fuera del rango de la secuencia.',
+  KeyError: 'La clave no existe en el diccionario.',
+  ModuleNotFoundError: 'No se encontró el módulo. Revisa su nombre y los archivos del proyecto.'
+};
+
+const EJECUTAR_PYTHON = `
+import io, json, os, sys, types
+
+def ejecutar(codigo, ruta, entrada):
+    sys.stdin = io.TextIOWrapper(io.BytesIO(entrada.encode("utf-8")), encoding="utf-8")
+    sys.stdout.reconfigure(line_buffering=True, write_through=True)
+    sys.stderr.reconfigure(line_buffering=True, write_through=True)
+    sys.path[:0] = list(dict.fromkeys([os.getcwd(), "/proyecto"]))
+    sys.argv = [ruta]
+    principal = types.ModuleType("__main__")
+    principal.__file__ = ruta
+    sys.modules["__main__"] = principal
+    try:
+        exec(compile(codigo, ruta, "exec", dont_inherit=True), principal.__dict__)
+    except BaseException as error:
+        if isinstance(error, SystemExit) and error.code in (None, 0):
+            return "null"
+        archivo = linea = None
+        traza = error.__traceback__
+        while traza:
+            nombre = traza.tb_frame.f_code.co_filename
+            if nombre.startswith("/proyecto/"):
+                archivo, linea = nombre, traza.tb_lineno
+            traza = traza.tb_next
+        if isinstance(error, SyntaxError) and (error.filename or "").startswith("/proyecto/"):
+            archivo, linea = error.filename, error.lineno
+        return json.dumps([type(error).__name__, str(error), archivo, linea])
+    return "null"
+`;
+
+let instanciaPython;
+async function inicializarPython() {
+  if (instanciaPython) return;
+  const node = typeof module !== 'undefined' && module.exports;
+  const carpeta = raiz.dojoDirectorioPython;
+  if (!node) {
+    const recursos = new Set(['pyodide.asm.wasm', 'pyodide-lock.json', 'python_stdlib.zip']
+      .map(nombre => new URL(nombre, carpeta).href));
+    const fetchLocal = raiz.fetch.bind(raiz);
+    raiz.fetch = (recurso, opciones) => {
+      if (!recursos.has(String(recurso))) return Promise.reject(new Error('Python solo puede cargar su runtime local.'));
+      return fetchLocal(recurso, { ...opciones, credentials: 'omit', redirect: 'error' });
+    };
+  }
+  const { loadPyodide } = await (node ? import('pyodide') : import(new URL('pyodide.mjs', carpeta).href));
+  instanciaPython = await loadPyodide({
+    ...(node ? {} : { indexURL: carpeta, packageBaseUrl: carpeta }),
+    jsglobals: Object.create(null)
+  });
+}
+
+function ejecutarPython({ codigo, entradas, archivos, entrada }, avisar) {
+  const python = instanciaPython;
+  const { FS } = python;
+  FS.mkdir('/proyecto');
+  for (const [nombre, contenido] of Object.entries(archivos)) {
+    const ruta = rutaProyecto(nombre);
+    FS.mkdirTree(ruta.slice(0, ruta.lastIndexOf('/')));
+    FS.writeFile(ruta, String(contenido));
+  }
+  const ruta = rutaProyecto(entrada ?? '.dojo-entrada.py');
+  FS.chdir(ruta.slice(0, ruta.lastIndexOf('/')));
+  const origen = entrada === undefined ? codigo : FS.readFile(ruta, { encoding: 'utf8' });
+  const salida = canalSalida(texto => avisar({ tipo: 'salida', valor: texto }));
+  python.setStdout({ raw: salida.byte });
+  python.setStderr({ raw: salida.byte });
+  const contexto = python.toPy({});
+  let ejecutar;
+  let diagnostico;
+  try {
+    python.runPython(EJECUTAR_PYTHON, { globals: contexto });
+    ejecutar = contexto.get('ejecutar');
+    diagnostico = JSON.parse(ejecutar(origen, ruta, entradas.map(dato => dato + '\n').join('')));
+  } finally {
+    ejecutar?.destroy();
+    contexto.destroy();
+    salida.vaciar();
+  }
+  const errores = [];
+  if (diagnostico) {
+    const [tipo, detalle, archivo, linea] = diagnostico;
+    const pista = Object.hasOwn(PISTAS_PYTHON, tipo) ? PISTAS_PYTHON[tipo] + ' ' : '';
+    errores.push({
+      ...(archivo && (entrada !== undefined || archivo !== ruta) ? { archivo: archivo.slice('/proyecto/'.length) } : {}),
+      ...(linea > 0 ? { linea } : {}),
+      mensaje: pista + tipo + (detalle ? ': ' + detalle : '')
+    });
+  }
+  avisar({ tipo: 'fin', valor: errores });
+}
+
+async function atenderPython(datos, avisar) {
+  try {
+    if (datos.tipo === 'preparar') {
+      await inicializarPython();
+      avisar({ tipo: 'listo' });
+    } else {
+      ejecutarPython(datos, avisar);
+    }
+  } catch (error) {
+    avisar({ tipo: 'fallo', valor: String(error.message || error) });
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   const { parentPort, workerData } = require('node:worker_threads');
   if (parentPort && workerData?.lang === 'php') {
     parentPort.on('message', datos => atenderPHP(datos, mensaje => parentPort.postMessage(mensaje)));
+  } else if (parentPort && workerData?.lang === 'python') {
+    parentPort.on('message', datos => atenderPython(datos, mensaje => parentPort.postMessage(mensaje)));
   } else if (parentPort && workerData?.codigo !== undefined) {
     const vm = require('node:vm');
     const contexto = vm.createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } });
@@ -221,6 +339,8 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 } else if (raiz.dojoDirectorioPHP) {
   raiz.onmessage = ({ data }) => atenderPHP(data, mensaje => raiz.postMessage(mensaje));
+} else if (raiz.dojoDirectorioPython) {
+  raiz.onmessage = ({ data }) => atenderPython(data, mensaje => raiz.postMessage(mensaje));
 } else {
   raiz.TrabajadorWeb = { fuente, lineas };
 }

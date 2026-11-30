@@ -32,7 +32,7 @@ cuerpo = re.sub(r'<meta name="claude:[^>]*>\n?', '', cuerpo)
 # vista previa y el Worker de origen opaco. Cada srcdoc impone además su propia CSP.
 ejecutor_web = (raiz / 'ejecutor-web.js').read_text(encoding='utf-8')
 arranque = re.search(r"'sha256-[A-Za-z0-9+/=]+'", ejecutor_web).group(0)
-# PHP necesita compilar WebAssembly en su Worker blob, que hereda la CSP.
+# PHP y Python necesitan compilar WebAssembly en su Worker blob, que hereda la CSP.
 csp = (f"default-src 'self'; script-src 'self' blob: {arranque} 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; "
        "connect-src 'self' https://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'")
 cabeza = f'''<!doctype html>
@@ -64,6 +64,7 @@ for f in SCRIPTS: shutil.copy(raiz / f, docs / f)
 for f in (raiz / 'iconos').glob('*.png'): shutil.copy(f, docs / f.name)
 for f in (raiz / 'fuentes').iterdir(): shutil.copy(f, docs / 'fuentes' / f.name)
 shutil.copytree(raiz / 'php', docs / 'php')
+shutil.copytree(raiz / 'python', docs / 'python')
 shutil.copytree(raiz / 'vendor', docs / 'vendor')  # CodeMirror y el formateador (MIT), se cargan al abrir los proyectos
 (docs / 'manifest.webmanifest').write_text((raiz / 'plantillas' / 'manifest.webmanifest').read_text(encoding='utf-8'), encoding='utf-8')
 (docs / '.nojekyll').write_text('')
@@ -71,10 +72,11 @@ shutil.copytree(raiz / 'vendor', docs / 'vendor')  # CodeMirror y el formateador
 # Lo que se guarda para usar sin internet, y la huella de todo ello
 publicados = ['./'] + sorted(str(p.relative_to(docs)).replace('\\', '/') for p in docs.rglob('*')
                            if p.is_file() and p.name not in ('.nojekyll',) and not p.name.endswith('.txt'))
-# PHP (13 MB) y el editor de los proyectos (~0,9 MB) no se precachean al instalar: se guardan la primera vez que se usan
-DIFERIDOS = ('php/', 'vendor/')
+# Los runtimes y el editor se guardan en la primera carga.
+DIFERIDOS = ('php/', 'python/', 'vendor/')
 archivos = [a for a in publicados if not a.startswith(DIFERIDOS)]
-php = [a for a in publicados if a.startswith(DIFERIDOS) and a.endswith(('.mjs', '.wasm', '.js'))]
+diferidos = [a for a in publicados if a.startswith(DIFERIDOS)
+             and a.endswith(('.mjs', '.wasm', '.js', '.zip', '.json'))]
 huella = hashlib.sha256(b''.join((docs / a).read_bytes() for a in publicados if a != './')).hexdigest()[:10]
 sw = (raiz / 'plantillas' / 'sw.js').read_text(encoding='utf-8')
 sw = sw.replace('__VERSION__', f'{version}-{huella}').replace('__ARCHIVOS__', json.dumps(archivos, ensure_ascii=False))
@@ -84,13 +86,13 @@ if sw.count(red) != 1:
 sw = sw.replace(red, '''.then(async g => {
         if (g) return g;
         const respuesta = await fetch(r);
-        if (respuesta.ok && PHP.has(new URL(r.url).href)) {
+        if (respuesta.ok && CARGA_DIFERIDA.has(new URL(r.url).href)) {
           try { await (await caches.open(CACHE)).put(r, respuesta.clone()); }
-          catch (error) { console.warn('No se pudo guardar el archivo PHP para uso sin internet.', error); }
+          catch (error) { console.warn('No se pudo guardar el archivo para uso sin internet.', error); }
         }
         return respuesta;
       })''')
-sw += '\nconst PHP = new Set(' + json.dumps(php) + '.map(a => new URL(a, self.registration.scope).href));\n'
+sw += '\nconst CARGA_DIFERIDA = new Set(' + json.dumps(diferidos) + '.map(a => new URL(a, self.registration.scope).href));\n'
 (docs / 'sw.js').write_text(sw, encoding='utf-8')
 peso = sum(p.stat().st_size for p in docs.rglob('*') if p.is_file())
 print(f'docs/ montado: versión {version}, huella {huella}, {len(archivos)} archivos para usar sin internet, {peso / 1024:.0f} KB en total')

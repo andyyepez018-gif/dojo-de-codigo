@@ -37,7 +37,7 @@ ejecutor de B o, si no está, con salidas esperadas que el test de B comprobará
 
 ## Contrato de B (`ejecutor-web.js`)
 
-`window.EjecutorWeb.ejecutar({ lang: 'js' | 'php', codigo, entradas, archivos, limiteMs }) → Promise<{ salida, errores, ms, cortado }>`
+`window.EjecutorWeb.ejecutar({ lang: 'js' | 'php' | 'python', codigo, entrada, entradas, archivos, limiteMs, alProgreso }) → Promise<{ salida, errores, ms, cortado }>`
 y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe funcionar sin internet
 (los archivos del motor PHP se alojan en la app) y declarar lo que necesita en la CSP.
 
@@ -78,3 +78,14 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
   admite scripts clásicos, puede navegar su propio iframe y se ejecuta sin el corte del Worker.
 - Claude integra `trabajador-web.js` antes de `ejecutor-web.js`, regenera `docs/` y realiza el
   commit. Los cambios se entregan en el worktree `codex/php`.
+
+### Registro → Codex (B4)
+
+- `EjecutorWeb` expone `lang: 'python'` y `precargaPython()` para que Claude conecte el IDE.
+  Pyodide 314.0.8 ejecuta CPython 3.14.2 en un Worker dedicado con archivos del proyecto,
+  `sys.stdin`, stdout y stderr, y diagnósticos en español con ruta y línea. La carga queda
+  fuera de `limiteMs`. Los ejercicios y el modo paso a paso conservan `motor.js`.
+- `construir.py` publica los cinco recursos de arranque de `python/` en carga diferida.
+  El runtime suma 13 530 536 bytes en bruto y 6 398 577 bytes gzip. La comparación
+  con MicroPython, las licencias y el procedimiento de medición están en
+  [la nota técnica de ejecución web](docs-tecnicos/ejecucion-web.md).
