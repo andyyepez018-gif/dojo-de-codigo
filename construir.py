@@ -11,7 +11,7 @@ import hashlib, json, re, shutil, subprocess, sys, pathlib
 
 raiz = pathlib.Path(__file__).parent
 docs = raiz / 'docs'
-SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-estudio.js', 'vista-examen.js', 'app.js']
+SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'trabajador-web.js', 'ejecutor-web.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-estudio.js', 'vista-examen.js', 'app.js']
 PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo']
 
 if '--sin-pruebas' not in sys.argv:
@@ -28,8 +28,13 @@ titulo = re.search(r'<title>.*?</title>', pagina).group(0)
 cuerpo = re.sub(r'<title>.*?</title>\n?', '', pagina)
 cuerpo = re.sub(r'<link [^>]*>\n?', '', cuerpo)
 cuerpo = re.sub(r'<meta name="claude:[^>]*>\n?', '', cuerpo)
-csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; "
-       "connect-src 'self' https://*.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'")
+# srcdoc hereda la CSP. El hash autoriza su arranque fijo, blob: los scripts de la
+# vista previa y el Worker de origen opaco. Cada srcdoc impone además su propia CSP.
+ejecutor_web = (raiz / 'ejecutor-web.js').read_text(encoding='utf-8')
+arranque = re.search(r"'sha256-[A-Za-z0-9+/=]+'", ejecutor_web).group(0)
+# PHP necesita compilar WebAssembly en su Worker blob, que hereda la CSP.
+csp = (f"default-src 'self'; script-src 'self' blob: {arranque} 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; "
+       "connect-src 'self' https://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'")
 cabeza = f'''<!doctype html>
 <html lang="es">
 <head>
@@ -58,15 +63,31 @@ if docs.exists(): shutil.rmtree(docs)
 for f in SCRIPTS: shutil.copy(raiz / f, docs / f)
 for f in (raiz / 'iconos').glob('*.png'): shutil.copy(f, docs / f.name)
 for f in (raiz / 'fuentes').iterdir(): shutil.copy(f, docs / 'fuentes' / f.name)
+shutil.copytree(raiz / 'php', docs / 'php')
 (docs / 'manifest.webmanifest').write_text((raiz / 'plantillas' / 'manifest.webmanifest').read_text(encoding='utf-8'), encoding='utf-8')
 (docs / '.nojekyll').write_text('')
 
 # Lo que se guarda para usar sin internet, y la huella de todo ello
-archivos = ['./'] + sorted(str(p.relative_to(docs)).replace('\\', '/') for p in docs.rglob('*')
+publicados = ['./'] + sorted(str(p.relative_to(docs)).replace('\\', '/') for p in docs.rglob('*')
                            if p.is_file() and p.name not in ('.nojekyll',) and not p.name.endswith('.txt'))
-huella = hashlib.sha256(b''.join((docs / a).read_bytes() for a in archivos if a != './')).hexdigest()[:10]
+archivos = [a for a in publicados if not a.startswith('php/')]
+php = [a for a in publicados if a.startswith('php/') and a.endswith(('.mjs', '.wasm'))]
+huella = hashlib.sha256(b''.join((docs / a).read_bytes() for a in publicados if a != './')).hexdigest()[:10]
 sw = (raiz / 'plantillas' / 'sw.js').read_text(encoding='utf-8')
 sw = sw.replace('__VERSION__', f'{version}-{huella}').replace('__ARCHIVOS__', json.dumps(archivos, ensure_ascii=False))
+red = '.then(g => g || fetch(r))'
+if sw.count(red) != 1:
+    raise ValueError('No se encontró el punto de descarga en la plantilla del Service Worker.')
+sw = sw.replace(red, '''.then(async g => {
+        if (g) return g;
+        const respuesta = await fetch(r);
+        if (respuesta.ok && PHP.has(new URL(r.url).href)) {
+          try { await (await caches.open(CACHE)).put(r, respuesta.clone()); }
+          catch (error) { console.warn('No se pudo guardar el archivo PHP para uso sin internet.', error); }
+        }
+        return respuesta;
+      })''')
+sw += '\nconst PHP = new Set(' + json.dumps(php) + '.map(a => new URL(a, self.registration.scope).href));\n'
 (docs / 'sw.js').write_text(sw, encoding='utf-8')
 peso = sum(p.stat().st_size for p in docs.rglob('*') if p.is_file())
 print(f'docs/ montado: versión {version}, huella {huella}, {len(archivos)} archivos para usar sin internet, {peso / 1024:.0f} KB en total')

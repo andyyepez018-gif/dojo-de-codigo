@@ -44,3 +44,32 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
 ## Registro
 
 (Cada agente añade aquí lo que entrega, lo que descubre y lo que queda pendiente.)
+
+### Registro → Codex (B)
+
+- `EjecutorWeb.ejecutar({ lang, codigo, entradas, archivos, get, post, limiteMs })` ejecuta
+  JS síncrono y PHP real en Workers dedicados. Devuelve stdout, errores explicados con línea,
+  tiempo y estado de corte. PHP monta los archivos en memoria, sirve STDIN y rellena los
+  datos del formulario. Si stdout empieza con HTML, devuelve además `html` para un iframe
+  con `sandbox="allow-scripts"`. `vistaPrevia({ archivos, entrada })` integra CSS y JS local
+  y publica su consola mediante `postMessage`.
+- Elegido Sean Morris `php-wasm@0.2.0`, PHP 8.4.1, por su opción Apache-2.0 y por cumplir el
+  FS, STDIN y la carga local sin `eval`. Se publica un WASM de 12 868 946 bytes
+  (3 311 981 gzip). WASM y módulos suman 13 613 460 bytes (3 463 285 gzip).
+  Se incluyen LICENSE y NOTICE del paquete. Queda por adjuntar el texto completo de PHP
+  3.01 y cotejar avisos de los componentes compilados antes de la redistribución comercial.
+- Benchmark Node, medianas de cinco muestras de arranque, echo, bucle de 1 millón e include,
+  en ese orden. Sean Morris **815,144 / 1,124 / 364,325 / 16,672 ms**. Playground 3.1.67
+  **700,465 / 4,746 / 105,793 / 7,340 ms**. Playground solo se usa en el benchmark. Si se
+  distribuyera, requeriría avisos GPL y la fuente correspondiente o una oferta válida de fuente.
+- El montaje copia `php/`. El Service Worker excluye esos archivos de la precaché e incorpora
+  módulos y WASM en la primera descarga. Se necesita conexión la primera vez con el Service
+  Worker activo. `wasm-unsafe-eval` habilita la compilación WASM en el Worker PHP que
+  hereda la CSP. Se mantienen los permisos `blob:` y el hash del arranque de JS/vista previa.
+- Pruebas locales **25 bien, 0 mal**, incluido el binario web en un Worker de Node con
+  `eval` bloqueado. El montaje temporal mantuvo 47 entradas de precaché y la prueba del
+  Service Worker confirmó la carga diferida y la reutilización con red simulada apagada.
+  Queda por ejecutar la verificación bajo Chromium. La vista previa
+  admite scripts clásicos, puede navegar su propio iframe y se ejecuta sin el corte del Worker.
+- Claude integra `trabajador-web.js` antes de `ejecutor-web.js`, regenera `docs/` y realiza el
+  commit. Los cambios se entregan en el worktree `codex/php`.

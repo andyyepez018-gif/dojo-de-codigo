@@ -37,6 +37,8 @@ jobs:
         run: node pruebas/habla.test.js
       - name: Núcleo (progreso, rangos, exámenes, repaso espaciado, inglés y habla)
         run: node pruebas/nucleo.test.js
+      - name: Ejecutor web
+        run: node pruebas/ejecutor-web.test.js
       - name: docs/ está al día con el código
         run: python3 construir.py --sin-pruebas && git diff --exit-code -- docs
   navegador:
@@ -47,9 +49,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Instalar Playwright y Chromium
         run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - name: Ejecutor web bajo la CSP de producción
+        run: node pruebas/ejecutor-web.test.js --navegador
       - name: Recorrido completo en el navegador
         run: |
           (cd docs && python3 -m http.server 8770 >/dev/null 2>&1 &)

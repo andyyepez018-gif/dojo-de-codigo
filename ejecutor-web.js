@@ -1,0 +1,296 @@
+(function (raiz) {
+'use strict';
+
+// construir.py añade a la CSP el hash de este código fijo.
+const ARRANQUE = String.raw`
+(() => {
+  const datos = JSON.parse(document.currentScript.dataset.dojo);
+  const enviar = (tipo, valor) => parent.postMessage({ canal: datos.canal, tipo, valor }, '*');
+  if (datos.modo === 'js') {
+    let hilo, url;
+    const cerrar = () => {
+      hilo?.terminate();
+      if (url) URL.revokeObjectURL(url);
+      enviar('cerrado');
+    };
+    addEventListener('message', evento => {
+      if (evento.source !== parent || evento.data?.canal !== datos.canal) return;
+      if (evento.data.cerrar) return cerrar();
+      if (hilo) return;
+      try {
+        url = URL.createObjectURL(new Blob([evento.data.fuente], { type: 'text/javascript' }));
+        hilo = new Worker(url);
+        hilo.onmessage = ({data}) => {
+          if (data?.tipo === 'fin' || (data?.tipo === 'salida' && typeof data.valor === 'string')) {
+            enviar(data.tipo, data.valor);
+          }
+        };
+        hilo.onerror = error => {
+          error.preventDefault();
+          enviar('error', { mensaje: error.message, linea: error.lineno });
+        };
+      } catch (error) {
+        enviar('error', { mensaje: String(error) });
+      }
+    });
+    addEventListener('pagehide', cerrar, { once: true });
+    enviar('listo');
+    return;
+  }
+  for (const nivel of ['log', 'info', 'warn', 'error']) {
+    const original = console[nivel].bind(console);
+    console[nivel] = (...valores) => {
+      original(...valores);
+      enviar('consola', { nivel, texto: valores.map(String).join(' ') });
+    };
+  }
+  addEventListener('DOMContentLoaded', async () => {
+    for (const codigo of datos.scripts) {
+      const url = URL.createObjectURL(new Blob([codigo], { type: 'text/javascript' }));
+      await new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.onload = script.onerror = resolve;
+        document.head.append(script);
+      });
+      URL.revokeObjectURL(url);
+    }
+  }, { once: true });
+})();
+`;
+
+const escapar = texto => texto.replace(/[&"<]/g, c => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;' })[c]);
+const urlEjecutor = typeof document === 'undefined' ? null : document.currentScript?.src;
+const urlsPHP = new WeakMap();
+let hiloPHPDisponible;
+
+function crearHiloPHP() {
+  if (typeof module !== 'undefined' && module.exports) {
+    const { Worker } = require('node:worker_threads');
+    return new Worker(require.resolve('./trabajador-web.js'), { workerData: { lang: 'php' } });
+  }
+  const directorio = new URL('php/', urlEjecutor || document.baseURI).href;
+  const trabajador = new URL('trabajador-web.js', urlEjecutor || document.baseURI).href;
+  // Un Worker blob hereda la CSP de la página. El bootstrap carga solo código de la app.
+  const fuente = 'self.dojoDirectorioPHP = ' + JSON.stringify(directorio) + '; importScripts(' +
+    JSON.stringify(trabajador) + ');';
+  const url = URL.createObjectURL(new Blob([fuente], { type: 'text/javascript' }));
+  try {
+    const hilo = new Worker(url);
+    urlsPHP.set(hilo, url);
+    return hilo;
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+const inicio = (datos, permisos = '') =>
+  '<!doctype html><meta charset="utf-8">' +
+  '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; ' +
+  permisos + '">' +
+  '<script data-dojo="' + escapar(JSON.stringify(datos)) + '">' + ARRANQUE + '</script>';
+
+function errorJS(mensaje, linea) {
+  let texto = String(mensaje).replace(/^Uncaught\s+/, '');
+  if (/ReferenceError:.*is not defined/.test(texto)) {
+    texto = 'Nombre no definido. Comprueba cómo lo escribiste y si lo declaraste antes. ' + texto;
+  } else if (/TypeError:.*is not a function/.test(texto)) {
+    texto = 'El valor que intentas llamar no es una función. ' + texto;
+  } else if (/SyntaxError:/.test(texto)) {
+    texto = 'Error de sintaxis. Revisa los signos y las palabras de esa línea. ' + texto;
+  } else if (/TypeError:/.test(texto)) {
+    texto = 'La operación no es válida para ese valor. ' + texto;
+  }
+  return linea > 0 ? { linea, mensaje: texto } : { mensaje: texto };
+}
+
+function ejecutar({ lang, codigo, entradas = [], archivos = {}, get = {}, post = {}, limiteMs = 5000 }) {
+  const inicioMs = Date.now();
+  return new Promise(resolve => {
+    let salida = '';
+    let cerrar = () => {};
+    let terminado = false;
+    const fin = (errores = [], cortado = false) => {
+      if (terminado) return;
+      terminado = true;
+      clearTimeout(reloj);
+      cerrar();
+      const resultado = { salida, errores, ms: Date.now() - inicioMs, cortado };
+      if (lang === 'php' && /^\s*<(?:!doctype\s+html|[a-z][\w-]*(?:\s|\/?>))/i.test(salida)) {
+        resultado.html = vistaPrevia({ archivos: { ...archivos, 'index.html': salida } });
+      }
+      resolve(resultado);
+    };
+    const reloj = setTimeout(() => fin([{ mensaje: 'Se agotó el tiempo de ejecución.' }], true), limiteMs);
+    if (lang !== 'js' && lang !== 'php') {
+      fin([{ mensaje: 'Lenguaje desconocido.' }]);
+      return;
+    }
+    const recibir = ({ tipo, valor }) => {
+      if (tipo === 'salida') salida = (salida + valor).slice(0, 65536);
+      if (tipo === 'fin') fin();
+      if (tipo === 'error') fin([errorJS(valor.mensaje, valor.linea)]);
+    };
+    try {
+      if (lang === 'php') {
+        const hilo = hiloPHPDisponible || crearHiloPHP();
+        hiloPHPDisponible = null;
+        let reutilizar = false;
+        const mensaje = ({ data }) => {
+          if (data.tipo === 'fin') {
+            reutilizar = true;
+            fin(data.valor);
+          } else if (data.tipo === 'fallo') {
+            fallo(data.valor);
+          } else recibir(data);
+        };
+        const fallo = error => fin([{ mensaje: 'No se pudo ejecutar PHP. ' + (error.message || error) }]);
+        const falloMensaje = () => fallo('No se pudo leer la respuesta del hilo.');
+        const esNode = typeof hilo.on === 'function';
+        const mensajeNode = data => mensaje({ data });
+        cerrar = () => {
+          if (esNode) {
+            hilo.off('message', mensajeNode);
+            hilo.off('error', fallo);
+            hilo.off('messageerror', falloMensaje);
+          } else {
+            hilo.onmessage = hilo.onerror = hilo.onmessageerror = null;
+            const url = urlsPHP.get(hilo);
+            if (url) {
+              URL.revokeObjectURL(url);
+              urlsPHP.delete(hilo);
+            }
+          }
+          if (reutilizar && !hiloPHPDisponible) {
+            hiloPHPDisponible = hilo;
+            if (esNode) hilo.unref();
+          } else void hilo.terminate();
+        };
+        if (esNode) {
+          hilo.ref();
+          hilo.on('message', mensajeNode);
+          hilo.on('error', fallo);
+          hilo.on('messageerror', falloMensaje);
+        } else {
+          hilo.onmessage = mensaje;
+          hilo.onerror = fallo;
+          hilo.onmessageerror = falloMensaje;
+        }
+        hilo.postMessage({ codigo: String(codigo), entradas: entradas.map(String), archivos, get, post });
+        return;
+      }
+      if (typeof module !== 'undefined' && module.exports) {
+        const { Worker } = require('node:worker_threads');
+        const hilo = new Worker(require.resolve('./trabajador-web.js'), {
+          workerData: { codigo: String(codigo), entradas: entradas.map(String) }
+        });
+        cerrar = () => { void hilo.terminate(); };
+        hilo.on('message', recibir);
+        hilo.on('error', error => fin([{ mensaje: error.message }]));
+        hilo.on('exit', () => fin([{ mensaje: 'El hilo terminó sin devolver un resultado.' }]));
+        return;
+      }
+      const canal = crypto.randomUUID();
+      const iframe = document.createElement('iframe');
+      iframe.hidden = true;
+      iframe.setAttribute('sandbox', 'allow-scripts');
+      let retiro;
+      const retirar = () => {
+        clearTimeout(retiro);
+        raiz.removeEventListener('message', escuchar);
+        iframe.remove();
+      };
+      const escuchar = evento => {
+        if (evento.source !== iframe.contentWindow || evento.data?.canal !== canal) return;
+        if (evento.data.tipo === 'cerrado') return retirar();
+        if (terminado) return;
+        if (evento.data.tipo === 'listo') {
+          iframe.contentWindow.postMessage({ canal, fuente }, '*');
+          return;
+        }
+        if (evento.data.tipo === 'error' && evento.data.valor.linea) {
+          evento.data.valor.linea -= raiz.TrabajadorWeb.lineas;
+        }
+        recibir(evento.data);
+      };
+      const fuente = raiz.TrabajadorWeb.fuente(String(codigo), entradas.map(String));
+      cerrar = () => {
+        if (!iframe.contentWindow) return retirar();
+        iframe.contentWindow.postMessage({ canal, cerrar: true }, '*');
+        retiro = setTimeout(retirar, 100);
+      };
+      raiz.addEventListener('message', escuchar);
+      iframe.srcdoc = inicio({ canal, modo: 'js' }, "script-src " + permisoArranque() + "; worker-src blob:");
+      document.body.append(iframe);
+    } catch (error) {
+      fin([{ mensaje: error.message }]);
+    }
+  });
+}
+
+function archivoLocal(desde, enlace, archivos) {
+  if (!enlace || /^(?:[\w+.-]+:|\/|\\)/.test(enlace)) return undefined;
+  const partes = desde.split('/').slice(0, -1);
+  for (const parte of enlace.split(/[?#]/, 1)[0].split('/')) {
+    if (parte === '..') {
+      if (!partes.length) return undefined;
+      partes.pop();
+    } else if (parte && parte !== '.') partes.push(parte);
+  }
+  const ruta = partes.join('/');
+  return Object.hasOwn(archivos, ruta) ? String(archivos[ruta]) : undefined;
+}
+
+function atributo(etiqueta, nombre) {
+  const atributos = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+  for (const [, clave, doble, simple, suelto] of etiqueta.matchAll(atributos)) {
+    if (clave.toLowerCase() === nombre) return doble ?? simple ?? suelto ?? '';
+  }
+}
+
+function vistaPrevia({ archivos, entrada = 'index.html' }) {
+  const scripts = [];
+  const html = Object.hasOwn(archivos, entrada) ? String(archivos[entrada]) : '';
+  const etiquetas = /<!--[\s\S]*?(?:-->|$)|<([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
+  let cuerpo = '';
+  let pos = 0;
+  for (let token; (token = etiquetas.exec(html));) {
+    const [etiqueta, tipo, atributos] = token;
+    const nombre = tipo?.toLowerCase();
+    cuerpo += html.slice(pos, token.index);
+    if (['script', 'style', 'textarea', 'title'].includes(nombre)) {
+      const cierre = new RegExp('</' + nombre + '\\s*>', 'gi');
+      cierre.lastIndex = etiquetas.lastIndex;
+      const final = cierre.exec(html);
+      const contenido = html.slice(etiquetas.lastIndex, final?.index ?? html.length);
+      etiquetas.lastIndex = final ? cierre.lastIndex : html.length;
+      if (nombre === 'script') {
+        const clase = atributo(atributos, 'type')?.toLowerCase();
+        const src = atributo(atributos, 'src');
+        if (!clase || clase === 'text/javascript' || clase === 'application/javascript') {
+          const codigo = src === undefined ? contenido : archivoLocal(entrada, src, archivos);
+          if (codigo !== undefined) scripts.push(codigo);
+        }
+      } else cuerpo += html.slice(token.index, etiquetas.lastIndex);
+    } else if (nombre === 'link') {
+      const rel = atributo(atributos, 'rel')?.toLowerCase().split(/\s+/);
+      const css = rel?.includes('stylesheet') && archivoLocal(entrada, atributo(atributos, 'href'), archivos);
+      if (css !== false && css !== undefined) cuerpo += '<style>' + css.replace(/<(?=\/style\b)/gi, '\\3c ') + '</style>';
+    } else if (nombre !== 'base' && !(nombre === 'meta' && atributo(atributos, 'http-equiv') !== undefined)) {
+      cuerpo += etiqueta;
+    }
+    pos = etiquetas.lastIndex;
+  }
+  cuerpo += html.slice(pos);
+  return inicio({ modo: 'vista', canal: 'dojo-vista-previa', scripts }, "script-src blob: " + permisoArranque() + "; style-src 'unsafe-inline'; img-src data:") + cuerpo;
+}
+
+// La CSP interior de la vista también debe permitir el arranque fijo.
+function permisoArranque() {
+  return "'sha256-mwtsY+XfjHf39cgOb9e5mgmz8Qf7Yxtk/DmrIMRa00k='";
+}
+
+const EjecutorWeb = { ejecutar, vistaPrevia };
+if (typeof module !== 'undefined' && module.exports) module.exports = EjecutorWeb;
+else raiz.EjecutorWeb = EjecutorWeb;
+})(typeof window === 'undefined' ? globalThis : window);
