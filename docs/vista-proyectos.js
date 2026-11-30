@@ -203,7 +203,7 @@ function extensiones(ruta) {
     compAuto.of(a.autocompletar ? CM.autocompletion({ activateOnTyping: true }) : []),
     compLetra.of(letraExt()), temaCM,
     CM.EditorView.updateListener.of(u => { if (u.docChanged && st.p && st.p.activo === ruta) { try { IDE.escribir(st.p, ruta, u.state.doc.toString()); cambiado(ruta); } catch (e) { aviso(e.message); } } }),
-    CM.EditorView.contentAttributes.of({ 'aria-label': 'Editor de ' + ruta, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' })
+    CM.EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': 'Editor de ' + ruta, spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' })
   ];
 }
 function estadoDe(ruta) {
@@ -449,7 +449,8 @@ const ICO = {
   stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>'
 };
-const COLOR_LANG = { html: '#E5734A', css: '#4C8BF5', js: '#E2B714', json: '#9A9A9A', php: '#8892BF', py: '#3D7DBF', cpp: '#6E9BD1', ps: '#3FA37C', md: '#9A9A9A', txt: '#9A9A9A', svg: '#E5734A' };
+/* Colores con contraste ≥ 4,5:1 con el texto blanco (WCAG AA) */
+const COLOR_LANG = { html: '#B3471E', css: '#2160C4', js: '#806200', json: '#5E5E5E', php: '#555E9E', py: '#2C5F96', cpp: '#3B66A0', ps: '#22704F', md: '#5E5E5E', txt: '#5E5E5E', svg: '#B3471E' };
 const marcaLang = ruta => h('span', { class: 'marca-lang', style: `--c:${COLOR_LANG[IDE.langDe(ruta)] || '#999'}`, 'aria-hidden': 'true' }, (IDE.extension(ruta) || '·').slice(0, 3));
 
 function pintaEstado() {
@@ -617,8 +618,8 @@ function pintaExplorador() {
 function pintaPestanas() {
   const c = $('#ide-pestanas'); if (!c) return; c.textContent = '';
   for (const r of st.p.abiertos) {
-    c.append(h('div', { class: 'pestana-ide' + (r === st.p.activo ? ' activa' : ''), role: 'tab', 'aria-selected': String(r === st.p.activo) },
-      h('button', { class: 'abre', title: r, onclick: () => { if (r === st.p.activo) return; guardaEstadoActual(); IDE.abrir(st.p, r); pinta(); }, onauxclick: e => { if (e.button === 1) { guardaEstadoActual(); IDE.cerrar(st.p, r); pinta(); } } }, marcaLang(r), IDE.nombreDe(r)),
+    c.append(h('div', { class: 'pestana-ide' + (r === st.p.activo ? ' activa' : '') },
+      h('button', { class: 'abre', title: r, 'aria-current': r === st.p.activo ? 'page' : null, onclick: () => { if (r === st.p.activo) return; guardaEstadoActual(); IDE.abrir(st.p, r); pinta(); }, onauxclick: e => { if (e.button === 1) { guardaEstadoActual(); IDE.cerrar(st.p, r); pinta(); } } }, marcaLang(r), IDE.nombreDe(r)),
       h('button', { class: 'cierra', 'aria-label': 'Cerrar ' + r, title: 'Cerrar', onclick: () => { guardaEstadoActual(); IDE.cerrar(st.p, r); st.estados.delete(r); pinta(); } }, '×')));
   }
 }
@@ -668,7 +669,7 @@ function pinta() {
   const caja = h('div', { class: 'ide-editor' });
   const tab = (k, t, id) => h('button', { role: 'tab', 'data-p': k, id: id || null, 'aria-selected': String(st.panel === k), onclick: () => muestraPanel(k) }, t, h('span', { class: 'n' }));
   el.append(h('div', { class: 'ide' + (st.explorador ? '' : ' sin-explorador') }, barra, explorador,
-    h('div', { class: 'ide-centro' }, h('div', { id: 'ide-pestanas', class: 'ide-pestanas', role: 'tablist', 'aria-label': 'Archivos abiertos' }), caja),
+    h('div', { class: 'ide-centro' }, h('nav', { id: 'ide-pestanas', class: 'ide-pestanas', 'aria-label': 'Archivos abiertos' }), caja),
     h('section', { class: 'ide-abajo', 'aria-label': 'Consola y herramientas' },
       h('div', { class: 'ide-pestanas-panel', role: 'tablist' }, p.guia && proyectoGuiado() ? tab('guia', 'Guía') : null, tab('consola', 'Consola'), tab('vista', 'Vista previa'), tab('problemas', 'Problemas', 'ide-tab-problemas'), tab('pruebas', 'Pruebas', 'ide-tab-pruebas'), tab('buscar', 'Buscar'), tab('ajustes', 'Ajustes')),
       h('div', { id: 'ide-panel', class: 'ide-panel', role: 'tabpanel' }))));
