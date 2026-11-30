@@ -160,9 +160,10 @@ simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claud
 
 - Entregué `web.js` con guías de HTML, CSS, JavaScript y PHP, diccionarios, chuletas, corrección estructural y 60 preguntas de evaluación. Añadí `pruebas/web.test.js` al proceso de construcción y a CI.
 - 47 capítulos y 47 ejemplos (10 HTML, 11 CSS, 14 JavaScript y 12 PHP), 48 ejercicios (12 por lenguaje) y 4 proyectos de 3 pasos cada uno.
-- `node pruebas/web.test.js` dio **737 bien, 0 mal**. `node pruebas/estudio.test.js` dio **532 bien, 0 mal**.
-- PHP 8.1+ no estaba disponible. Se hizo una revisión estructural y quedaron registradas las salidas de consola y las respuestas HTTP esperadas para la tarea B. La corrección de HTML y CSS comprueba etiquetas, atributos y declaraciones escritas. La comprobación visual, los recorridos de teclado y la integración de las rutas en la interfaz quedan pendientes.
-- El intento de commit en `codex/rutas-web` se detuvo al fallar la creación de `index.lock` con «Permission denied». La carpeta Git compartida está fuera del área de escritura de este worktree.
+- A2. `node pruebas/web.test.js` dio **848 bien, 0 mal**, con **138 comprobaciones** que usan el ejecutor web. PHP 8.4 WASM verifica las salidas de los 12 ejemplos, todos los casos de los 12 ejercicios (incluido el código inicial) y los seis pasos de Contacto y Mini blog con sus archivos. Las peticiones GET y POST se comprueban por contenido de la respuesta. Los ejercicios de JavaScript se ejecutan con `node:vm` y con el corrector que usa Estudio.
+- La revisión de los 47 capítulos corrigió el escape de espacios en PHP, la simulación del DOM, el ejercicio de validación HTTP y la lectura de `localStorage` bajo restricciones. También precisó el receptor de `this`, los tipos estrictos en PHP, el escape según contexto, PDO y CSRF, las rutas relativas y el texto alternativo, la validación y el foco del enlace de salto en HTML, y la cascada, Grid y la herencia de propiedades personalizadas en CSS.
+- Se añadieron casos con tabulaciones, comillas y campos POST que llegan como array. El ejemplo de promesas explica cómo ver la resolución en la consola del navegador. El corrector de Estudio admite resultados síncronos, así que el ejercicio valida una respuesta ya recibida.
+- Regresión en la rama sincronizada. `node pruebas/estudio.test.js` dio **734 bien, 0 mal** y `node pruebas/ejecutor-web.test.js` dio **35 bien, 0 mal**.
 
 ### Registro → Codex (E)
 

@@ -1,8 +1,8 @@
-// Pruebas de las rutas web sin dependencias: node pruebas/web.test.js
+// Pruebas de las rutas web: npm ci && node pruebas/web.test.js
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { readFileSync } = require('node:fs');
-const { spawnSync } = require('node:child_process');
+const EjecutorWeb = require('../ejecutor-web.js');
 const Web = require('../web.js');
 
 let bien = 0, mal = 0;
@@ -20,12 +20,24 @@ const lista = (x, min = 1) => Array.isArray(x) && x.length >= min;
 const textos = (obj, ...claves) => assert.ok(claves.every(c => texto(obj[c])), 'Campos de texto: ' + claves.join(', '));
 const unicos = arr => assert.equal(new Set(arr).size, arr.length, 'Valores repetidos');
 
+// Carga el corrector que usa Estudio, con el ejecutor real y sin montar la interfaz.
+const navegador = { Web, EjecutorWeb };
+vm.runInNewContext(readFileSync(require.resolve('../vista-estudio-web.js'), 'utf8'),
+  { window: navegador }, { timeout: 250 });
+const comprobacionesRuntime = [];
+const pruebaRuntime = (nombre, verificar) => comprobacionesRuntime.push([nombre, verificar]);
+
+function sinErrores(resultado) {
+  assert.equal(resultado.cortado, false, 'La ejecución se interrumpió');
+  assert.equal(resultado.errores.length, 0, resultado.errores.map(e => e.mensaje).join('\n'));
+}
+
 function ejecutaJs(codigo, caso = {}) {
   const salida = [];
   const consola = (...args) => salida.push(args.join(' '));
   const ctx = vm.createContext({
     console: { log: consola, info: consola, warn: consola, error: consola },
-    EventTarget, Event, entrada: caso.entrada || []
+    entrada: caso.entrada || []
   }, { microtaskMode: 'afterEvaluate' });
   const ejecutar = fuente => vm.runInContext(fuente, ctx, { timeout: 250 });
   const resultado = ejecutar(codigo);
@@ -45,28 +57,20 @@ function compruebaJs(codigo, caso) {
   else assert.equal(salida, caso.espera);
 }
 
-const versionPhp = spawnSync('php', ['-r', 'echo PHP_VERSION_ID;'], { encoding: 'utf8', timeout: 1500 });
-const phpDisponible = versionPhp.status === 0 && Number(versionPhp.stdout) >= 80100;
-// Revisión básica de los fragmentos PHP del curso. El runtime, cuando existe, añade php -l.
-function revisaPhp(codigo) {
-  assert.ok(codigo.startsWith('<?php\n'));
-  const limpio = codigo.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*/g, 'DATO');
-  assert.equal((limpio.match(/<\?php\b/g) || []).length, 1);
-  assert.ok(!limpio.includes('?>'), 'Los ejemplos usan un único bloque PHP abierto');
-  const pila = [];
-  const cierra = { ')': '(', ']': '[', '}': '{' };
-  for (const ficha of limpio.match(/[()[\]{}]/g) || []) {
-    if (ficha in cierra) assert.equal(pila.pop(), cierra[ficha], 'Delimitadores desbalanceados');
-    else pila.push(ficha);
-  }
-  assert.deepEqual(pila, []);
-  assert.match(limpio, /;\s*(?:} *\s*)*$/);
-  assert.doesNotMatch(limpio, /(?:^|[;{}]\s*) *(?:echo|return|throw|exit)\b[^;{}\n]*(?:\n\s*}|\s+})/, 'Una sentencia parece carecer de punto y coma');
-  if (phpDisponible) {
-    const lint = spawnSync('php', ['-l'], { input: codigo, encoding: 'utf8', timeout: 3000 });
-    assert.equal(lint.status, 0, lint.stderr || lint.stdout || String(lint.error));
-  }
-}
+const salidasEjemplosPhp = {
+  peticion: '<p>Hola desde PHP</p>',
+  variables: 'Ana tiene 2 turnos',
+  decisiones: 'Correcto',
+  bucles: '9',
+  listas: 'fruta',
+  funciones: '10',
+  texto: 'pan y fruta',
+  formularios: 'Hola, Ana &amp; Luis',
+  objetos: 'Turno 3',
+  errores: 'Divisor cero',
+  seguridad: 'Válida',
+  moderno: 'listo / pendiente'
+};
 function validaCasoPhp(caso) {
   assert.equal(typeof caso.espera, 'string');
   if ('entradas' in caso) assert.ok(Array.isArray(caso.entradas) && caso.entradas.every(e => typeof e === 'string'));
@@ -76,13 +80,19 @@ function validaCasoPhp(caso) {
     if (caso.peticion.campos) assert.equal(typeof caso.peticion.campos, 'object');
   }
 }
-function salidaPhp(codigo, caso) {
-  const stdin = (caso.entradas || []).map(linea => linea + '\n').join('');
-  const r = spawnSync('php', ['-r', codigo.slice('<?php\n'.length)], { input: stdin, encoding: 'utf8', timeout: 3000 });
-  assert.equal(r.status, 0, r.stderr || String(r.error));
-  assert.equal(r.stderr, '');
-  return r.stdout;
+async function salidaPhp(codigo, caso = {}, archivos) {
+  const { metodo, campos = {} } = caso.peticion || {};
+  const resultado = await EjecutorWeb.ejecutar({
+    lang: 'php', codigo, archivos, entrada: caso.archivo, entradas: caso.entradas,
+    get: metodo === 'GET' ? campos : {}, post: metodo === 'POST' ? campos : {},
+    limiteMs: 8000
+  });
+  sinErrores(resultado);
+  return resultado.salida;
 }
+pruebaRuntime('El ejecutor carga PHP 8.4 WASM', async () => {
+  assert.match(await salidaPhp('<?php echo PHP_VERSION;'), /^8\.4\./);
+});
 
 function validaEstructural(caso) {
   assert.ok(['doctype', 'etiqueta', 'css'].includes(caso.que));
@@ -143,12 +153,20 @@ for (const lang of Web.LANGS) {
         assert.equal(e.lang, lang);
         assert.ok(Array.isArray(e.entradas) && e.entradas.every(x => typeof x === 'string'));
         if (lang === 'js') assert.ok(ejecutaJs(e.codigo, { entrada: e.entradas }).salida.length > 0);
-        else if (lang === 'php') revisaPhp(e.codigo);
-        else {
+        else if (lang !== 'php') {
           assert.ok(comprueba(e.codigo, { que: 'doctype' }));
           assert.ok(comprueba(e.codigo, { que: 'etiqueta', selector: 'html > body', cuenta: 1 }));
           if (lang === 'css') assert.ok(comprueba(e.codigo, { que: 'etiqueta', selector: 'head > style', cuenta: 1 }));
         }
+      });
+      if (lang === 'php') pruebaRuntime(nombre + ': salida en PHP WASM', async () => {
+        assert.ok(Object.hasOwn(salidasEjemplosPhp, c.id));
+        assert.equal(await salidaPhp(s.ej.codigo, s.ej), salidasEjemplosPhp[c.id]);
+      });
+      if (lang === 'js') pruebaRuntime(nombre + ': salida en el ejecutor web', async () => {
+        const r = await EjecutorWeb.ejecutar({ lang, codigo: s.ej.codigo, entradas: s.ej.entradas });
+        sinErrores(r);
+        assert.ok(texto(r.salida), 'El ejemplo no mostró nada');
       });
     }
   }
@@ -174,39 +192,52 @@ for (const lang of Web.LANGS) {
       assert.notEqual(e.inicio, e.solucion);
       assert.ok(lista(e.pruebas));
     });
-    if (lang === 'php') prueba(e.id + ': sintaxis PHP', () => {
+    if (lang === 'php') prueba(e.id + ': formato PHP', () => {
       assert.equal(e.runtime, 'php');
-      revisaPhp(e.inicio);
-      revisaPhp(e.solucion);
+      e.pruebas.forEach(validaCasoPhp);
     });
     if (lang === 'js') prueba(e.id + ': los dos programas se cargan', () => {
       ejecutaJs(e.solucion);
       ejecutaJs(e.inicio);
     });
     let aciertosInicio = 0;
-    e.pruebas.forEach((caso, i) => prueba(e.id + ': caso ' + (i + 1), () => {
+    let aciertosInicioRuntime = 0;
+    e.pruebas.forEach((caso, i) => {
+      const nombre = e.id + ': caso ' + (i + 1);
+      if (lang === 'php') {
+        pruebaRuntime(nombre + ' en PHP WASM', async () => {
+          assert.equal(await salidaPhp(e.solucion, caso), caso.espera);
+          if (await salidaPhp(e.inicio, caso) === caso.espera) aciertosInicioRuntime++;
+        });
+        return;
+      }
       if (lang === 'js') {
-        compruebaJs(e.solucion, caso);
-        try {
-          compruebaJs(e.inicio, caso);
-          aciertosInicio++;
-        } catch {
-          // Un resultado distinto o una excepción cuenta como fallo del inicio.
-        }
-      } else if (lang === 'php') {
-        validaCasoPhp(caso);
-        if (phpDisponible) {
-          assert.equal(salidaPhp(e.solucion, caso), caso.espera);
-          if (salidaPhp(e.inicio, caso) === caso.espera) aciertosInicio++;
-        }
-      } else {
+        prueba(nombre + ' en node:vm', () => {
+          compruebaJs(e.solucion, caso);
+          try {
+            compruebaJs(e.inicio, caso);
+            aciertosInicio++;
+          } catch {
+            // Un resultado distinto o una excepción cuenta como fallo del inicio.
+          }
+        });
+        pruebaRuntime(nombre + ' con el corrector de Estudio', async () => {
+          const solucion = await navegador.ComprobarWeb.caso(lang, caso, e.solucion);
+          const inicio = await navegador.ComprobarWeb.caso(lang, caso, e.inicio);
+          assert.equal(solucion.ok, true, solucion.detalle);
+          if (inicio.ok) aciertosInicioRuntime++;
+        });
+      } else prueba(nombre, () => {
         validaEstructural(caso);
         assert.ok(comprueba(e.solucion, caso), JSON.stringify(caso));
         if (comprueba(e.inicio, caso)) aciertosInicio++;
-      }
-    }));
-    if (lang !== 'php' || phpDisponible) prueba(e.id + ': inicio incompleto', () => {
+      });
+    });
+    if (lang !== 'php') prueba(e.id + ': inicio incompleto', () => {
       assert.ok(aciertosInicio < e.pruebas.length);
+    });
+    if (lang === 'js' || lang === 'php') pruebaRuntime(e.id + ': inicio incompleto en el ejecutor web', () => {
+      assert.ok(aciertosInicioRuntime < e.pruebas.length);
     });
   }
 
@@ -243,26 +274,41 @@ for (const proyecto of Web.proyectos) {
         textos(archivos, 'index.html', 'estilos.css');
         assert.ok(Object.keys(archivos).length >= 2 && Object.values(archivos).every(texto));
         assert.ok(comprueba(archivos['index.html'], { que: 'etiqueta', selector: 'link[rel=stylesheet][href="estilos.css"]' }));
-        if (archivos['procesar.php']) revisaPhp(archivos['procesar.php']);
       }
       if (i) assert.deepEqual(paso.archivos, proyecto.pasos[i - 1].solucion);
       assert.notDeepEqual(paso.archivos, paso.solucion);
       assert.ok(lista(paso.pruebas));
     });
-    paso.pruebas.forEach((caso, j) => prueba(paso.id + ': caso ' + (j + 1), () => {
-      textos(caso, 'archivo');
-      const codigo = paso.solucion[caso.archivo];
-      assert.ok(texto(codigo));
-      if (caso.archivo.endsWith('.js')) compruebaJs(codigo, caso);
-      else if (caso.archivo.endsWith('.php')) {
+    if (paso.solucion['procesar.php'] && !paso.pruebas.some(c => c.archivo.endsWith('.php'))) {
+      pruebaRuntime(paso.id + ': los archivos iniciales del servidor se ejecutan', async () => {
+        const archivo = 'procesar.php';
+        assert.equal(await salidaPhp(paso.solucion[archivo], { archivo }, paso.solucion), 'Pendiente');
+      });
+    }
+    paso.pruebas.forEach((caso, j) => {
+      const nombre = paso.id + ': caso ' + (j + 1);
+      if (caso.archivo.endsWith('.php')) pruebaRuntime(nombre + ' en PHP WASM', async () => {
         validaCasoPhp(caso);
-        if (phpDisponible && !caso.peticion) assert.equal(salidaPhp(codigo, caso), caso.espera);
-      } else {
-        validaEstructural(caso);
-        const html = caso.archivo.endsWith('.css') ? '<style>' + codigo + '</style>' : codigo;
-        assert.ok(comprueba(html, caso), JSON.stringify(caso));
-      }
-    }));
+        const salida = await salidaPhp(paso.solucion[caso.archivo], caso, paso.solucion);
+        if (caso.peticion) assert.ok(salida.includes(caso.espera), 'Mostró: ' + salida);
+        else assert.equal(salida, caso.espera);
+      });
+      else if (caso.archivo.endsWith('.js')) pruebaRuntime(nombre + ' con el corrector de Estudio', async () => {
+        const r = await navegador.ComprobarWeb.caso('js', caso, paso.solucion[caso.archivo], paso.solucion);
+        assert.equal(r.ok, true, r.detalle);
+      });
+      prueba(nombre, () => {
+        textos(caso, 'archivo');
+        const codigo = paso.solucion[caso.archivo];
+        assert.ok(texto(codigo));
+        if (caso.archivo.endsWith('.js')) compruebaJs(codigo, caso);
+        else if (!caso.archivo.endsWith('.php')) {
+          validaEstructural(caso);
+          const html = caso.archivo.endsWith('.css') ? '<style>' + codigo + '</style>' : codigo;
+          assert.ok(comprueba(html, caso), JSON.stringify(caso));
+        }
+      });
+    });
   });
 }
 
@@ -289,8 +335,23 @@ for (const [nombre, caso, resultado = true] of [
   ['última declaración sin punto y coma y comas en función', { que: 'css', selector: 'p', propiedad: 'background', valor: 'rgb(10, 20, 30)' }]
 ]) prueba('Tokenizador: ' + nombre, () => assert.equal(comprueba(documento, caso), resultado));
 
-console.log('PHP: ' + (phpDisponible ? 'lint y casos de consola con runtime. Casos HTTP registrados.' : 'revisión estructural y salidas esperadas. Runtime PHP 8.1+ no disponible.'));
-console.log('Capítulos: ' + capitulos + ' · ejemplos: ' + ejemplos + ' · ejercicios: ' + Web.ejercicios.length
-  + ' · proyectos: ' + Web.proyectos.length + ' (' + pasos + ' pasos) · preguntas: ' + preguntas);
-console.log(bien + ' bien, ' + mal + ' mal');
-process.exitCode = mal ? 1 : 0;
+async function termina() {
+  for (const [nombre, verificar] of comprobacionesRuntime) {
+    try {
+      await verificar();
+      bien++;
+    } catch (error) {
+      mal++;
+      console.log('✗ ' + nombre + ' → ' + error.message);
+    }
+  }
+  console.log('Comprobaciones con el ejecutor web: ' + comprobacionesRuntime.length);
+  console.log('Capítulos: ' + capitulos + ' · ejemplos: ' + ejemplos + ' · ejercicios: ' + Web.ejercicios.length
+    + ' · proyectos: ' + Web.proyectos.length + ' (' + pasos + ' pasos) · preguntas: ' + preguntas);
+  console.log(bien + ' bien, ' + mal + ' mal');
+  process.exitCode = mal ? 1 : 0;
+}
+termina().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
