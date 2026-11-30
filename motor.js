@@ -265,7 +265,7 @@ function stmtPy(P) {
     if (t.v === 'while') { P.sig(); const c = exprPy(P); dosPuntosPy(P, 'while'); return { k: 'mientras', c, cuerpo: bloquePy(P, 'while', L), linea: L }; }
     if (t.v === 'for') {
       P.sig(); const vs = [];
-      do { const v = P.sig(); if (v.t !== 'id') throw P.err('Después de «for» va el nombre de una variable.'); vs.push({ k: 'var', n: v.v, id: v.v, linea: L }); } while (P.tomaOp(','));
+      do vs.push(objetivoForPy(P, L)); while (P.tomaOp(','));
       if (!P.tomaId('in')) throw P.err('Falta «in»: se escribe  for variable in ...', 'Por ejemplo: for i in range(5):');
       const iter = exprPy(P); dosPuntosPy(P, 'for');
       const v = vs.length === 1 ? vs[0] : { k: 'tupla', els: vs, linea: L };
@@ -393,9 +393,19 @@ function sumPy(P) { let a = mulPy(P); while (P.esOp('+') || P.esOp('-')) { const
 function mulPy(P) { let a = unPy(P); while (P.esOp('*') || P.esOp('/') || P.esOp('//') || P.esOp('%')) { const t = P.sig(); a = { k: 'bin', op: t.v, a, b: unPy(P), linea: t.linea }; } return a; }
 function unPy(P) { if (P.esOp('-') || P.esOp('+')) { const t = P.sig(); return { k: 'un', op: t.v, a: unPy(P), linea: t.linea }; } return powPy(P); }
 function powPy(P) { const a = postPy(P); if (P.esOp('**')) { const t = P.sig(); return { k: 'bin', op: '**', a, b: unPy(P), linea: t.linea }; } return a; }
+/* Lo que va entre «for» e «in»: un nombre o, entre paréntesis, varios (anidables): for i, (x, y) in … */
+function objetivoForPy(P, L) {
+  if (P.tomaOp('(')) {
+    const els = []; let coma = false; do { els.push(objetivoForPy(P, L)); coma = !!P.tomaOp(','); } while (coma && !P.esOp(')'));
+    if (!P.tomaOp(')')) throw P.err('Falta cerrar el paréntesis «)» después de las variables del for.');
+    return els.length === 1 && !coma ? els[0] : { k: 'tupla', els, linea: L };   // (x) es x; (x,) es una tupla
+  }
+  const v = P.sig(); if (v.t !== 'id') throw P.err('Después de «for» va el nombre de una variable.', '', v);
+  return { k: 'var', n: v.v, id: v.v, linea: L };
+}
 function comprensionPy(P, e, L) {
   P.sig(); const vs = [];
-  do { const v = P.sig(); if (v.t !== 'id') throw P.err('Después de «for» va el nombre de una variable.', '', v); vs.push({ k: 'var', n: v.v, id: v.v, linea: L }); } while (P.tomaOp(','));
+  do vs.push(objetivoForPy(P, L)); while (P.tomaOp(','));
   if (!P.tomaId('in')) throw P.err('Falta «in»:  [x for x in lista]');
   const iter = orPy(P); let cond = null;
   if (P.tomaId('if')) cond = orPy(P);

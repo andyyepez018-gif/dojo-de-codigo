@@ -275,5 +275,16 @@ traza('traza de campos, punteros y mapas', 'cpp',
   if (r.error?.message.includes('60 pasos')) bien++;
   else { mal++; console.log('✗ el comparador respeta el límite', r); }
 }
+{
+  // Destinos anidados en for y en comprensiones (revisión de Claude)
+  const casos = [
+    ['for i, (x, y) in enumerate(zip([1, 2], [3, 4])):\n    print(i, x + y)', '0 4\n1 6'],
+    ['print([a * b for (a, b) in [(1, 2), (3, 4)]])', '[2, 12]'],
+    ['for (x) in [5]:\n    print(x)', '5']
+  ];
+  for (const [c, s] of casos) { const r = M.correr(c, 'py'); if (!r.error && r.salida.trim() === s) bien++; else { mal++; console.log('✗ destino anidado en for', c, r); } }
+  const r = M.correr('for i, (x in [1]:\n    print(x)', 'py');
+  if (r.error && /paréntesis/.test(r.error.message)) bien++; else { mal++; console.log('✗ paréntesis sin cerrar en for', r); }
+}
 console.log(`\n${bien} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);
