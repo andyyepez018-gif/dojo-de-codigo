@@ -44,6 +44,15 @@ async function guarda() {
   catch (e) { st.guardado = 'error'; pintaEstado(); aviso('No se pudo guardar el proyecto: ' + (e.message || e) + '. Exporta una copia (.zip) para no perder el trabajo.', 7000); }
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && st.guardado !== 'guardado') { if (st.p && st.p.activo) diario.anota(st.p, st.p.activo); guarda(); } });
+/* Otra pestaña pudo cambiar el mismo proyecto: al volver aquí, si lo guardado es más nuevo y aquí no hay
+   cambios pendientes, se carga lo nuevo (así esta pestaña no pisa el trabajo de la otra) */
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !st.p || !contenedor || st.guardado !== 'guardado') return;
+  try {
+    const x = await almacen.carga(st.p.id);
+    if (x && x.modificado > st.p.modificado && st.guardado === 'guardado') { guardaEstadoActual(); st.p = IDE.sanea(x); st.estados.clear(); pinta(); aviso('El proyecto cambió en otra pestaña: se cargó la versión más nueva.'); }
+  } catch (e) { /* sin almacén: nada */ }
+});
 window.addEventListener('pagehide', () => { if (st.p && st.p.activo && st.guardado !== 'guardado') diario.anota(st.p, st.p.activo); });
 
 async function refrescaLista() { try { st.lista = (await almacen.lista()).sort((a, b) => b.modificado - a.modificado); } catch (e) { st.lista = []; } }

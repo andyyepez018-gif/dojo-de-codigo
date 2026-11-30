@@ -73,6 +73,19 @@ const P = {
   },
   sustituye(d) { this.d = d; this.cambio(); }
 };
+/* Varias pestañas abiertas a la vez: cuando otra guarda un progreso más nuevo, esta lo adopta (si no,
+   la pestaña atrasada, al guardar, borraría lo practicado en la otra). */
+window.addEventListener('storage', e => {
+  if (e.key !== 'dojo-progreso' || !e.newValue) return;
+  try {
+    const otro = JSON.parse(e.newValue);
+    if (!otro || !((otro.actualizado || 0) > (P.d.actualizado || 0))) return;
+    P.d = N.normaliza(otro, D, I, J); clearTimeout(P.t); P.t = null;
+    if (vista !== 'examen') { reto = null; repintar(); }
+  } catch (x) { /* valor ilegible: se ignora */ }
+});
+/* Al volver internet, se sube lo que quedó pendiente */
+window.addEventListener('online', () => { if (P.pendiente) P.guardar(); });
 const est = id => N.estadoTema(P.d, D, id);
 const temaActual = () => N.temaActual(P.d, D);
 const dominados = () => N.dominados(P.d, D);
