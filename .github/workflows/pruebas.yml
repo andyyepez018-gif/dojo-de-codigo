@@ -44,6 +44,10 @@ jobs:
         run: node pruebas/ejecutor-web.test.js
       - name: Competencias avanzadas y proyectos de ascenso
         run: node pruebas/avanzado.test.js
+      - name: Laboratorio de proyectos (archivos, ZIP, sincronía)
+        run: node pruebas/ide.test.js
+      - name: Simulación de rangos (perfiles, antifarmeo y curva)
+        run: node pruebas/simulacion-rangos.js
       - name: docs/ está al día con el código
         run: python3 construir.py --sin-pruebas && git diff --exit-code -- docs
   navegador:
@@ -64,6 +68,20 @@ jobs:
           (cd docs && python3 -m http.server 8770 >/dev/null 2>&1 &)
           sleep 1
           node pruebas/e2e.js capturas
+      - name: Laboratorio de proyectos en el navegador (IDE, JS, PHP y Python reales)
+        run: node pruebas/ide-e2e.js capturas
+      - name: Rutas web (ejercicios corregidos y proyecto PHP guiado)
+        run: node pruebas/web-e2e.js capturas
+      - name: Práctica avanzada (rangos 6 a 13)
+        run: node pruebas/avanzado-e2e.js
+      - name: Proyectos en la cuenta (dos aparatos, aparato compartido)
+        run: node pruebas/nube-e2e.js
+      - name: Dos pestañas no se pisan el progreso
+        run: node pruebas/pestanas.js
+      - name: Sin internet (editor y PHP tras el primer uso)
+        run: node pruebas/sin-internet.js
+      - name: Accesibilidad (axe-core, WCAG 2.1 AA)
+        run: npm install --no-save axe-core@4.10.2 && node pruebas/accesibilidad.js
       - name: La versión dentro de Claude (con Claude simulado)
         run: node pruebas/claude.js
       - name: Guardar las capturas
