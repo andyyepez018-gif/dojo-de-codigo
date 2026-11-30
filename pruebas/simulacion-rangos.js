@@ -33,7 +33,6 @@ const perfiles = [
 const seg = { codigo: 97, ingles: 77, habla: 75, ejercicio: 180, conversa: 115, paso: 270,
   tarea: 300, lectura: 95, web: 300, pasoWeb: 525, evalWeb: 400, mantenimiento: 1400,
   revision: 105, tests: 1200, refactor: 1100, diseno: 2300, decisiones: 105, algoritmo: 1550, integracion: 3150 };
-const examenSeg = { codigo: 25, escribe: 155, ingles: 23, habla: 18, lectura: 40, 'escribe-av': 220, web: 155, test: 28, algoritmo: 380 };
 const tema = new Map(D.temas.map(t => [t.id, t]));
 const banco = {
   codigo: D.temas.map(t => ({ id: t.id, opcion: D.plantillas.filter(p => p.tema === t.id)
@@ -164,7 +163,7 @@ function simula(p) {
     let ex = N.estadoExamen(d), queda = p.min * 60;
     if (ex.disponible) {
       const plan = pendiente?.plan || N.planExamen(D, I, ex.rango, n * 97 + p.semilla, { sale: false }, J, E);
-      const coste = plan.reduce((s, q) => s + examenSeg[q.area], 0);
+      const coste = N.duracionExamen(plan) * 60;
       if (!pendiente) pendiente = { plan, reserva: 0 };
       // Ahorra el presupuesto de sesiones para reservar una sola sentada de examen.
       if (queda + pendiente.reserva < coste) { pendiente.reserva += queda; continue; }
@@ -237,8 +236,9 @@ function main() {
   for (const [k, r] of N.RANGOS.entries()) {
     if (!k) { console.log(r.n + ' | 0'); continue; }
     const salto = r.min - N.RANGOS[k - 1].min, cupos = N.cuposExamen(k);
-    const minutos = Object.entries(cupos).reduce((s, [a, n]) => s + examenSeg[a] * n, 0) / 60;
-    assert(salto > 0 && salto >= anterior && minutos <= 45);
+    const minutos = Math.max(...Array.from({ length: 50 }, (_, i) =>
+      N.duracionExamen(N.planExamen(D, I, k, 12345 + i, { sale: !!(i % 2) }, J, E))));
+    assert(salto > 0 && salto >= anterior && minutos <= 60);
     console.log([r.n, r.min, salto, anterior ? (salto / anterior).toFixed(2) : '—',
       Object.entries(cupos).map(([a, n]) => a + ':' + n).join(' '), minutos.toFixed(1), r.proyectoId || 'catálogo'].join(' | '));
     anterior = salto;

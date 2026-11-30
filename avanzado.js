@@ -956,6 +956,80 @@ echo json_encode($respuesta);`
   }
 };
 
+// Las opciones de «entrada» se ejecutan contra el contrato en la suite.
+const casosRevisionExamen = [
+  ['minimo', 'Se admite a partir de 18 años, inclusive.', ['17', '18', '19', '30'], 1, [0, 1, 1, 1], 'El límite inclusivo quedó convertido en un límite estricto.',
+    ['int(x > 18)', 'Number(x > 18)', '(int) ($x > 18)']],
+  ['cupo', 'Una reserva ocupa como máximo 5 plazas y debe ocupar al menos una.', ['1', '3', '5', '6'], 3, [1, 1, 1, 0], 'La comparación acepta una plaza por encima del máximo.',
+    ['int(1 <= x <= 6)', 'Number(x >= 1 && x <= 6)', '(int) ($x >= 1 && $x <= 6)']],
+  ['minutos', 'Convierte minutos a segundos, sin redondear.', ['0', '1', '2', '3'], 3, [0, 60, 120, 180], 'La rama de tres minutos devuelve minutos en vez de segundos.',
+    ['x if x == 3 else x * 60', 'x === 3 ? x : x * 60', '$x === 3 ? $x : $x * 60']],
+  ['inventario', 'Una venta válida descuenta una unidad de un saldo positivo. El saldo mínimo es cero.', ['0', '1', '2', '3'], 0, [0, 0, 1, 2], 'Falta tratar el saldo cero antes de descontar.',
+    ['x - 1', 'x - 1', '$x - 1']]
+];
+const lenguajesRevision = ['py', 'js', 'php'];
+const entradasRevision = casosRevisionExamen.flatMap(([id, contrato, opciones, correcta, esperadas, explica, expresiones]) =>
+  lenguajesRevision.map((lang, i) => ({
+    id: `revision-examen-${lang}-${id}`, lang,
+    codigo: [`def responde(x):\n    return ${expresiones[i]}`, `function responde(x) { return ${expresiones[i]}; }`,
+      `<?php\nfunction responde(int $x): int { return ${expresiones[i]}; }`][i],
+    pregunta: contrato + ' ¿Con qué entrada se incumple ese contrato?',
+    opciones, correcta, explica, caso: { esperadas }
+  })));
+const comentariosRevision = [
+  ['py', 'sql', 'def cuota(db, correo):\n    return db.execute("SELECT cuota FROM cuentas WHERE correo = \'" + correo + "\'")',
+    'correo llega desde el formulario. ¿Qué comentario identifica el riesgo?',
+    ['El tipo de cuota debe ser decimal.', 'El correo se concatena en la consulta. Debe pasarse como parámetro.', 'El nombre de la función oculta la variable de conexión.', 'SELECT requiere paginación.'], 1,
+    'Los datos externos deben tratarse como un valor enlazado, separado de la sintaxis SQL.'],
+  ['py', 'copia', 'def agrega(etiquetas, nueva):\n    original = etiquetas\n    original.append(nueva)\n    return original',
+    'La función debe devolver otra lista y preservar la entrada. ¿Cuál es el defecto?',
+    ['El alias modifica la lista recibida.', 'append ordena la lista.', 'return elimina la última entrada.', 'El nombre nueva es una palabra reservada.'], 0,
+    'Asignar la referencia a otra variable conserva el mismo objeto mutable.'],
+  ['py', 'errores', 'def carga(archivo):\n    try:\n        return lee_configuracion(archivo)\n    except Exception:\n        return {}',
+    'Sólo debe usar la configuración vacía cuando el archivo no existe. ¿Qué revisión corresponde?',
+    ['El bloque try convierte las claves a cadenas.', 'Un diccionario vacío se reutiliza entre llamadas.', 'Los errores de formato o lectura también se silencian.', 'La función debe devolver siempre una lista.'], 2,
+    'La excepción genérica hace indistinguibles una ausencia prevista y un fallo real.'],
+  ['py', 'pruebas', 'def tiene_stock(cantidad):\n    return cantidad > 1',
+    'Debe admitir una unidad. ¿Qué prueba identifica directamente la regresión?',
+    ['assert tiene_stock(4)', 'assert not tiene_stock(0)', 'assert not tiene_stock(-1)', 'assert tiene_stock(1)'], 3,
+    'La frontera de una unidad es precisamente la admitida por el contrato y excluida por > 1.',
+    { esperadas: [1, 0, 0, 1], valores: [4, 0, -1, 1], funcion: 'tiene_stock' }],
+  ['js', 'xss', 'function pinta(nombre, nodo) {\n  nodo.innerHTML = nombre;\n}',
+    'nombre procede del usuario y debe mostrarse como texto literal. ¿Qué cambio corrige el defecto?',
+    ['Convertir nombre a String antes de asignarlo a innerHTML.', 'Asignar el valor a textContent.', 'Usar una interpolación en lugar de una asignación.', 'Mover la asignación a otra función.'], 1,
+    'textContent inserta texto literal y evita que el navegador interprete el dato como marcado.'],
+  ['js', 'orden', 'function ascendente(numeros) {\n  return [...numeros].sort();\n}',
+    'Se necesita orden numérico ascendente y conservar la entrada. ¿Qué revisión es correcta?',
+    ['La copia modifica el arreglo original.', 'sort siempre cambia los números a cadenas en el resultado.', 'Falta un comparador numérico.', 'sort ordena en sentido descendente por defecto.'], 2,
+    'El orden por defecto compara representaciones de texto. La copia sí protege la entrada.'],
+  ['js', 'asincronia', 'async function guardarYConfirmar(registro) {\n  repositorio.guarda(registro);\n  return "guardado";\n}',
+    'guarda devuelve una promesa y puede rechazarla. La confirmación sólo debe llegar tras persistir. ¿Cuál es el defecto?',
+    ['El literal de retorno se convierte en JSON.', 'El nombre de la función oculta el registro.', 'async bloquea siempre el hilo principal.', 'No espera la promesa de guarda ni propaga su rechazo.'], 3,
+    'Sin await ni un encadenamiento, se devuelve la confirmación mientras la escritura aún puede fallar.'],
+  ['js', 'nulos', 'function disponible(cantidad) {\n  return cantidad || 10;\n}',
+    'El valor por defecto sólo corresponde a null o undefined. ¿Qué comentario describe el defecto?',
+    ['Un cero válido recibe el valor por defecto.', 'El resultado siempre es booleano.', 'null se devuelve sin tratar.', 'El número 10 se asigna al parámetro.'], 0,
+    'El operador || sustituye todos los valores falsy, incluido el cero válido.'],
+  ['php', 'validacion', '<?php\nfunction filas(array $consulta): int { return (int) $consulta["limite"]; }',
+    'El límite de filas debe ser un entero entre 1 y 100. ¿Qué comentario identifica el riesgo?',
+    ['Los arrays no pueden contener números en PHP.', 'El valor de retorno debe ser un array.', 'Convertir a entero no valida el rango permitido.', 'El nombre de la clave debe escribirse en mayúsculas.'], 2,
+    'El cast no rechaza límites negativos o excesivos. Hay que validar antes de consultar.'],
+  ['php', 'html', '<?php\nfunction titulo(string $nombre): string { return "<h1>" . $nombre . "</h1>"; }',
+    'El nombre llega del formulario y se imprime como texto dentro de h1. ¿Qué revisión corresponde?',
+    ['Hay que usar una variable global.', 'Hay que escapar el texto al construir el HTML.', 'Hay que quitar el cierre de h1.', 'Hay que convertir nombre a entero.'], 1,
+    'Codificar caracteres de marcado en la salida preserva el nombre como texto literal.'],
+  ['php', 'ausencia', '<?php\nfunction saldo(array $linea): int { return $linea["saldo"] ?: 50; }',
+    'El valor cero es válido. El valor por defecto se usa cuando falta la clave. ¿Cuál es el defecto?',
+    ['El tipo de retorno no permite 50.', 'PHP copia la clave aunque falte.', 'El operador cambia todos los saldos positivos a 50.', 'La condición trata el cero como falta de valor.'], 3,
+    'La variante corta del ternario comprueba verdad lógica. Una comprobación de ausencia mantiene el cero.'],
+  ['php', 'autorizacion', '<?php\nfunction ficha($usuario, int $id, $repo) { return $repo->busca($id); }',
+    'Sólo se pueden leer fichas propias. El repositorio busca por identificador sin comprobar permisos. ¿Qué revisión importa?',
+    ['Antes de devolver la ficha hay que comprobar si pertenece al usuario.', 'El repositorio debe convertir el identificador en texto.', 'La función debe aceptar sólo un argumento.', 'El identificador debe ir antes de usuario.'], 0,
+    'La consulta ignora el usuario. La comprobación de pertenencia debe formar parte del acceso.']
+].map(([lang, id, codigo, pregunta, opciones, correcta, explica, caso]) =>
+  ({ id: `revision-examen-${lang}-${id}`, lang, codigo, pregunta, opciones, correcta, explica, ...(caso && { caso }) }));
+const revisionExamen = [...entradasRevision, ...comentariosRevision];
+
 function porCompetencia(rango) {
   return competencias.filter(c=>c.rango===rango);
 }
@@ -968,7 +1042,7 @@ function itemsDeRango(rango) {
     .map(item => ({ ...item, tipo, rango })));
 }
 
-const Avanzado = { competencias, tareas, lectura, pregunta, mantenimiento, revision, corrigeMantenimiento,
+const Avanzado = { competencias, tareas, lectura, pregunta, mantenimiento, revision, revisionExamen, corrigeMantenimiento,
   escribirPruebas, corrigePruebas, refactorizacion, compruebaEstructura, corrigeRefactor,
   diseno, corrigeDiseno, cuestionario, algoritmos, integracion, porCompetencia, itemsDeRango };
 if (typeof module !== 'undefined' && module.exports) module.exports = Avanzado;
