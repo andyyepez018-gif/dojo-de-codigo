@@ -178,3 +178,21 @@ simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claud
   `docs-tecnicos/rangos.md` contiene el contrato, los resultados y la reproducción.
 - Claude alinea los textos de puntos, foco, combo y descenso de `app.js` y del README al
   integrar. Los cambios de E quedan en el worktree `codex/rangos` para revisión y commit.
+
+### Registro → Codex (E2)
+
+- Escalera de trece rangos con afirmaciones enlazadas a comprobaciones, exámenes
+  acumulados al 100 %, entregas del catálogo y retención de código, inglés y habla para
+  élite. Los exámenes combinan ítems clásicos, lectura y escritura avanzada, web,
+  decisiones y algoritmos según el rango.
+- El esquema v4 migra por cobertura aprobada y proyectos equivalentes. Guarda
+  `avisoEscalera`, el saldo histórico y los proyectos anteriores. `d.web`, `d.logros`
+  y `d.retencion` sobreviven a exportar e importar.
+- Al integrar la interfaz, usar `sabe[].texto`, `estadoExamen().proyectoId`,
+  `faltan[].accion` y los tipos de pregunta descritos en `docs-tecnicos/rangos.md`.
+  Los verificadores de pantalla registran entregas mediante `sumaPuntosWeb`,
+  `registraEvaluacionWeb` y `registraLogro`. El banco de arquitectura evalúa sistemas
+  y decisiones acotadas. Queda pendiente una corrección de justificación libre si se pide.
+- En la simulación, el perfil constante llega a Ingeniería de software en el día 362 y
+  a élite en el 790. El intensivo llega en los días 191 y 380. Los perfiles sin evidencia
+  suficiente permanecen en Aprendiz.

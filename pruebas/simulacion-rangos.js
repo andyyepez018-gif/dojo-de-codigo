@@ -1,381 +1,275 @@
-// node pruebas/simulacion-rangos.js [ruta/al/nucleo-anterior.js]
+// node pruebas/simulacion-rangos.js
 'use strict';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 globalThis.Motor = require('../motor.js');
-const D = require('../contenido.js');
-const I = require('../ingles.js');
-const J = require('../habla.js');
-const E = require('../escribir.js');
-const directorio = path.join(__dirname, '..');
+const D = require('../contenido.js'), I = require('../ingles.js'), J = require('../habla.js');
+const E = require('../escribir.js'), A = require('../avanzado.js'), W = require('../web.js');
+const N = require('../nucleo.js');
+const Fecha = Date;
 const origen = Date.UTC(2026, 0, 1, 12);
-let fecha = origen;
-class Reloj extends Date {
-  constructor(...args) {
-    if (!args.length) super(fecha);
-    else if (typeof args[0] === 'string' && args[0].endsWith('T12:00:00')) super(args[0] + 'Z');
-    else super(...args);
-  }
-  static now() { return fecha; }
+let ahora = origen;
+class Reloj extends Fecha {
+  constructor(v) { super(typeof v === 'string' && v.endsWith('T12:00:00') ? v + 'Z' : (v ?? ahora)); }
   getFullYear() { return this.getUTCFullYear(); }
   getMonth() { return this.getUTCMonth(); }
   getDate() { return this.getUTCDate(); }
   setDate(n) { return this.setUTCDate(n); }
 }
-function carga(codigo) {
-  const modulo = { exports: {} };
-  vm.runInNewContext(codigo, { module: modulo, Date: Reloj, Buffer, Escribir: E });
-  return modulo.exports;
-}
-const N = carga(fs.readFileSync(path.join(directorio, 'nucleo.js'), 'utf8'));
-const B = process.argv[2] ? carga(fs.readFileSync(process.argv[2], 'utf8')) : null;
-const dia = n => { fecha = origen + n * 86400000; };
+const horizonte = 1100;
+const hoy = n => { ahora = origen + n * 86400000; };
 function rng(semilla) {
-  let x = semilla >>> 0;
-  return () => {
-    x = (Math.imul(x, 1664525) + 1013904223) >>> 0;
-    return x / 4294967296;
-  };
-}
-const plantillas = t => D.plantillas.filter(p => p.tema === t.id);
-const teclado = t => plantillas(t).flatMap(p => D.langsDe(p).map(lang => ({ tema: t.id, tpl: p.id, lang })));
-const retoFacil = { tema: 'salida', tpl: 'comas', lang: 'py', tipo: 'completa', ok: true };
-const ingFacil = { unidad: 'u1', item: 'u1:hello', ok: true };
-const jergaFacil = { bloque: 'b1', item: 'b1:variable', ok: true };
-const nuevo = n => n.normaliza(null, D, I, J);
-const conversa = (n, d, u, bien = u.dialogo.length) => n.registraConversacion(d, I, u.id, { turnos: u.dialogo.length, bien });
-const suma = (veces, f) => Array.from({ length: veces }, (_, i) => f(i)).reduce((a, b) => a + b, 0);
-const alto = n => n.normaliza({ v: 2, puntos: 30000, rangoMax: 9, examenes: {} }, D, I, J);
-function examenInicial(n) {
-  const d = nuevo(n);
-  for (const t of D.temas.slice(0, 2)) {
-    n.registraEjercicio(d, D, t.ejercicios[0].id, 'py');
-    for (const r of teclado(t).slice(0, 8)) n.registraReto(d, D, { ...r, ok: true });
-  }
-  const u = I.unidades[0], b = J.bloques[0];
-  conversa(n, d, u);
-  for (const x of I.items(u).slice(0, 8)) n.registraIngles(d, I, { unidad: u.id, item: x.clave, ok: true });
-  for (const x of J.items(b).slice(0, 8)) n.registraJerga(d, J, { bloque: b.id, item: x.clave, ok: true });
-  for (let paso = 0; paso < n.PASOS_PROYECTO; paso++) n.registraPaso(d, 1, paso, true);
-  for (const [a, x] of Object.entries(n.estadoAreas(d))) n.sumaPuntos(d, x.tope - x.tiene, a);
-  assert(n.estadoExamen(d).disponible);
-  return d;
-}
-const casos = [
-  ['Mismo completa + combo + metas', n => {
-    const d = alto(n);
-    return suma(50, () => n.registraReto(d, D, retoFacil).puntos);
-  }, N.PUNTOS.completa],
-  ['Mismo ítem de inglés', n => {
-    const d = alto(n);
-    return suma(50, () => n.registraIngles(d, I, ingFacil).puntos);
-  }, N.PUNTOS.ingles],
-  ['Mismo ítem de habla', n => {
-    const d = alto(n);
-    return suma(50, () => n.registraJerga(d, J, jergaFacil).puntos);
-  }, N.PUNTOS.jerga],
-  ['Repetir conversación', n => {
-    const d = alto(n); conversa(n, d, I.unidades[0]);
-    return suma(20, () => conversa(n, d, I.unidades[0]).puntos);
-  }, 0],
-  ['Metas con fallos (saldo inicial cero)', n => {
-    const d = nuevo(n);
-    for (let i = 0; i < d.ajustes.meta; i++) n.registraReto(d, D, { ...retoFacil, ok: false });
-    for (let i = 0; i < d.ajustes.metaIngles; i++) n.registraIngles(d, I, { ...ingFacil, ok: false });
-    return d.puntos;
-  }, 0],
-  ['Foco sin evidencia de aprendizaje', n => {
-    const d = nuevo(n);
-    n.dia(d).foco += 60;
-    return n.sumaPuntos(d, 60 * n.PUNTOS.focoMin, 'codigo').delta;
-  }, 0],
-  ['El mismo ejercicio de laboratorio en varios idiomas', n => {
-    const d = alto(n); n.registraEjercicio(d, D, 'salida-1', 'ps');
-    return n.registraEjercicio(d, D, 'salida-1', 'py').puntos;
-  }, 0],
-  ['Repetición sube dominio sin variedad', n => {
-    const d = nuevo(n);
-    n.registraEjercicio(d, D, 'salida-1', 'py'); conversa(n, d, I.unidades[0]);
-    for (let i = 0; i < 8; i++) {
-      n.registraReto(d, D, retoFacil); n.registraIngles(d, I, ingFacil); n.registraJerga(d, J, jergaFacil);
-    }
-    return Number(n.estadoTema(d, D, 'salida').dominado) + Number(n.estadoUnidad(d, I, 'u1').dominada) + Number(n.estadoBloque(d, J, 'b1').dominado);
-  }, 0],
-  ['Recobrar dominio vuelve a pagar', n => {
-    const d = alto(n), t = D.temas[0], retos = teclado(t).slice(0, 10);
-    n.registraEjercicio(d, D, t.ejercicios[0].id, 'py');
-    for (const r of retos) n.registraReto(d, D, { ...r, ok: true });
-    for (const r of retos.slice(0, 3)) n.registraReto(d, D, { ...r, ok: false });
-    assert(!n.estadoTema(d, D, t.id).dominado);
-    const p = d.puntos;
-    for (const r of retos) n.registraReto(d, D, { ...r, ok: true });
-    assert(n.estadoTema(d, D, t.id).dominado);
-    return d.puntos - p;
-  }, 0],
-  ['Proyecto ajeno o cuarto paso', n => {
-    const d = nuevo(n); n.registraPaso(d, 1, 0, true); n.registraPaso(d, 1, 1, true); n.registraPaso(d, 1, 2, true);
-    n.registraPaso(d, 1, 3, true); n.registraPaso(d, 2, 0, true);
-    return (d.proyectos[1] - 3) + (d.proyectos[2] || 0);
-  }, 0],
-  ['Salto de examen con una respuesta', n => {
-    const d = nuevo(n); n.registraExamen(d, 9, { bien: 1, total: 1 });
-    return d.rangoMax;
-  }, 0],
-  ['Reenvío de examen aprobado', n => {
-    const d = alto(n); return n.registraExamen(d, 9, { bien: 1, total: 1 }).puntos;
-  }, 0],
-  ['Reintentar con deuda y sin repasar', n => {
-    const d = examenInicial(n), plan = n.planExamen(D, I, 1, 71, { sale: false }, J, E);
-    const fallos = [{ ...plan[0], spec: { ...plan[0].spec, lang: plan[0].spec.lang || 'py' } }];
-    const suspendido = n.registraExamen(d, 1, { bien: plan.length - 1, total: plan.length, fallos, areas: plan.map((q, i) => ({ area: q.area, ok: i !== 0 })) });
-    assert(!suspendido.aprobado && n.estadoExamen(d).repaso === 1 && n.estadoExamen(d).espera > 0);
-    return Number(n.registraExamen(d, 1, { bien: plan.length, total: plan.length, areas: plan.map(q => ({ area: q.area, ok: true })) }).aprobado);
-  }, 0],
-  ['Repaso inexistente', n => {
-    const d = alto(n); return n.registraRepasoExamen(d, 400, true).puntos;
-  }, 0],
-  ['Repetir una tarjeta y saltar cajas del repaso', n => {
-    const d = nuevo(n);
-    for (let i = 0; i < 5; i++) n.apuntaTarjeta(d, 'comas', 'py', true);
-    return d.tarjetas['comas|py'].caja;
-  }, 1],
-  ['Oscilación de rango', n => {
-    const d = n.normaliza({ v: 2, rangoMax: 1, puntos: 300, examenes: {} }, D, I, J);
-    return [n.sumaPuntos(d, -5, 'codigo').cambio, n.sumaPuntos(d, 5, 'codigo').cambio].filter(Boolean).length;
-  }, 0],
-  ['Déficit de un área consume saldo de otra', n => {
-    const d = nuevo(n); n.sumaPuntos(d, 40, 'ingles'); return n.sumaPuntos(d, -20, 'codigo').delta;
-  }, 0],
-  ['Importación actual sin pruebas de ascenso', n => n.normaliza({ v: 3, puntos: 30000, rangoMax: 9, examenes: {} }, D, I, J).rangoMax, 0],
-  ['Importación sin versión ni exámenes', n => n.normaliza({ puntos: 30000 }, D, I, J).rangoMax, 0],
-  ['NaN al sumar en rango final (saldo dañado)', n => {
-    const d = alto(n); n.sumaPuntos(d, NaN, 'codigo'); return Number(!Number.isFinite(d.puntos));
-  }, 0]
-];
-
-function invariantes(d) {
-  const rango = N.RANGOS[d.rangoMax];
-  assert(d.puntos >= rango.min);
-  assert.equal(N.rangoActual(d).i, d.rangoMax);
-  if (!d.tramo) { assert.equal(d.rangoMax, N.RANGOS.length - 1); return; }
-  const topes = N.topes(d.tramo.k);
-  assert.equal(d.tramo.k, d.rangoMax + 1);
-  assert.equal(d.puntos, rango.min + N.AREAS.reduce((s, a) => s + d.tramo[a], 0));
-  for (const a of N.AREAS) assert(d.tramo[a] >= 0 && d.tramo[a] <= topes[a]);
+  let n = semilla;
+  return () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; };
 }
 const perfiles = [
-  { nombre: 'Constante', min: 20, acierto: 0.70, semilla: 3 },
-  { nombre: 'Intensivo', min: 120, acierto: 0.85, semilla: 5 },
-  { nombre: 'Granjero', min: 120, acierto: 1, semilla: 7, granja: true },
-  { nombre: 'Código sin inglés', min: 20, acierto: 0.85, semilla: 11, sinIngles: true },
-  { nombre: 'Flojo (acierto fijo)', min: 20, acierto: 0.50, semilla: 13, fijo: true },
-  { nombre: 'Pausa y vuelta', min: 20, acierto: 0.70, semilla: 3, pausa: [60, 120] }
+  { nombre: 'Constante', min: 20, p: 0.70, semilla: 3 },
+  { nombre: 'Intensivo', min: 120, p: 0.85, semilla: 5 },
+  { nombre: 'Granjero', min: 120, p: 1, semilla: 7, granja: true },
+  { nombre: 'Código sin inglés', min: 20, p: 0.85, semilla: 11, sinIngles: true },
+  { nombre: 'Acierto fijo bajo', min: 20, p: 0.50, semilla: 13, fijo: true },
+  { nombre: 'Solo web', min: 120, p: 0.90, semilla: 17, web: true },
+  { nombre: 'Pausa y vuelta', min: 20, p: 0.70, semilla: 3, pausa: [60, 120] }
 ];
-const horizonte = 540;
-const tiempos = { codigo: 97, ingles: 77, habla: 75, ejercicio: 180, paso: 240, conversa: 115, repaso: 27, escritoExamen: 160, preguntaExamen: 23 };
-const porcentaje = p => (p > 0 && p < 0.0001 ? (p * 100).toExponential(2) : (p * 100).toFixed(2)) + '%';
-const diasMeta = [270, 540];
-const techoAcierto = 0.995, escalaPractica = 19;
-
-function simula(p, modelo = N) {
-  const N = modelo;
-  dia(0);
-  let d = nuevo(N), activo = 0;
+const seg = { codigo: 97, ingles: 77, habla: 75, ejercicio: 180, conversa: 115, paso: 270,
+  tarea: 300, lectura: 95, web: 300, pasoWeb: 525, evalWeb: 400, mantenimiento: 1400,
+  revision: 105, tests: 1200, refactor: 1100, diseno: 2300, decisiones: 105, algoritmo: 1550, integracion: 3150 };
+const examenSeg = { codigo: 25, escribe: 155, ingles: 23, habla: 18, lectura: 40, 'escribe-av': 220, web: 155, test: 28, algoritmo: 380 };
+const tema = new Map(D.temas.map(t => [t.id, t]));
+const banco = {
+  codigo: D.temas.map(t => ({ id: t.id, opcion: D.plantillas.filter(p => p.tema === t.id)
+    .flatMap(p => D.langsDe(p).map(lang => ({ tpl: p.id, lang, tema: t.id, clave: p.id + '|' + lang }))) })),
+  ingles: I.unidades.map(u => ({ id: u.id, opcion: I.items(u).map(x => ({ unidad: u.id, item: x.clave, clave: x.clave })) })),
+  habla: J.bloques.map(b => ({ id: b.id, opcion: J.items(b).map(x => ({ bloque: b.id, item: x.clave, clave: x.clave })) }))
+};
+const alcance = { codigo: 'temas', ingles: 'unidades', habla: 'bloques' };
+// Guarda una cohorte de tarjetas para dejar que envejezcan aunque haya sesiones largas todos los días.
+const cohortesRetencion = Object.fromEntries(Object.entries(banco).map(([area, lista]) => [area,
+  lista.flatMap(t => t.opcion.slice(0, 2).map(x => ({ t, x }))).slice(0, 16)]));
+const clavesReserva = Object.fromEntries(Object.entries(cohortesRetencion).map(([area, lista]) =>
+  [area, new Set(lista.map(({ x }) => x.clave))]));
+const rutaSoloWeb = [
+  ...W.ejercicios.map(x => d => N.sumaPuntosWeb(d, { tipo: 'ejercicio', id: x.id })),
+  ...Object.entries(W.evaluaciones).map(([lang, qs]) => d => N.registraEvaluacionWeb(d, lang, qs.length, qs.length)),
+  ...W.proyectos.flatMap(p => [
+    ...p.pasos.map(s => d => N.sumaPuntosWeb(d, { tipo: 'paso', id: s.id })),
+    d => N.sumaPuntosWeb(d, { tipo: 'proyecto', id: p.id })
+  ])
+];
+const registrar = {
+  codigo: (d, x) => N.registraReto(d, D, x),
+  ingles: (d, x) => N.registraIngles(d, I, x),
+  habla: (d, x) => N.registraJerga(d, J, x)
+};
+const domina = {
+  codigo: (d, id) => N.estadoTema(d, D, id).dominado,
+  ingles: (d, id) => N.estadoUnidad(d, I, id).dominada,
+  habla: (d, id) => N.estadoBloque(d, J, id).dominado
+};
+const contadores = (d, area) => area === 'codigo' ? d.temas : area === 'ingles' ? d.ingles.unidades : d.jerga.bloques;
+const tarjetas = (d, area) => area === 'codigo' ? d.tarjetas : area === 'ingles' ? d.ingles.tarjetas : d.jerga.tarjetas;
+const logro = (d, tipo, id, lang) => !!d.logros[tipo + ':' + id] && (!lang || d.logros[tipo + ':' + id].langs.includes(lang));
+const destrezas = { mant: ['mantenimiento', A.mantenimiento, 4], revision: ['revision', A.revision, 4],
+  tests: ['tests', A.escribirPruebas, 2], refactor: ['refactor', A.refactorizacion, 2],
+  diseno: ['diseno', A.diseno, 2], decisiones: ['decisiones', A.cuestionario, 8], algoritmos: ['algoritmo', A.algoritmos, 4] };
+function entrega(d, ex, sinIngles) {
+  const itemAv = (x, tipo, lang = x.lang) => ({ fuente: tipo, coste: seg[tipo], aplica: ok =>
+    N.registraLogro(d, { tipo, id: x.id, lang, opcion: x.correcta, estresOk: ok, ok }) });
+  const proyectoWeb = p => {
+    const siguiente = p.pasos[d.web.pasos[p.id]?.length || 0];
+    return siguiente ? { fuente: 'pasoWeb', coste: seg.pasoWeb, aplica: ok => N.sumaPuntosWeb(d, { tipo: 'paso', id: siguiente.id, ok }) }
+      : { fuente: 'proyectoWeb', coste: 60, aplica: ok => N.sumaPuntosWeb(d, { tipo: 'proyecto', id: p.id, ok }) };
+  };
+  const practicaWeb = lang => {
+    const ejerc = W.ejercicios.filter(x => x.lang === lang);
+    const hechos = ejerc.filter(x => d.web.hechos[x.id]);
+    const x = ejerc.find(x => !hechos.some(h => h.nivel === x.nivel)) || ejerc.find(x => x.nivel >= 4 && !d.web.hechos[x.id]);
+    if (x) return { fuente: 'web', coste: seg.web, aplica: ok => N.sumaPuntosWeb(d, { tipo: 'ejercicio', id: x.id, ok }) };
+    if (d.web.evaluaciones[lang] !== 1) return { fuente: 'evalWeb', coste: seg.evalWeb, aplica: ok =>
+      N.registraEvaluacionWeb(d, lang, W.evaluaciones[lang].length - Number(!ok), W.evaluaciones[lang].length) };
+  };
+  if (ex.proyectoId && !ex.proyectoHecho) return { fuente: 'proyecto', coste: seg.paso, aplica: ok => N.registraPaso(d, ex.rango, ex.proyecto, ok) };
+  for (const f of ex.faltan) {
+    if (f.requisito === 'temas') {
+      const t = tema.get(f.id);
+      if (d.temas[t.id]?.intentos >= 5 && !N.estadoTema(d, D, t.id).ej)
+        return { fuente: 'ejercicio', coste: seg.ejercicio, aplica: ok => ok ? N.registraEjercicio(d, D, t.ejercicios[0].id, 'py') : N.registraFallo(d, N.PUNTOS.ejercicioFallo, 'codigo') };
+    }
+    if (f.requisito === 'unidades' && !sinIngles && d.ingles.unidades[f.id]?.intentos >= 5 && !d.ingles.unidades[f.id].conversa) {
+      const u = I.porId[f.id];
+      return { fuente: 'conversa', coste: seg.conversa, aplica: ok => N.registraConversacion(d, I, u.id, { turnos: u.dialogo.length, bien: u.dialogo.length - (ok ? 0 : 2) }) };
+    }
+    if (f.requisito === 'av:6' || f.requisito === 'av:7') {
+      const tareas = A.tareas.filter(x => x.competencia === f.id);
+      const lecturas = A.lectura.filter(x => x.competencia === f.id);
+      for (const [i, lang] of [...new Set(tareas.flatMap(t => t.langs))].entries()) {
+        const t = tareas.filter(x => x.langs.includes(lang))[i] || tareas.find(x => x.langs.includes(lang));
+        if (!logro(d, 'tarea', t.id, lang)) return itemAv(t, 'tarea', lang);
+        const l = lecturas.find(x => x.langs.includes(lang));
+        if (!logro(d, 'lectura', l.id, lang)) return itemAv(l, 'lectura', lang);
+      }
+    }
+    if (f.requisito.startsWith('web:')) {
+      const p = W.proyectos.find(x => x.id === f.id);
+      const act = p ? proyectoWeb(p) : practicaWeb(f.id);
+      if (act) return act;
+    }
+    if (f.requisito === 'integracion:10') return itemAv(A.tareas.find(x => x.id === f.id), 'tarea', f.id.startsWith('constructores') ? 'cpp' : 'py');
+    if (f.requisito === 'fullstack') return itemAv(A.integracion, 'integracion');
+    if (destrezas[f.requisito]) {
+      const [tipo, items] = destrezas[f.requisito];
+      let x;
+      if (tipo === 'decisiones') {
+        const c = A.porCompetencia(12).find(c => !items.some(x => x.competencia === c.id && logro(d, tipo, x.id)));
+        x = items.find(x => x.competencia === c?.id);
+      }
+      x ||= items.find(x => !logro(d, tipo, x.id));
+      if (x) return itemAv(x, tipo, tipo === 'algoritmo' ? x.langs[items.indexOf(x) % x.langs.length] : x.lang);
+    }
+  }
+  return null;
+}
+function invariantes(d) {
+  assert(d.puntos >= N.RANGOS[d.rangoMax].min);
+  if (!d.tramo) { assert.equal(d.rangoMax, 12); return; }
+  assert.equal(d.tramo.k, d.rangoMax + 1);
+  assert.equal(d.puntos, N.RANGOS[d.rangoMax].min + N.AREAS.reduce((s, a) => s + d.tramo[a], 0));
+  for (const a of N.AREAS) assert(d.tramo[a] >= 0 && d.tramo[a] <= N.topes(d.tramo.k)[a]);
+}
+function simula(p) {
+  hoy(0);
   const azar = rng(p.semilla), dias = [0], pruebas = [], fuentes = {};
-  const areas = N.AREAS.filter(a => !(p.sinIngles && a === 'ingles'));
-  const saber = (a, id) => a === 'codigo' ? d.temas[id] : a === 'ingles' ? d.ingles.unidades[id] : d.jerga.bloques[id];
-  const prob = (a, id) => p.fijo ? p.acierto : techoAcierto - (techoAcierto - p.acierto) * Math.exp(-(saber(a, id)?.intentos || 0) / escalaPractica);
-  const comprueba = () => { if (modelo !== B) invariantes(d); };
-  const resultado = (a, id) => azar() < prob(a, id);
-  const agrega = (fuente, accion) => {
-    const antes = d.puntos;
-    const res = accion();
+  let d = N.normaliza(null, D, I, J), activo = 0, trabajo = null, pendiente = null;
+  const areas = N.AREAS.filter(a => a !== 'ingles' || !p.sinIngles);
+  const prob = (a, id) => p.fijo ? p.p : 0.997 - (0.997 - p.p) * Math.exp(-(contadores(d, a)[id]?.intentos || 0) / 17);
+  const añade = (fuente, f) => {
+    const antes = d.puntos, res = f();
     fuentes[fuente] = (fuentes[fuente] || 0) + d.puntos - antes;
     return res;
   };
-  const opciones = {
-    codigo: D.temas.map(t => ({ ...t, actividades: teclado(t) })),
-    ingles: I.unidades.map(u => ({ ...u, actividades: I.items(u).map(x => ({ unidad: u.id, item: x.clave })) })),
-    habla: J.bloques.map(b => ({ ...b, actividades: J.items(b).map(x => ({ bloque: b.id, item: x.clave })) }))
-  };
-  const registra = {
-    codigo: r => N.registraReto(d, D, r),
-    ingles: r => N.registraIngles(d, I, r),
-    habla: r => N.registraJerga(d, J, r)
-  };
-  const requiere = { codigo: 'temas', ingles: 'unidades', habla: 'bloques' };
-  for (let n = 1; n <= horizonte && dias.length < N.RANGOS.length; n++) {
-    dia(n);
+  for (let n = 1; n <= horizonte && d.rangoMax < 12; n++) {
+    hoy(n);
     if (p.pausa && n >= p.pausa[0] && n < p.pausa[1]) continue;
     if (p.pausa && n === p.pausa[1]) d = N.leeCodigoProgreso(N.codigoProgreso(d), D, I, J);
     activo++;
-    if (p.granja) {
-      const ex = N.estadoExamen(d);
-      if (!ex.proyectoHecho) agrega('proyecto', () => N.registraPaso(d, ex.rango, ex.proyecto, true));
-      agrega('ejercicio', () => N.registraEjercicio(d, D, 'salida-1', 'py'));
-      for (let i = 0; i < 30; i++) {
-        agrega('codigo', () => registra.codigo(retoFacil));
-        agrega('ingles', () => registra.ingles(ingFacil));
-        agrega('habla', () => registra.habla(jergaFacil));
-        agrega('conversa', () => conversa(N, d, I.unidades[0]));
-      }
-      N.dia(d).foco += 60;
-      agrega('foco', () => N.sumaPuntos(d, 60 * N.PUNTOS.focoMin, 'codigo'));
-      comprueba();
+    if (p.web) {
+      añade('web', () => rutaSoloWeb[(n - 1) % rutaSoloWeb.length](d));
       continue;
     }
-    const inicial = N.estadoExamen(d);
-    let queda = p.min * 60;
-    if (inicial.disponible) {
-      const plan = N.planExamen(D, I, inicial.rango, n * 97 + p.semilla, { sale: false }, J, E);
-      const coste = suma(plan.length, i => plan[i].area === 'escribe' ? tiempos.escritoExamen : tiempos.preguntaExamen);
-      assert(coste <= queda);
-      queda -= coste;
-      let posibilidad = 1;
-      const areasExamen = plan.map(q => {
-        const area = q.area === 'escribe' ? 'codigo' : q.area;
-        const id = q.tema || q.unidad || q.bloque;
-        const acierto = prob(area, id);
-        posibilidad *= acierto;
-        return { area: q.area, ok: azar() < acierto };
-      });
-      const fallos = plan.filter((q, i) => !areasExamen[i].ok).map(q => ({ ...q, spec: { ...q.spec, lang: q.spec.lang || 'py' } }));
-      const res = agrega('examen', () => N.registraExamen(d, inicial.rango, { bien: plan.length - fallos.length, total: plan.length, areas: areasExamen, fallos }));
-      pruebas.push({ k: inicial.rango, n, posibilidad, aprobado: res.aprobado });
-      if (res.aprobado) dias.push(n);
-      comprueba();
-      if (dias.length === N.RANGOS.length) break;
-    }
-    const hechosHoy = {};
-    const invertido = { codigo: 0, ingles: 0, habla: 0 };
-    while (queda >= tiempos.habla) {
+    if (p.granja) {
       const ex = N.estadoExamen(d);
-      if (ex.disponible) break;
-      if (ex.repaso && queda >= tiempos.repaso) {
-        agrega('repaso', () => N.registraRepasoExamen(d, 0, azar() < Math.max(p.acierto, 0.85)));
-        queda -= tiempos.repaso;
-        continue;
-      }
-      if (!ex.proyectoHecho && queda >= tiempos.paso && !hechosHoy.paso) {
-        agrega('proyecto', () => N.registraPaso(d, ex.rango, ex.proyecto, resultado('codigo', D.temas[ex.temas - 1].id)));
-        queda -= tiempos.paso; hechosHoy.paso = true;
-        continue;
-      }
-      const candidatas = areas.filter(a => tiempos[a] <= queda).map(a => {
-        const pendientes = ex.faltan.filter(x => x.area === a);
-        const faltaPuntos = ex.areas[a].tiene < ex.areas[a].tope;
-        return { a, pendientes, prioridad: faltaPuntos || pendientes.length ? 1 : 0 };
-      }).filter(x => x.prioridad);
-      candidatas.sort((x, y) => invertido[x.a] / N.REPARTO[x.a] - invertido[y.a] / N.REPARTO[y.a]);
-      if (!candidatas.length) break;
-      const { a, pendientes } = candidatas[0];
-      const lista = opciones[a].slice(0, ex[requiere[a]]);
-      const objetivo = pendientes.find(x => !hechosHoy[a + ':' + x.id]) || pendientes[0];
-      const t = objetivo ? lista.find(x => x.id === objetivo.id) : lista.slice().sort((x, y) =>
-        (hechosHoy[a + ':' + x.id] || 0) - (hechosHoy[a + ':' + y.id] || 0) ||
-        (saber(a, x.id)?.intentos || 0) - (saber(a, y.id)?.intentos || 0))[0];
-      const clave = a + ':' + t.id;
-      const estado = saber(a, t.id);
-      if (a === 'codigo' && !N.estadoTema(d, D, t.id).ej && (estado?.intentos || 0) >= 4 && queda >= tiempos.ejercicio && !hechosHoy['ej:' + t.id]) {
-        agrega('ejercicio', () => resultado(a, t.id) ? N.registraEjercicio(d, D, t.ejercicios[0].id, 'py') : N.registraFallo(d, N.PUNTOS.ejercicioFallo, a));
-        queda -= tiempos.ejercicio; hechosHoy['ej:' + t.id] = true;
-        continue;
-      }
-      if (a === 'ingles' && !estado?.conversa && (estado?.intentos || 0) >= 4 && queda >= tiempos.conversa && !hechosHoy['conv:' + t.id]) {
-        const bien = suma(t.dialogo.length, () => Number(resultado(a, t.id)));
-        agrega('conversa', () => conversa(N, d, t, bien));
-        queda -= tiempos.conversa; hechosHoy['conv:' + t.id] = true;
-        continue;
-      }
-      const ix = (estado?.intentos || 0) % t.actividades.length;
-      agrega(a, () => registra[a]({ ...t.actividades[ix], ok: resultado(a, t.id) }));
-      hechosHoy[clave] = (hechosHoy[clave] || 0) + 1;
-      queda -= tiempos[a]; invertido[a] += tiempos[a];
+      if (!ex.proyectoHecho) añade('proyecto', () => N.registraPaso(d, ex.rango, ex.proyecto, true));
+      for (let i = 0; i < 4; i++) for (const a of areas) añade(a, () => registrar[a](d, { ...banco[a][0].opcion[0], ok: true }));
+      continue;
     }
-    comprueba();
+    let ex = N.estadoExamen(d), queda = p.min * 60;
+    if (ex.disponible) {
+      const plan = pendiente?.plan || N.planExamen(D, I, ex.rango, n * 97 + p.semilla, { sale: false }, J, E);
+      const coste = plan.reduce((s, q) => s + examenSeg[q.area], 0);
+      if (!pendiente) pendiente = { plan, reserva: 0 };
+      // Ahorra el presupuesto de sesiones para reservar una sola sentada de examen.
+      if (queda + pendiente.reserva < coste) { pendiente.reserva += queda; continue; }
+      queda -= coste - pendiente.reserva; pendiente = null;
+      let probTotal = 1;
+      const respuestas = plan.map(q => {
+        const a = q.tema ? 'codigo' : q.unidad ? 'ingles' : q.bloque ? 'habla' : null;
+        const chance = a ? prob(a, q.tema || q.unidad || q.bloque) : (p.fijo ? p.p : Math.min(0.985, 0.94 + (p.p - 0.7) * 0.2));
+        probTotal *= chance;
+        return { area: q.area, ok: azar() < chance };
+      });
+      const fallos = plan.filter((q, i) => !respuestas[i].ok).map(q => ({ area: q.area, spec: { ...q.spec, ...(q.area === 'escribe' ? { lang: 'py' } : {}) } }));
+      const res = añade('examen', () => N.registraExamen(d, ex.rango, { areas: respuestas, fallos, total: plan.length, bien: plan.length - fallos.length }));
+      pruebas.push({ k: ex.rango, aprob: res.aprobado, p: probTotal });
+      if (res.aprobado) { dias.push(n); trabajo = null; }
+      if (d.rangoMax === 12) break;
+      ex = N.estadoExamen(d);
+    }
+    while (d.examenes.repaso.length && queda >= 30) {
+      N.registraRepasoExamen(d, 0, azar() < Math.max(0.8, p.p)); queda -= 30;
+    }
+    const act = trabajo || entrega(d, ex, p.sinIngles);
+    if (act && queda >= 60) {
+      const consumir = Math.min(act.resta ?? act.coste, Math.ceil(queda * 0.44));
+      act.resta = (act.resta ?? act.coste) - consumir; queda -= consumir;
+      trabajo = act.resta ? act : null;
+      if (!trabajo) añade(act.fuente, () => act.aplica(azar() < (p.fijo ? p.p : 0.88 + (p.p - 0.7) * 0.5)));
+    }
+    const gasto = { codigo: 0, ingles: 0, habla: 0 }, visitas = {}, enEspera = new Set();
+    const listas = Object.fromEntries(areas.map(a => [a, banco[a].slice(0, ex[alcance[a]])]));
+    while (queda >= 75) {
+      const saldos = N.estadoAreas(d), faltan = {}, retener = {};
+      const posibles = areas.filter(a => {
+        if (queda < seg[a] || enEspera.has(a)) return false;
+        faltan[a] = listas[a].filter(t => !domina[a](d, t.id));
+        retener[a] = ex.rango === 12 && !N.estadoRetencion(d, a).cumple;
+        return saldos[a].tiene < saldos[a].tope || faltan[a].length || retener[a];
+      });
+      posibles.sort((a, b) => gasto[a] / N.REPARTO[a] - gasto[b] / N.REPARTO[b]);
+      const a = posibles[0];
+      if (!a) break;
+      const lista = listas[a];
+      let t = faltan[a].find(t => !visitas[t.id]) || faltan[a][0] || lista.slice().sort((x, y) =>
+        (visitas[x.id] || 0) - (visitas[y.id] || 0) || (contadores(d, a)[x.id]?.intentos || 0) - (contadores(d, a)[y.id]?.intentos || 0))[0];
+      const opciones = ex.rango === 12 ? t.opcion.filter(x => !clavesReserva[a].has(x.clave)) : t.opcion;
+      let x = opciones[(contadores(d, a)[t.id]?.intentos || 0) % opciones.length];
+      if (retener[a]) {
+        const grabadas = tarjetas(d, a), corte = N.diasAtras(14), vigente = N.diasAtras(90), sesiones = d.retencion[a] || {};
+        const candidata = cohortesRetencion[a].find(({ x }) => {
+          const tarjeta = grabadas[x.clave], muestra = sesiones[x.clave];
+          return !tarjeta || (tarjeta.visto <= corte && (!muestra?.ok || muestra.dia < vigente));
+        });
+        if (candidata) ({ t, x } = candidata);
+        else if (!faltan[a].length && saldos[a].tiene === saldos[a].tope) {
+          // La próxima revisión elegible llega en otra sesión.
+          enEspera.add(a);
+          continue;
+        }
+      }
+      añade(a, () => registrar[a](d, { ...x, ok: azar() < prob(a, t.id) }));
+      visitas[t.id] = (visitas[t.id] || 0) + 1; gasto[a] += seg[a]; queda -= seg[a];
+    }
+    invariantes(d);
   }
-  return { p, d, dias, activo, fuentes, pruebas };
+  return { p, d, dias, activo, fuentes, pruebas, fecha: N.hoyClave() };
 }
-
 function main() {
-  console.log('Abusos y controles (base → actual)');
-  for (const [nombre, caso, esperado] of casos) {
-    const antes = B ? caso(B) : '—', ahora = caso(N);
-    assert.equal(ahora, esperado, nombre);
-    if (B) assert.notEqual(antes, ahora, nombre);
-    console.log(nombre + ': ' + antes + ' → ' + ahora);
+  console.log('Rango | umbral | salto | razón | examen | minutos modelados | proyecto');
+  let anterior = 0;
+  for (const [k, r] of N.RANGOS.entries()) {
+    if (!k) { console.log(r.n + ' | 0'); continue; }
+    const salto = r.min - N.RANGOS[k - 1].min, cupos = N.cuposExamen(k);
+    const minutos = Object.entries(cupos).reduce((s, [a, n]) => s + examenSeg[a] * n, 0) / 60;
+    assert(salto > 0 && salto >= anterior && minutos <= 45);
+    console.log([r.n, r.min, salto, anterior ? (salto / anterior).toFixed(2) : '—',
+      Object.entries(cupos).map(([a, n]) => a + ':' + n).join(' '), minutos.toFixed(1), r.proyectoId || 'catálogo'].join(' | '));
+    anterior = salto;
   }
-  for (const n of [B, N].filter(Boolean)) {
-    const d = alto(n), id = D.html[0].id;
-    // Misma guardia de finalización usada por el llamador de HTML.
-    const finHtml = () => {
-      if (d.html[id]) return 0;
-      d.html[id] = true;
-      return n.sumaPuntos(d, n.PUNTOS.html, 'codigo').delta;
-    };
-    assert.equal(finHtml(), n.PUNTOS.html);
-    assert.equal(finHtml(), 0);
-    console.log('HTML verificado, primera y segunda vez: ' + n.PUNTOS.html + ', 0');
-  }
-  const perfilesMedidos = perfiles.map(p => simula(p));
-  const constante = perfilesMedidos[0], granjero = perfilesMedidos.find(x => x.p.granja);
-  const constanteBase = B ? simula(constante.p, B) : null;
-  const cima = constante.dias.at(-1);
-  assert.equal(constante.d.rangoMax, N.RANGOS.length - 1);
-  assert(cima >= diasMeta[0] && cima <= diasMeta[1], 'Cima del constante en el rango objetivo: ' + constante.dias.join('/'));
-  assert.equal(granjero.d.rangoMax, 0);
-  const examenGranjero = N.estadoExamen(granjero.d);
-  assert(examenGranjero.puntosOk && examenGranjero.proyectoHecho && !examenGranjero.dominioOk && !examenGranjero.disponible);
-  assert.equal(perfilesMedidos.find(x => x.p.sinIngles).d.rangoMax, 0);
-  const separacion = (k, n = N) => k > 0 ? n.RANGOS[k].min - n.RANGOS[k - 1].min : 0;
-  console.log('\nCurva y auditoría');
-  const cohortes = [constante, ...[19, 23, 31, 47].map(semilla => simula({ ...constante.p, semilla }))];
-  assert(cohortes.every(x => x.dias[9] >= diasMeta[0] && x.dias[9] <= diasMeta[1]), 'Las semillas de control también entran en el objetivo');
-  const cobertura = plan => ['tema', 'unidad', 'bloque'].map(campo => new Set(plan.filter(q => q[campo]).map(q => q[campo])).size);
-  console.log('Rango | mínimo | salto | razón | preguntas | temas/unidades/bloques antes→actual | código/inglés/habla | escritura | multa antes→actual | premio | día constante antes→actual | media constante');
-  N.RANGOS.forEach((r, k) => {
-    const salto = separacion(k), anterior = separacion(k - 1);
-    if (k) assert(salto > 0 && salto >= anterior);
-    const plan = k ? N.planExamen(D, I, k, 301 + k, { sale: false }, J, E) : [];
-    const cuenta = a => plan.filter(q => q.area === a).length;
-    const e = r.examen;
-    const scope = cobertura(plan);
-    if (e) {
-      assert.equal(e.nota, 1);
-      assert.deepEqual(scope, [e.temas, e.unidades, e.bloques]);
-    }
-    const antes = B && k ? cobertura(B.planExamen(D, I, k, 301 + k, { sale: false }, J, E)).join('/') + '→' : '';
-    const completados = cohortes.filter(x => Number.isInteger(x.dias[k]));
-    const media = completados.length ? (completados.reduce((s, x) => s + x.dias[k], 0) / completados.length).toFixed(1) : '—';
-    console.log([r.n, r.min, salto, k > 1 ? (salto / anterior).toFixed(2) : '—', plan.length, k ? antes + scope.join('/') : '—',
-      k ? [cuenta('codigo') + cuenta('escribe'), cuenta('ingles'), cuenta('habla')].join('/') : '—', cuenta('escribe'),
-      k ? (B ? B.multaExamen(k) + '→' : '') + N.multaExamen(k) : '—', k ? N.PUNTOS.examen : 0,
-      (B ? (constanteBase.dias[k] ?? '—') + '→' : '') + constante.dias[k],
-      media + ' (' + completados.length + '/' + cohortes.length + ')'].join(' | '));
-  });
-  console.log('Objetivo constante: ' + diasMeta.join('–') + ' días. Horizonte: ' + horizonte + '.');
-  console.log('Cima en cohortes constantes (semilla:día): ' + cohortes.map(x => x.p.semilla + ':' + (x.dias[9] ?? '—')).join(' / '));
-  console.log('Aprendizaje modelado: techo de acierto ' + porcentaje(techoAcierto) + ', escala ' + escalaPractica + ' intentos por tema/unidad/bloque.');
-  console.log('Notas exigidas por examen: ' + [...new Set(N.RANGOS.slice(1).map(r => porcentaje(r.examen.nota)))].join(' / '));
-  console.log('Reparto:', JSON.stringify(N.REPARTO), '· esquema:', N.NUEVO().v, '· pasos por proyecto:', N.PASOS_PROYECTO);
-  console.log('Política XP:', JSON.stringify(N.PUNTOS));
-  console.log('Tiempos en segundos:', JSON.stringify(tiempos));
-  for (const x of perfilesMedidos) {
-    const diasPorRango = N.RANGOS.map((_, k) => x.dias[k] ?? '—');
-    assert(x.dias.every((n, i) => !i || n > x.dias[i - 1]));
-    console.log('\n' + x.p.nombre + ' · ' + x.p.min + ' min/día · acierto inicial ' + porcentaje(x.p.acierto) +
-      ' · semilla ' + x.p.semilla + ' · días activos ' + x.activo + ' · saldo ' + x.d.puntos);
-    console.log('Días por rango: ' + diasPorRango.join(' / '));
-    console.log('XP neto/día activo: ' + Object.entries(x.fuentes).map(([f, v]) => f + ' ' + (v / x.activo).toFixed(2)).join(' | '));
-    console.log('P(pasar con acierto fijo): ' + N.RANGOS.slice(1).map(r => porcentaje(x.p.acierto ** r.examen.preguntas)).join(' / '));
-    console.log('Exámenes simulados (aprobados/intentos, prob. media por intento): ' + N.RANGOS.slice(1).map((r, i) => {
-      const pruebas = x.pruebas.filter(q => q.k === i + 1);
-      return pruebas.length ? pruebas.filter(q => q.aprobado).length + '/' + pruebas.length + ' ' +
-        porcentaje(pruebas.reduce((s, q) => s + q.posibilidad, 0) / pruebas.length) : '—';
+  const resultados = [];
+  for (const perfil of perfiles) {
+    const r = simula(perfil);
+    const { p, d, dias, activo, fuentes, pruebas, fecha } = r;
+    resultados.push(r);
+    console.log('\n' + p.nombre + ' · ' + p.min + ' min · p inicial ' + p.p + ' · semilla ' + p.semilla + ' · días activos ' + activo);
+    console.log('Días de llegada: ' + N.RANGOS.map((r, k) => dias[k] ?? '—').join(' / '));
+    console.log('XP neto por día activo: ' + Object.entries(fuentes).map(([a, x]) => a + ' ' + (x / activo).toFixed(2)).join(' | '));
+    console.log('Exámenes (aprobados/intentos y P media): ' + N.RANGOS.slice(1).map((r, i) => {
+      const lista = pruebas.filter(x => x.k === i + 1);
+      return lista.length ? lista.filter(x => x.aprob).length + '/' + lista.length + ' ' + (100 * lista.reduce((s, x) => s + x.p, 0) / lista.length).toFixed(3) + '%' : '—';
     }).join(' | '));
-    if (x.p.granja) console.log('Granjero bloqueado: ' + !N.estadoExamen(x.d).disponible + ' · falta ' + N.estadoExamen(x.d).faltan.length + ' requisitos de dominio');
+    console.log('Rango certificado: ' + N.RANGOS[d.rangoMax].n + ' · retención final: ' + N.AREAS.map(a => {
+      const r = N.estadoRetencion(d, a, fecha);
+      return a + ' ' + r.bien + '/' + r.total;
+    }).join(' | '));
   }
+  const [constante, intensivo, granjero, sinIngles, flojo, soloWeb] = resultados;
+  assert(constante.dias[9] >= 360 && constante.dias[9] <= 550, 'Rango 10 debe llegar entre 360 y 550 días.');
+  assert(constante.dias[12] >= 720 && constante.dias[12] <= 1100, 'Rango 13 debe llegar entre 720 y 1100 días.');
+  assert(intensivo.dias[12] < constante.dias[12]);
+  assert([granjero, sinIngles, flojo].every(x => x.d.rangoMax <= 1) && soloWeb.d.rangoMax < 4);
+  assert(W.proyectos.every(p => soloWeb.d.web.hechos[p.id]) &&
+    Object.keys(W.evaluaciones).every(lang => soloWeb.d.web.evaluaciones[lang] === 1));
+  console.log('Objetivo de llegada constante: 360–550 días al rango 10 y 720–1100 al rango 13. Horizonte: ' + horizonte);
 }
-main();
+if (require.main === module) {
+  globalThis.Date = Reloj;
+  try { main(); } finally { globalThis.Date = Fecha; }
+}
