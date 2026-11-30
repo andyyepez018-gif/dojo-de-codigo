@@ -24,11 +24,14 @@ async function corrigeIntegracion(p, archivos) {
   if (W && I.formulario) {
     const chk = (q, que) => res.push({ ok: W.compruebaEstructura(html, q) === true, que });
     chk({ que: 'etiqueta', selector: 'form' + I.formulario }, `Hay un formulario ${I.formulario}`);
-    for (const campo of I.campos || []) chk({ que: 'etiqueta', selector: `[name=${campo}]` }, `El formulario tiene el campo «${campo}»`);
+    for (const campo of I.campos || []) chk({ que: 'etiqueta', selector: `form${I.formulario} [name=${campo}]` }, `El formulario ${I.formulario} contiene el campo «${campo}»`);
     if (I.salida) chk({ que: 'etiqueta', selector: I.salida }, `Hay una zona ${I.salida} para la respuesta`);
   }
-  const js = Object.entries(archivos).filter(([r]) => /\.js$/.test(r)).map(([, v]) => v).join('\n');
-  if (I.endpoint) res.push({ ok: new RegExp(`fetch\\s*\\(\\s*['"\`][^'"\`]*${I.endpoint.replace('.', '\\.')}`).test(js), que: `El JavaScript llama a ${I.endpoint} con fetch` });
+  /* Solo cuenta el JavaScript que la página carga de verdad (y sin comentarios) */
+  const cargados = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map(m => m[1].replace(/^\.\//, '')).filter(r => r in archivos);
+  res.push({ ok: cargados.length > 0, que: 'La página carga su JavaScript (<script src>)', detalle: 'No hay <script src> que apunte a un archivo del proyecto' });
+  const js = cargados.map(r => archivos[r].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')).join('\n');
+  if (I.endpoint) res.push({ ok: new RegExp(`fetch\\s*\\(\\s*['"\`][^'"\`]*${I.endpoint.replace('.', '\\.')}`).test(js), que: `El JavaScript que carga la página llama a ${I.endpoint} con fetch` });
   return { ok: res.every(x => x.ok), resultados: res };
 }
 /* Corrige un proyecto avanzado abierto en el IDE. Devuelve { ok, resultados: [{ ok, que, detalle }] } */

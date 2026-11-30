@@ -44,10 +44,14 @@ const P = {
       if (r && r.datos && Object.keys(r.datos).length) {
         const remoto = N.normaliza(r.datos, D, I, J);
         this.d = mio && local.actualizado > remoto.actualizado ? local : remoto;
+        /* Lo que no se pudo subir la última vez que esta cuenta salió de este aparato */
+        const guardado = ls.get('progreso-pendiente-' + s.user.id, null);
+        if (guardado && (guardado.actualizado || 0) > (this.d.actualizado || 0)) { this.d = N.normaliza(guardado, D, I, J); ls.set('progreso-pendiente-' + s.user.id, null); this.subirYa = true; }
+        else if (guardado) ls.set('progreso-pendiente-' + s.user.id, null);
       } else if (!dueno && pasarLocal) this.d = local;
       else if (!mio) { this.d = N.NUEVO(); this.d.bienvenida = true; }
       this.enNube = true; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
-      if (!r || this.d === local) await this.guardar();
+      if (!r || this.d === local || this.subirYa) { this.subirYa = false; await this.guardar(); }
     } catch (e) {
       if (e && e.codigo === 'sin_sesion') { await saleCuenta(true); return; }
       this.enNube = true; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); this.d.bienvenida = true; }
@@ -77,6 +81,8 @@ const P = {
    la pestaña atrasada, al guardar, borraría lo practicado en la otra). */
 window.addEventListener('storage', e => {
   if (e.key !== 'dojo-progreso' || !e.newValue) return;
+  /* Con cuentas: solo si ese progreso es de la cuenta de esta pestaña (otra pestaña pudo entrar con otra cuenta) */
+  if (conCuentas) { const s = C.sesion(), de = ls.get('progreso-de', null); if (!s || de !== s.user.id) return; }
   try {
     const otro = JSON.parse(e.newValue);
     if (!otro || !((otro.actualizado || 0) > (P.d.actualizado || 0))) return;
@@ -172,6 +178,8 @@ function preguntaPasar(local) {
 async function saleCuenta(caducada) {
   if (!caducada && P.enNube) { clearTimeout(P.t); P.t = null; try { await P.guardar(); } catch (e) { /* lo que no se subió se pierde de este aparato */ } }
   if (!caducada && P.enNube) await VP.antesDeSalir();   // los proyectos del laboratorio también
+  /* Si la subida falló (sin conexión), lo no subido se guarda aparte para esa cuenta y se sube cuando vuelva a entrar */
+  { const s = C.sesion(); if (s && P.pendiente) ls.set('progreso-pendiente-' + s.user.id, P.d); }
   await C.sale();
   ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false;
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();

@@ -21,7 +21,11 @@ function carga(src) {
 }
 
 /* ── Estado ── */
-const almacen = IDE.almacen(), diario = IDE.diario(ls);
+/* Un almacén por cuenta en este aparato: cambiar de cuenta cambia de almacén y nunca borra el trabajo de otra */
+let almacenDe = null, almacen = IDE.almacen();
+/* Con una sesión ya abierta de la misma cuenta que usó este aparato, se arranca en su almacén */
+try { const yo0 = dep.nube && dep.nube.usuario && dep.nube.usuario(); if (yo0 && ls.get('ide-dueno', null) === yo0) { almacen = IDE.almacen('dojo-proyectos-' + yo0); almacenDe = yo0; } } catch (e) { /* sin sesión */ }
+const diario = IDE.diario(ls);
 const AJ_DEF = { letra: 14, tab: 2, ajuste: false, autocompletar: true, mapa: true };
 const st = {
   p: null, lista: [], cargando: false, estados: new Map(), vista: null, cm: null, listo: false, fallo: null,
@@ -51,15 +55,16 @@ const nube = dep.nube || null, LIMITE_NUBE = 2800000;
 st.nube = 'local'; st.grandes = new Set();
 const enCuenta = () => !!(nube && nube.activa());
 const estadoNube = e => e && e.codigo === 'sin_tabla' ? 'sin_tabla' : e && e.codigo === 'red' ? 'sin_red' : e && e.codigo === 'sin_sesion' ? 'local' : 'error';
+const tSubidas = new Map();   // una subida pendiente por proyecto (guardar dos seguidos no pierde la del primero)
 let tSubida = null;
-function programaSubida(p) { if (!enCuenta()) return; clearTimeout(tSubida); if (st.nube !== 'sin_tabla') st.nube = 'subiendo'; tSubida = setTimeout(() => subeUno(p).then(() => { if (st.nube !== 'grande') st.nube = 'ok'; pintaEstado(); }, e => { st.nube = estadoNube(e); pintaEstado(); }), 1500); }
+function programaSubida(p) { if (!enCuenta()) return; clearTimeout(tSubidas.get(p.id)); if (st.nube !== 'sin_tabla') st.nube = 'subiendo'; tSubidas.set(p.id, setTimeout(() => { tSubidas.delete(p.id); subeUno(p).then(() => { if (st.nube !== 'grande') st.nube = 'ok'; pintaEstado(); }, e => { st.nube = estadoNube(e); pintaEstado(); }); }, 1500)); }
 async function subeUno(p) {
   if (JSON.stringify(p).length > LIMITE_NUBE) { st.grandes.add(p.id); if (st.p && st.p.id === p.id) st.nube = 'grande'; return; }
   st.grandes.delete(p.id); await nube.guardaProyecto(p);
 }
 let sincronizando = null;
 function sincroniza() {
-  if (!enCuenta()) { st.nube = 'local'; pintaEstado(); return Promise.resolve(); }
+  if (!enCuenta()) { if (almacenDe !== null) { almacen = IDE.almacen(); almacenDe = null; st.p = null; st.estados.clear(); if (contenedor && contenedor.isConnected) refrescaLista().then(pinta); } st.nube = 'local'; pintaEstado(); return Promise.resolve(); }
   if (sincronizando) return sincronizando;
   sincronizando = (async () => {
     let recargar = false; st.nube = 'sincronizando'; pintaEstado();
@@ -67,12 +72,16 @@ function sincroniza() {
       /* En un aparato compartido: si ahora entra otra cuenta, los proyectos de la anterior se quitan del aparato
          (siguen en su cuenta). Lo que había sin cuenta pasa a ser de quien entra. */
       const yo = nube.usuario(), dueno = ls.get('ide-dueno', null);
-      if (dueno && dueno !== yo) {
-        for (const x of await almacen.lista()) { await almacen.borra(x.id); diario.limpia(x.id); }
-        st.p = null; st.estados.clear(); ls.set('ide-ultimo', null); ls.set('ide-borrados', {}); recargar = true;
+      if (almacenDe !== yo) {
+        const suyo = IDE.almacen('dojo-proyectos-' + yo);
+        /* Lo hecho sin cuenta en este aparato pasa a la primera cuenta que entra (como el progreso); lo de otra
+           cuenta se queda en su almacén, intacto, hasta que esa cuenta vuelva a entrar y lo suba */
+        if (!dueno) for (const x of await almacen.lista()) { const q = await almacen.carga(x.id); if (q && !(await suyo.carga(q.id))) await suyo.guarda(q); }
+        almacen = suyo; almacenDe = yo; st.p = null; st.estados.clear(); recargar = true;
       }
       ls.set('ide-dueno', yo);
-      const filas = await nube.listaProyectos(), locales = await almacen.lista(), borrados = ls.get('ide-borrados', {}) || {};
+      const clavesB = 'ide-borrados-' + yo;
+      const filas = await nube.listaProyectos(), locales = await almacen.lista(), borrados = ls.get(clavesB, {}) || {};
       const plan = IDE.planSincronia(locales.map(x => ({ id: x.id, modificado: x.modificado })), filas.map(f => ({ id: f.id, modificado: Number(f.modificado) || 0, borrado: !!f.borrado })), borrados);
       for (const id of plan.bajar) {
         const f = await nube.leeProyecto(id); if (!f || f.borrado) continue;
@@ -85,24 +94,26 @@ function sincroniza() {
       for (const id of plan.borrarLocal) { await almacen.borra(id); diario.limpia(id); if (st.p && st.p.id === id) { st.p = null; ls.set('ide-ultimo', null); recargar = true; } }
       for (const id of plan.marcarBorrado) await nube.borraProyecto(id, borrados[id]);
       for (const id of [...plan.olvidar, ...plan.marcarBorrado]) delete borrados[id];
-      ls.set('ide-borrados', borrados);
+      ls.set(clavesB, borrados);
       st.nube = st.p && st.grandes.has(st.p.id) ? 'grande' : 'ok';
       if (plan.bajar.length || plan.borrarLocal.length) recargar = true;
     } catch (e) { st.nube = estadoNube(e); }
     finally { sincronizando = null; }
     await refrescaLista();
+    /* Tras cambiar de almacén, se vuelve al último proyecto abierto (si es de esta cuenta) */
+    if (recargar && !st.p) { const u = ls.get('ide-ultimo', null); if (u && st.lista.some(x => x.id === u) && contenedor && contenedor.isConnected) { await abreProyecto(u); return; } }
     if (recargar && contenedor && contenedor.isConnected) pinta(); else pintaEstado();
   })();
   return sincronizando;
 }
 /* Borrar un proyecto: del aparato y de la cuenta (si no hay conexión, la marca queda para la próxima vez) */
 /* Antes de cerrar la sesión: guardar y subir lo que falte */
-async function antesDeSalir() { try { await guarda(); clearTimeout(tSubida); if (st.p && enCuenta()) await subeUno(st.p); await sincroniza(); } catch (e) { /* sin conexión: queda en el aparato */ } }
+async function antesDeSalir() { try { await guarda(); for (const t of tSubidas.values()) clearTimeout(t); tSubidas.clear(); if (st.p && enCuenta()) await subeUno(st.p); await sincroniza(); } catch (e) { /* sin conexión: queda en el aparato */ } }
 async function borraProyecto(id) {
   await almacen.borra(id); diario.limpia(id); if (ls.get('ide-ultimo') === id) ls.set('ide-ultimo', null);
   if (!enCuenta()) return;
-  const b = ls.get('ide-borrados', {}) || {}; b[id] = Date.now(); ls.set('ide-borrados', b);
-  try { await nube.borraProyecto(id, b[id]); delete b[id]; ls.set('ide-borrados', b); } catch (e) { st.nube = estadoNube(e); }
+  const kb = 'ide-borrados-' + nube.usuario(), b = ls.get(kb, {}) || {}; b[id] = Date.now(); ls.set(kb, b);
+  try { await nube.borraProyecto(id, b[id]); delete b[id]; ls.set(kb, b); } catch (e) { st.nube = estadoNube(e); }
 }
 window.addEventListener('online', () => { if (contenedor && contenedor.isConnected) sincroniza(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && st.guardado !== 'guardado') { if (st.p && st.p.activo) diario.anota(st.p, st.p.activo); guarda(); } });

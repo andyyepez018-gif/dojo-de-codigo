@@ -88,6 +88,7 @@ function sanea(x) {
   for (const [r, v] of Object.entries(x.archivos)) {
     if (typeof v !== 'string') continue;
     const ruta = normaliza(r); total += bytes(v);
+    if (bytes(v) > LIMITES.bytesArchivo) throw new Error(`«${ruta}» pesa más de 1 MB.`);
     if (Object.keys(archivos).length >= LIMITES.archivos) throw new Error(`El proyecto tiene demasiados archivos (máximo ${LIMITES.archivos}).`);
     archivos[ruta] = v;
   }
@@ -329,6 +330,7 @@ async function deZip(bytesZip) {
     const crudo = b.subarray(ini, ini + comp);
     let datos;
     if (metodo === 0) datos = crudo; else if (metodo === 8) datos = await inflar(crudo); else { omitidos.push({ ruta: r, motivo: 'compresión no admitida' }); continue; }
+    if (datos.length > LIMITES.bytesArchivo) { omitidos.push({ ruta: r, motivo: 'pesa más de 1 MB' }); continue; }   // el tamaño real, no el declarado
     let texto; try { texto = dec.decode(datos); } catch (x) { omitidos.push({ ruta: r, motivo: 'no es texto (imagen u otro binario)' }); continue; }
     if (total + datos.length > LIMITES.bytesProyecto) { omitidos.push({ ruta: r, motivo: 'el proyecto pasaría de 10 MB' }); continue; }
     total += datos.length; archivos[r] = texto;
@@ -369,8 +371,8 @@ function almacenIDB(nombreBD = 'dojo-proyectos') {
     async borra(id) { await tx('readwrite', s => s.delete(id)); }
   };
 }
-function almacen() {
-  try { if (typeof indexedDB !== 'undefined' && indexedDB) return almacenIDB(); } catch (e) { /* sin IndexedDB */ }
+function almacen(nombre) {
+  try { if (typeof indexedDB !== 'undefined' && indexedDB) return almacenIDB(nombre || undefined); } catch (e) { /* sin IndexedDB */ }
   return almacenMemoria();
 }
 /* Diario de recuperación */
@@ -395,6 +397,8 @@ function diario(ls) {
 function planSincronia(locales, nube, borrados = {}) {
   const L = new Map(locales.map(x => [x.id, x])), Nb = new Map(nube.map(x => [x.id, x]));
   const plan = { bajar: [], subir: [], borrarLocal: [], marcarBorrado: [], olvidar: [] };
+  /* Una copia local más vieja que su propio borrado local (estado intermedio) cuenta como borrada */
+  for (const [id, b] of Object.entries(borrados)) { const l = L.get(id); if (l && b >= l.modificado) { L.delete(id); plan.borrarLocal.push(id); } }
   for (const [id, n] of Nb) {
     const l = L.get(id), b = borrados[id];
     if (n.borrado) {

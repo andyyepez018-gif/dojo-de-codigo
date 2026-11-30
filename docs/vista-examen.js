@@ -336,7 +336,11 @@ raiz.VistaExamen = function (ctx) {
   }
   function empiezaRepaso() { if (vista() !== 'examen') ir('examen'); if (preparaRepaso()) { pinta(); window.scrollTo(0, 0); hablaSiToca(); } else pinta(); }
   async function corrigeRepaso() {
-    const q = actual(); q.resp = st.resp; q.ok = !!(await Promise.resolve().then(() => esCorrecta(q)).catch(() => false));
+    if (st.corrigiendoRepaso || st.corregida) return;   // un solo envío (clic y teclado a la vez no corrigen dos veces)
+    const q = actual(), cabeza = P.d.examenes.repaso[0]; if (!q) return;
+    st.corrigiendoRepaso = true; q.resp = st.resp;
+    try { q.ok = !!(await Promise.resolve().then(() => esCorrecta(q)).catch(() => false)); } finally { st.corrigiendoRepaso = false; }
+    if (actual() !== q || P.d.examenes.repaso[0] !== cabeza) return;   // la cola cambió mientras se corregía: no se aplica a otra
     const r = N.registraRepasoExamen(P.d, 0, q.ok); st.corregida = r; trataPuntos(r, q.ok); pinta();
   }
   function vistaRepaso() {

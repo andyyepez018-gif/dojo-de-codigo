@@ -138,6 +138,7 @@ const lanza = (f, re) => { try { f(); return false; } catch (e) { return re ? re
     ok('sync: si aquí se cambió después del borrado, vuelve a subirse', j(P([{ id: 'a', modificado: 8 }], [{ id: 'a', modificado: 6, borrado: true }]).subir) === '["a"]');
     { const r = P([], [{ id: 'a', modificado: 5 }], { a: 7 }); ok('sync: borrado aquí sin conexión se propaga', j(r.marcarBorrado) === '["a"]' && !r.bajar.length); }
     { const r = P([], [{ id: 'a', modificado: 9 }], { a: 7 }); ok('sync: si otro aparato lo cambió después de borrarlo aquí, se recupera', j(r.bajar) === '["a"]' && j(r.olvidar) === '["a"]'); }
+    { const r = P([{ id: 'p', modificado: 110 }], [{ id: 'p', modificado: 100, borrado: true }], { p: 120 }); ok('sync: un borrado local más nuevo que la copia no la resucita (revisión de Codex)', !r.subir.includes('p') && r.borrarLocal.includes('p'), r); }
     ok('sync: marcas de borrado ya aplicadas se olvidan', j(P([], [], { z: 1 }).olvidar) === '["z"]');
     ok('sync: un borrado en la nube no baja nada si aquí no existe', (() => { const r = P([], [{ id: 'a', modificado: 5, borrado: true }]); return !r.bajar.length && !r.borrarLocal.length; })()); }
   console.log(`\n${bien} bien, ${mal} mal`);

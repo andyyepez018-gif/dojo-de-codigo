@@ -39,7 +39,9 @@ async function caso(lang, c, codigo, archivos) {
     if (lang === 'php') {
       const p = c.peticion || {}, post = (p.metodo || 'GET').toUpperCase() === 'POST' ? (p.campos || {}) : {}, get = (p.metodo || 'GET').toUpperCase() === 'GET' ? (p.campos || {}) : {};
       const r = await X().ejecutar({ lang: 'php', codigo, archivos: archivos || {}, entrada: c.archivo && archivos && c.archivo in archivos ? c.archivo : undefined, entradas: c.entradas || [], post, get, limiteMs: 6000 });
-      if (r.errores && r.errores.length && !r.salida) return { ok: false, que: describe(c), detalle: r.errores[0].mensaje };
+      /* Un error fatal, de sintaxis o un corte por tiempo suspende aunque antes se imprimiera lo esperado */
+      const grave = (r.errores || []).find(e => /Fatal error|Parse error|Uncaught|excepci|no se pudo|tiempo/i.test(e.mensaje || ''));
+      if (r.cortado || grave || ((r.errores || []).length && !r.salida)) return { ok: false, que: describe(c), detalle: (grave || (r.errores || [])[0] || { mensaje: 'Se cortó por tiempo' }).mensaje };
       const sal = recorta(r.salida);
       /* En una petición web basta con que la página contenga lo esperado (lleva más HTML alrededor) */
       const ok = c.peticion ? sal.includes(recorta(c.espera)) : sal === recorta(c.espera);
