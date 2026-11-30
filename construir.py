@@ -77,7 +77,12 @@ DIFERIDOS = ('php/', 'python/', 'vendor/')
 archivos = [a for a in publicados if not a.startswith(DIFERIDOS)]
 diferidos = [a for a in publicados if a.startswith(DIFERIDOS)
              and a.endswith(('.mjs', '.wasm', '.js', '.zip', '.json'))]
-huella = hashlib.sha256(b''.join((docs / a).read_bytes() for a in publicados if a != './')).hexdigest()[:10]
+# La huella no depende del sistema: en Windows los textos llegan con CRLF y en Linux (CI) con LF
+def bytes_para_huella(a):
+    datos = (docs / a).read_bytes()
+    # texto (sin bytes nulos al principio): se cuenta con LF, sea cual sea su extensión (LICENSE, NOTICE…)
+    return datos if b'\x00' in datos[:8192] else datos.replace(b'\r\n', b'\n')
+huella = hashlib.sha256(b''.join(bytes_para_huella(a) for a in publicados if a != './')).hexdigest()[:10]
 sw = (raiz / 'plantillas' / 'sw.js').read_text(encoding='utf-8')
 sw = sw.replace('__VERSION__', f'{version}-{huella}').replace('__ARCHIVOS__', json.dumps(archivos, ensure_ascii=False))
 red = '.then(g => g || fetch(r))'
