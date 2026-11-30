@@ -8,7 +8,7 @@ const pausa = ms => new Promise(r => setTimeout(r, ms));
 async function espera(p, fn, arg, ms = 30000) { const fin = Date.now() + ms; while (Date.now() < fin) { if (await p.evaluate(fn, arg)) return true; await pausa(150); } return false; }
 
 (async () => {
-  const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1300, height: 950 }, serviceWorkers: 'block' });
+  const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1300, height: 950 } });   // sin serviceWorkers:'block': Playwright lo inyecta también en los marcos aislados y ahí falla
   await c.addInitScript(() => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); localStorage.setItem('dojo-iniciado', '1'); } catch (e) {} });
   const p = await c.newPage(), errores = [];
   p.on('pageerror', e => errores.push(e.message)); p.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
