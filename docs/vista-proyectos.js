@@ -688,6 +688,18 @@ async function mostrar(el) {
 /* Para abrir un proyecto ya hecho (por ejemplo, un proyecto guiado de las rutas web) */
 async function abreArchivos(nombre, archivos, entrada, guia) { await refrescaLista(); await creaProyecto(nombre, 'vacio', archivos, entrada, guia); }
 function salir() { if (st.ejecutando) detener(); guarda(); if (st.vista) { guardaEstadoActual(); st.vista.destroy(); st.vista = null; } contenedor = null; }
+/* Atajos del IDE en toda la pantalla (no solo con el cursor en el editor): si no, Ctrl+P abriría «Imprimir».
+   Dentro del editor los atiende CodeMirror (y aquí no se repiten). */
+document.addEventListener('keydown', e => {
+  if (!contenedor || !contenedor.isConnected || !st.p || document.querySelector('dialog[open]')) return;
+  if (e.target && e.target.closest && e.target.closest('.cm-editor')) return;
+  const mod = e.ctrlKey || e.metaKey; if (!mod) return;
+  const k = e.key.toLowerCase();
+  if (k === 'p' && !e.shiftKey) { e.preventDefault(); abreRapido(); }
+  else if (k === 'enter') { e.preventDefault(); st.ejecutando ? detener() : ejecutar(); }
+  else if (k === 's') { e.preventDefault(); guarda().then(() => aviso('Guardado.')); }
+  else if (k === 'f' && e.shiftKey) { e.preventDefault(); muestraPanel('buscar'); setTimeout(() => { const i = $('#ide-q'); if (i) i.focus(); }, 0); }
+});
 /* Consola de la vista previa: lo que la página manda con console.log */
 window.addEventListener('message', e => {
   const d = e.data; if (!st.iframe || e.source !== st.iframe.contentWindow || !d || d.canal !== 'dojo-vista-previa' || d.tipo !== 'consola') return;
