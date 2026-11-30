@@ -60,7 +60,7 @@ jobs:
         with:
           node-version: 24
       - name: Instalar Playwright y Chromium
-        run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+        run: npm install --no-save playwright@1.49.1 axe-core@4.10.2 && npx playwright install --with-deps chromium
       - name: Ejecutor web bajo la CSP de producción
         run: node pruebas/ejecutor-web.test.js --navegador
       - name: Recorrido completo en el navegador
@@ -81,7 +81,7 @@ jobs:
       - name: Sin internet (editor y PHP tras el primer uso)
         run: node pruebas/sin-internet.js
       - name: Accesibilidad (axe-core, WCAG 2.1 AA)
-        run: npm install --no-save axe-core@4.10.2 && node pruebas/accesibilidad.js
+        run: node pruebas/accesibilidad.js
       - name: La versión dentro de Claude (con Claude simulado)
         run: node pruebas/claude.js
       - name: Guardar las capturas
