@@ -37,6 +37,22 @@ const ESCALERA_V3 = [
   ['Ingeniero de élite', 30000, 10, 14, 8, 36]
 ].map(([n, min, temas, unidades, bloques, preguntas]) => ({ n, min, examen: preguntas ? { temas, unidades, bloques, preguntas } : null }));
 const afirma = (texto, ...verifica) => ({ texto, verifica });
+// En cada receta: técnica nueva, técnica acumulada, inglés y habla.
+const PLANES = [
+  null,
+  [['e', 'b', 'b', 'b', 'b', 'b'], [], 3, 3],
+  [['e', 'b', 'b', 'b'], ['b', 'b', 'b', 'b'], 4, 3],
+  [['e', 'b', 'b', 'b', 'b'], ['e', 'b', 'b', 'b', 'b'], 5, 4],
+  [['e', 'b', 'b', 'b', 'b', 'b', 'b'], ['e', 'b', 'b', 'b', 'b', 'b', 'b'], 6, 3],
+  [['t6', 'l6', 'l6', 'l6'], ['e', 'b', 'b', 'b'], 4, 3],
+  [['t7', 'l7', 'l7', 'l7'], ['t6', 'l6', 'b', 'b'], 4, 3],
+  [['w:html', 'w:css', 'w:js'], ['l6', 't7', 'b'], 4, 3],
+  [['w:php', 'w:php', 'q:php'], ['w:js', 'l7', 'b'], 4, 3],
+  [['w:js', 'w:php', 'ti', 'li'], ['w:html', 'w:css', 'l6', 'b'], 5, 4],
+  [['r', 'r', 'r', 'r', 'r', 'r'], ['w:php', 'q:js', 'l6', 'l7', 'b', 'b'], 4, 3],
+  [['d', 'd', 'd', 'd', 'd', 'd'], ['r', 'r', 'w:js', 'q:php', 'l7', 'b'], 4, 4],
+  [['a', 'a', 'a'], ['d', 'r', 'w:php'], 4, 4]
+];
 // Las API indexan desde cero. Los números de rango de Avanzado son ordinales.
 const RANGOS = [
   { n: 'Aprendiz', min: 0, lema: 'Empiezas la ruta.', sabe: [] },
@@ -71,8 +87,13 @@ const RANGOS = [
     afirma('Resuelve problemas con casos exigentes e integra una interfaz y una API PHP a partir de una especificación.', 'algoritmos', 'fullstack'),
     afirma('Recuerda código, inglés y habla en repasos separados en el tiempo e interpreta preguntas de entrevista del curso.', 'retencion', 'unidades', 'bloques'))
 ];
-function rango(n, min, [temas, unidades, bloques], preguntas, proyectoId, lema, ...sabe) {
-  return { n, min, lema, sabe, proyectoId, examen: { temas, unidades, bloques, preguntas, nota: 1 } };
+function rango(n, min, [temas, unidades, bloques], totalE2, proyectoId, lema, ...sabe) {
+  return { n, min, lema, sabe, proyectoId, examen: { temas, unidades, bloques, preguntas: totalE2, nota: 1 } };
+}
+const E2_PREGUNTAS = RANGOS.map(r => r.examen?.preguntas || 0);
+for (let k = 1; k < PLANES.length; k++) {
+  const [nuevas, previas, ingles, habla] = PLANES[k];
+  RANGOS[k].examen.preguntas = nuevas.length + previas.length + ingles + habla;
 }
 const CURSO_WEB = { html: 8, css: 8, js: 8, php: 9 };
 const ARCHIVOS_AV = {
@@ -173,8 +194,11 @@ function preguntaRepasoValida(q, D, I, J) {
   if (['lectura', 'escribe-av', 'web', 'test', 'algoritmo'].includes(q.area)) {
     const { A, W } = bancos();
     if (q.area === 'web') return !!W?.ejercicios.some(x => x.id === s.ejercicio);
-    if (q.area === 'test') return s.fuente === 'diseno' ? (A ? !!itemAv(A, 'decisiones', s.id) : claveValida(s.id))
-      : s.fuente === 'web-eval' && Object.values(W?.evaluaciones || {}).some(lista => lista.some(x => x.id === s.id));
+    if (q.area === 'test') {
+      if (s.fuente === 'revision') return A?.revisionExamen ? A.revisionExamen.some(x => x.id === s.id) : claveValida(s.id);
+      if (s.fuente === 'diseno') return A ? !!itemAv(A, 'decisiones', s.id) : claveValida(s.id);
+      return s.fuente === 'web-eval' && Object.values(W?.evaluaciones || {}).some(lista => lista.some(x => x.id === s.id));
+    }
     const id = q.area === 'escribe-av' ? s.tarea : s.id;
     const item = itemAv(A, q.area === 'escribe-av' ? 'tarea' : q.area, id);
     const langs = A ? lenguajesAv(item) : ['py', 'cpp', 'js'];
@@ -341,7 +365,7 @@ function normaliza(d, D, I, J) {
       if (!x || !esFecha(x.dia) || !rangoValido(x.rango) || !x.rango) continue;
       const total = entero(x.total, 1, 100), bien = entero(x.bien, 0, total), abandonado = x.abandonado === true;
       const notaValida = x.rango <= n.examenes.legado ? x.bien === bien && bien > 0 && x.total === total
-        : x.bien === total && x.total === RANGOS[x.rango].examen.preguntas;
+        : x.bien === total && (x.total === RANGOS[x.rango].examen.preguntas || x.total === E2_PREGUNTAS[x.rango]);
       const aprobado = x.aprobado === true && !abandonado && notaValida;
       if (aprobado && x.rango === n.rangoMax + 1) n.rangoMax++;
       else if (aprobado && x.rango > n.examenes.legado) continue;
@@ -499,6 +523,7 @@ function requisitosEspeciales(d, k) {
     falta('proyecto', p?.titulo || 'Proyecto del curso', 'Completa los pasos del proyecto de ascenso.', { tipo: 'tema', id: CONT?.D.temas[RANGOS[k].examen.temas - 1]?.id });
   }
   if (k >= 5 && !A) falta('av:6', 'Banco avanzado', 'Falta cargar Avanzado para comprobar las competencias.', { tipo: 'avanzado', id: 'avanzado' }, 'avanzado');
+  if (k >= 10 && A && !A.revisionExamen?.length) falta('revision', 'Examen de revisión', 'Falta cargar el banco de preguntas de revisión.', { tipo: 'avanzado', id: 'revision' });
   if (k >= 7 && !W) falta('web:html', 'Rutas web', 'Falta cargar el catálogo Web.', { tipo: 'web', lang: 'html' });
   const aprendido = (tipo, id) => d.logros[tipo + ':' + id];
   if (A) for (const nivel of [6, 7]) {
@@ -629,71 +654,111 @@ function sumaPuntos(d, n, area, exAntes) {
   return { delta, cambio, puntos: d.puntos, tope };
 }
 
-/* ── Exámenes de ascenso ──
-   Los cupos parten del reparto por áreas y se ajustan para que entre cada unidad de inglés. Cada parte
-   incluye lo más nuevo y lo anterior.
-   Devuelve las especificaciones; la pantalla genera las preguntas con ellas (siempre iguales con la misma semilla). */
+/* Exámenes de ascenso. La receta fija los cupos y la semilla elige ítems del catálogo. */
+const AREA_RECETA = {
+  b: 'codigo', e: 'escribe', l6: 'lectura', l7: 'lectura', li: 'lectura',
+  t6: 'escribe-av', t7: 'escribe-av', ti: 'escribe-av', r: 'test', d: 'test', a: 'algoritmo'
+};
+const areaReceta = tipo => AREA_RECETA[tipo] || (tipo.startsWith('w:') ? 'web' : 'test');
 function cuposExamen(k) {
-  const R = RANGOS[k].examen, escribe = k <= 2 ? 1 : 2;
-  const cupos = { codigo: R.temas - escribe, escribe, ingles: R.unidades, habla: R.bloques };
-  if (k >= 5) { cupos.lectura = k === 5 ? 1 : 2; cupos['escribe-av'] = cupos.lectura; }
-  if (k >= 7) cupos.web = k === 7 ? 3 : 4;
-  if (k >= 9) cupos.test = k >= 11 ? 2 : 1;
-  if (k >= 12) cupos.algoritmo = 1;
-  const porAsignar = R.preguntas - Object.values(cupos).reduce((a, b) => a + b, 0);
-  for (let i = 0; i < porAsignar; i++) cupos[AREAS[i % AREAS.length]]++;
+  if (!PLANES[k]) return {};
+  const [nuevas, previas, ingles, habla] = PLANES[k];
+  const cupos = { ingles, habla };
+  for (const tipo of [...nuevas, ...previas]) {
+    const a = areaReceta(tipo);
+    cupos[a] = (cupos[a] || 0) + 1;
+  }
   return cupos;
+}
+const MINUTOS_EXAMEN = { codigo: 1, escribe: 5, ingles: 1, habla: 1, lectura: 1, 'escribe-av': 7, web: 6, test: 1, algoritmo: 12 };
+function duracionExamen(plan) {
+  return plan.reduce((total, q) => total + (['completa', 'ordenar'].includes(q.spec?.tipo) ? 1.5 : MINUTOS_EXAMEN[q.area]), 0);
 }
 function planExamen(D, I, k, semilla, voz = { sale: false }, J = null, E = null) {
   const R = RANGOS[k]?.examen, { A, W } = bancos();
-  if (!R || !D || !I || !J || !E || (k >= 5 && !A) || (k >= 7 && !W)) return [];
+  if (!R || !D || !I || !J || !E || (k >= 5 && !A) || (k >= 7 && !W) || (k >= 10 && !A.revisionExamen?.length)) return [];
+  const [nuevas, previas, nIng, nHab] = PLANES[k];
+  const anterior = RANGOS[k - 1].examen || { temas: 0, unidades: 0, bloques: 0 };
   const r = I.rng(semilla >>> 0 || 1), semillaNueva = () => Math.floor(r.f() * 2147483647);
-  const cupos = cuposExamen(k);
-  const orden = lista => [lista.at(-1), ...r.shuffle(lista.slice(0, -1))];
-  const temas = orden(D.temas.slice(0, R.temas)), unidades = orden(I.unidades.slice(0, R.unidades)), bloques = orden(J.bloques.slice(0, R.bloques));
   const tiposCod = FORMATOS_CODIGO.filter(tipo => tipo !== 'cambiadas');
   const tiposIng = ['significado', 'palabra', 'hueco', 'ordenar', 'traducir', ...(voz.sale ? ['escucha', 'dictado'] : [])];
   const tiposHab = ['profesional', 'definicion', 'ingles', 'hueco', 'frase-en', 'termino'];
-  const plan = [];
-  for (let q = 0; q < cupos.escribe; q++) {
-    const t = r.pick(E.tareas.filter(t => t.tema === temas[q].id));
-    plan.push({ area: 'escribe', tema: t.tema, spec: { tarea: t.id, lang: null, seed: semillaNueva() } });
+  const usados = new Set(), plan = [];
+  const extrae = lista => {
+    const item = r.pick(lista.filter(x => !usados.has(x.id)));
+    usados.add(item.id);
+    return item;
+  };
+  const porCompetencia = (banco, nivel) => {
+    const ids = new Set(A.porCompetencia(nivel).map(c => c.id));
+    return banco.filter(x => ids.has(x.competencia));
+  };
+  const webIntegrada = { js: 'js-fetch', php: 'php-interfaz' };
+  const preparaTecnica = (receta, nueva) => {
+    const temas = r.shuffle(nueva ? D.temas.slice(anterior.temas, R.temas) : D.temas.slice(0, anterior.temas));
+    let t = 0, revision = 0, algoritmo = 0;
+    for (const [i, tipo] of receta.entries()) {
+      const a = areaReceta(tipo);
+      if (a === 'codigo' || a === 'escribe') {
+        const tema = temas[t++ % temas.length].id;
+        if (a === 'escribe') {
+          const tarea = r.pick(E.tareas.filter(x => x.tema === tema));
+          plan.push({ area: a, tema, nueva, spec: { tarea: tarea.id, lang: null, seed: semillaNueva() } });
+        } else {
+          const tpl = r.pick(D.plantillas.filter(x => x.tema === tema));
+          plan.push({ area: a, tema, nueva, spec: { tpl: tpl.id, lang: r.pick(D.langsDe(tpl)), tipo: tiposCod[(i + k) % tiposCod.length], seed: semillaNueva() } });
+        }
+      } else if (a === 'lectura' || a === 'escribe-av') {
+        const banco = a === 'lectura' ? A.lectura : A.tareas;
+        const integrados = a === 'lectura' ? ['lectura-excepciones', 'lectura-funciones-avanzadas'] : ['constructores-4', 'algoritmos-clasicos-4'];
+        const lista = tipo.endsWith('i') ? banco.filter(x => integrados.includes(x.id)) :
+          porCompetencia(banco, Number(tipo[1])).filter(x => k !== 9 || nueva || !integrados.includes(x.id));
+        const x = extrae(lista), lang = x.langs[(i + k) % x.langs.length];
+        const spec = a === 'lectura' ? { id: x.id, lang, seed: semillaNueva() } : { tarea: x.id, lang };
+        plan.push({ area: a, competencia: x.competencia, nueva, spec });
+      } else if (a === 'web') {
+        const lang = tipo.slice(2);
+        const x = extrae(aprendizajeWeb(W, lang).filter(e => e.nivel >= 4 && (k !== 9 || !nueva || e.id === webIntegrada[lang])));
+        plan.push({ area: a, lang, nueva, spec: { ejercicio: x.id } });
+      } else if (a === 'algoritmo') {
+        const lang = ['py', 'cpp', 'js'][algoritmo++];
+        const x = extrae(A.algoritmos.filter(x => x.langs.includes(lang)));
+        plan.push({ area: a, nueva, competencia: x.competencia, spec: { id: x.id, lang } });
+      } else {
+        let fuente, x;
+        if (tipo === 'r') {
+          fuente = 'revision';
+          const lang = ['py', 'js', 'php'][revision % 3];
+          const seguridad = revision === 3 + (semilla >>> 0) % 3;
+          x = extrae(A.revisionExamen.filter(x => x.lang === lang && (revision < 3 ? !!x.caso : !x.caso) &&
+            (!seguridad || /-(sql|xss|validacion|html|autorizacion)$/.test(x.id))));
+          revision++;
+        } else if (tipo === 'd') {
+          fuente = 'diseno';
+          const c = nueva && A.porCompetencia(12)[i];
+          x = extrae(c ? A.cuestionario.filter(x => x.competencia === c.id) : A.cuestionario);
+        } else {
+          fuente = 'web-eval';
+          x = extrae(W.evaluaciones[tipo.slice(2)]);
+        }
+        plan.push({ area: 'test', nueva, spec: { fuente, id: x.id } });
+      }
+    }
+  };
+  preparaTecnica(nuevas, true);
+  preparaTecnica(previas, false);
+  const ordenLengua = (lista, desde, hasta) => [
+    ...r.shuffle(lista.slice(desde, hasta)), ...r.shuffle(lista.slice(0, desde))
+  ];
+  const unidades = ordenLengua(I.unidades, anterior.unidades, R.unidades);
+  const bloques = ordenLengua(J.bloques, anterior.bloques, R.bloques);
+  for (let i = 0; i < nIng; i++) {
+    const u = unidades[i % unidades.length], tipos = u.n >= 7 ? [...tiposIng, 'error'] : tiposIng;
+    plan.push({ area: 'ingles', unidad: u.id, spec: { unidad: u.id, tipo: tipos[(i + k) % tipos.length], seed: semillaNueva() } });
   }
-  for (let q = 0; q < cupos.codigo; q++) {
-    const t = temas[(q + cupos.escribe) % temas.length], tpl = r.pick(D.plantillas.filter(x => x.tema === t.id));
-    plan.push({ area: 'codigo', tema: t.id, spec: { tpl: tpl.id, lang: r.pick(D.langsDe(tpl)), tipo: tiposCod[(q + k) % tiposCod.length], seed: semillaNueva() } });
-  }
-  for (let q = 0; q < cupos.ingles; q++) {
-    const u = unidades[q % unidades.length], tipos = u.n >= 7 ? [...tiposIng, 'error'] : tiposIng;
-    plan.push({ area: 'ingles', unidad: u.id, spec: { unidad: u.id, tipo: tipos[(q + k) % tipos.length], seed: semillaNueva() } });
-  }
-  for (let q = 0; q < cupos.habla; q++) {
-    const b = bloques[q % bloques.length];
-    plan.push({ area: 'habla', bloque: b.id, spec: { bloque: b.id, tipo: tiposHab[(q + k) % tiposHab.length], seed: semillaNueva() } });
-  }
-  for (let i = 0; i < (cupos.lectura || 0); i++) {
-    const nivel = 6 + i, competencias = A.porCompetencia(nivel);
-    const lectura = r.pick(A.lectura.filter(x => competencias.some(c => c.id === x.competencia)));
-    const tarea = r.pick(A.tareas.filter(x => competencias.some(c => c.id === x.competencia) && x.competencia !== lectura.competencia));
-    const lang = r.pick(lectura.langs), alterno = tarea.langs.find(x => x !== lang) || tarea.langs[0];
-    plan.push({ area: 'lectura', competencia: lectura.competencia, spec: { id: lectura.id, lang, seed: semillaNueva() } });
-    plan.push({ area: 'escribe-av', competencia: tarea.competencia, spec: { tarea: tarea.id, lang: alterno } });
-  }
-  if (cupos.web) for (const [lang, desde] of Object.entries(CURSO_WEB)) if (k + 1 >= desde) {
-    const x = r.pick(aprendizajeWeb(W, lang).filter(e => e.nivel >= 4));
-    plan.push({ area: 'web', lang, spec: { ejercicio: x.id } });
-  }
-  if (cupos.test) {
-    const lang = r.pick(Object.keys(CURSO_WEB)), x = r.pick(W.evaluaciones[lang]);
-    plan.push({ area: 'test', lang, spec: { fuente: 'web-eval', id: x.id } });
-  }
-  if (cupos.test === 2) {
-    const x = r.pick(A.cuestionario);
-    plan.push({ area: 'test', competencia: x.competencia, spec: { fuente: 'diseno', id: x.id } });
-  }
-  if (cupos.algoritmo) {
-    const x = r.pick(A.algoritmos);
-    plan.push({ area: 'algoritmo', competencia: x.competencia, spec: { id: x.id, lang: r.pick(x.langs) } });
+  for (let i = 0; i < nHab; i++) {
+    const b = bloques[i % bloques.length];
+    plan.push({ area: 'habla', bloque: b.id, spec: { bloque: b.id, tipo: tiposHab[(i + k) % tiposHab.length], seed: semillaNueva() } });
   }
   return r.shuffle(plan);
 }
@@ -1052,6 +1117,6 @@ const Nucleo = { VERSION, LANGS, INTERVALOS, RANGOS, PUNTOS, hoyClave, sumaDias,
   estadoBloque, bloquesDominados, bloqueActual, pendientesJerga, registraJerga, apuntaTarjeta, pendientes, debiles, registraReto, registraEjercicio, ejercicioHecho, siguientePaso, semana, totales, codigoProgreso, leeCodigoProgreso,
   estadoUnidad, unidadesDominadas, unidadActual, pendientesIngles, registraIngles, registraConversacion,
   AREAS, REPARTO, NOMBRE_AREA, topes, estadoAreas, requisitosDominio, requisitosRango,
-  cuposExamen, sumaPuntosWeb, registraEvaluacionWeb, registraLogro, estadoRetencion };
+  cuposExamen, duracionExamen, sumaPuntosWeb, registraEvaluacionWeb, registraLogro, estadoRetencion };
 if (typeof module !== 'undefined' && module.exports) module.exports = Nucleo; else raiz.Nucleo = Nucleo;
 })(typeof window !== 'undefined' ? window : globalThis);

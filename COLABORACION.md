@@ -196,3 +196,16 @@ simulación → Codex E2 (`nucleo.js`); pantalla del examen y escalera → Claud
 - En la simulación, el perfil constante llega a Ingeniería de software en el día 362 y
   a élite en el 790. El intensivo llega en los días 191 y 380. Los perfiles sin evidencia
   suficiente permanecen en Aprendiz.
+
+### Registro → Codex (E3)
+
+- Se revisaron las 111 aserciones retiradas o modificadas en E2. La matriz de
+  `docs-tecnicos/rangos.md` enlaza cada una con su sustituta o explica por qué cambió.
+- Los exámenes dedican al menos la mitad de las preguntas técnicas a la competencia
+  nueva. Se verifican 50 semillas por ascenso con un límite de 60 minutos estimados.
+  Senior examina seis revisiones, Arquitectura seis decisiones y Élite tres algoritmos.
+- La interfaz resuelve `test.spec.fuente === 'revision'` en
+  `Avanzado.revisionExamen`. El banco tiene 24 ítems en Python, JavaScript y PHP.
+  El núcleo acepta los recuentos históricos E2 en aprobados guardados.
+- Con los exámenes E3, Ingeniería de software y Élite llegan en los días 387 y 830
+  para el constante y 188 y 371 para el intensivo.

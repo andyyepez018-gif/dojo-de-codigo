@@ -131,6 +131,54 @@ for (const [id,cuerpo] of ingenuas) prueba('el límite descarta una solución cu
 });
 
 async function principal() {
+  prueba('revisión de examen: banco diverso con cuatro opciones únicas', () => {
+    const ids = new Set(A.revisionExamen.map(q => q.id));
+    assert.equal(ids.size, A.revisionExamen.length);
+    assert.ok(ids.size >= 24);
+    for (const lang of ['py', 'js', 'php']) {
+      const items = A.revisionExamen.filter(x => x.lang === lang);
+      assert.ok(items.length >= 8 && items.some(x => x.caso) && items.some(x => !x.caso));
+    }
+    for (const q of A.revisionExamen) {
+      assert.ok(q.codigo && q.pregunta && q.explica);
+      assert.equal(q.opciones.length, 4);
+      assert.equal(new Set(q.opciones).size, 4);
+      assert.ok(Number.isInteger(q.correcta) && q.opciones[q.correcta]);
+    }
+  });
+  for (const q of A.revisionExamen.filter(x => x.caso)) await pruebaAsync(q.id + ': una sola opción revela el fallo', async () => {
+    const { esperadas, valores = q.opciones.map(Number), funcion = 'responde' } = q.caso;
+    const llamadas = valores.map(v => funcion + '(' + v + ')');
+    const instrucciones = {
+      py: llamadas.map(x => 'print(int(' + x + '))'),
+      js: llamadas.map(x => 'console.log(Number(' + x + '));'),
+      php: llamadas.map(x => 'echo (int) ' + x + ', PHP_EOL;')
+    };
+    const r = await ejecutar({ lang: q.lang === 'py' ? 'python' : q.lang, codigo: [q.codigo, ...instrucciones[q.lang]].join('\n') });
+    assert.equal(r.cortado, false);
+    assert.deepEqual(r.errores, []);
+    const obtenidas = r.salida.trim().split(/\r?\n/).map(Number);
+    assert.equal(obtenidas.length, q.opciones.length);
+    assert.deepEqual(obtenidas.flatMap((v, i) => v === esperadas[i] ? [] : [i]), [q.correcta]);
+  });
+  const indicios = {
+    'py-sql': [/\+ correo \+/, /se concatena .* parámetro/],
+    'py-copia': [/original = etiquetas[\s\S]+original\.append/, /alias modifica la lista recibida/],
+    'py-errores': [/except Exception:[\s\S]+return \{\}/, /formato o lectura también se silencian/],
+    'js-xss': [/innerHTML = nombre/, /Asignar el valor a textContent/],
+    'js-orden': [/\[\.\.\.numeros\]\.sort\(\)/, /Falta un comparador numérico/],
+    'js-asincronia': [/repositorio\.guarda\(registro\);\s+return "guardado"/, /No espera la promesa .* ni propaga/],
+    'js-nulos': [/return cantidad \|\| 10/, /Un cero válido recibe el valor por defecto/],
+    'php-validacion': [/return \(int\) \$consulta\["limite"\]/, /entero no valida el rango/],
+    'php-html': [/return "<h1>" \. \$nombre \. "<\/h1>"/, /escapar el texto al construir el HTML/],
+    'php-ausencia': [/\$linea\["saldo"\] \?: 50/, /trata el cero como falta de valor/],
+    'php-autorizacion': [/return \$repo->busca\(\$id\)/, /comprobar si pertenece al usuario/]
+  };
+  for (const q of A.revisionExamen.filter(x => !x.caso)) prueba(q.id + ': el comentario identifica el defecto concreto', () => {
+    const [codigo, respuesta] = indicios[q.id.replace('revision-examen-', '')];
+    assert.match(q.codigo, codigo);
+    assert.deepEqual(q.opciones.flatMap((x, i) => respuesta.test(x) ? [i] : []), [q.correcta]);
+  });
   for (const p of A.mantenimiento) {
     const corre = async archivos => (await A.corrigeMantenimiento(p,archivos,ejecutar)).resultado;
     await pruebaAsync(p.id + ' corregido', async()=>pasa(await corre(p.solucion)));

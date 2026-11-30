@@ -152,6 +152,23 @@ const falsa = N.normaliza({ v: 4, puntos: 90000, rangoMax: 12, proyectos: proyec
 ok('ni un rango aislado ni un legado sin respaldo ni un salto dan ascensos', falsa.rangoMax === 0 && compruebaTramo(falsa));
 
 let anterior = 0;
+const corresponde = (k, q) => {
+  if (k <= 4) return D.temas.findIndex(t => t.id === q.tema) >= (N.RANGOS[k - 1].examen?.temas || 0);
+  if (k === 5 || k === 6) {
+    const item = q.area === 'lectura' ? A.lectura.find(x => x.id === q.spec.id) :
+      q.area === 'escribe-av' && A.tareas.find(x => x.id === q.spec.tarea);
+    return !!item && A.porCompetencia(k + 1).some(c => c.id === item.competencia);
+  }
+  const web = q.area === 'web' && W.ejercicios.find(x => x.id === q.spec.ejercicio);
+  if (k === 7) return !!web && ['html', 'css', 'js'].includes(web.lang);
+  if (k === 8) return web?.lang === 'php' || q.spec.fuente === 'web-eval' && W.evaluaciones.php.some(x => x.id === q.spec.id);
+  if (k === 9) return ['js-fetch', 'php-interfaz'].includes(web?.id) ||
+    q.area === 'lectura' && ['lectura-excepciones', 'lectura-funciones-avanzadas'].includes(q.spec.id) ||
+    q.area === 'escribe-av' && ['constructores-4', 'algoritmos-clasicos-4'].includes(q.spec.tarea);
+  if (k === 10) return q.spec.fuente === 'revision';
+  if (k === 11) return q.spec.fuente === 'diseno';
+  return q.area === 'algoritmo';
+};
 for (const [k, r] of N.RANGOS.entries()) {
   const ids = N.requisitosRango(k);
   const ausentes = N.requisitosDominio(N.normaliza(null, D, I, J), k);
@@ -162,22 +179,40 @@ for (const [k, r] of N.RANGOS.entries()) {
   const salto = r.min - N.RANGOS[k - 1].min;
   ok('salto creciente y examen al 100 % para ' + r.n, salto >= anterior && salto > 0 && r.examen.nota === 1);
   anterior = salto;
-  for (const seed of [1234, 3245]) {
-    const plan = N.planExamen(D, I, k, seed, { sale: seed === 1234 }, J, E);
-    const cubre = (campo, n) => new Set(plan.map(q => q[campo]).filter(Boolean)).size === n;
-    ok('plan completo de ' + r.n + ' semilla ' + seed, plan.length === r.examen.preguntas &&
-      cubre('tema', r.examen.temas) && cubre('unidad', r.examen.unidades) && cubre('bloque', r.examen.bloques) &&
+  for (let seed = 12345; seed < 12395; seed++) {
+    const sale = !!(seed % 2), plan = N.planExamen(D, I, k, seed, { sale }, J, E);
+    const tecnica = plan.filter(q => q.area !== 'ingles' && q.area !== 'habla');
+    const nueva = tecnica.filter(q => corresponde(k, q));
+    const revision = k === 10 ? nueva.map(q => A.revisionExamen.find(x => x.id === q.spec.id)) : [];
+    const anterior = N.RANGOS[k - 1].examen || {};
+    const cubre = (campo, lista, inicio, fin) => lista.slice(inicio || 0, fin).every(x => plan.some(q => q[campo] === x.id));
+    const escritoBasico = plan.filter(q => q.area === 'escribe');
+    ok('plan, foco y duración de ' + r.n + ' semilla ' + seed, plan.length === r.examen.preguntas &&
+      nueva.length * 2 >= tecnica.length && (k === 1 || nueva.length < tecnica.length) &&
+      tecnica.every(q => q.nueva === !!corresponde(k, q)) && N.duracionExamen(plan) <= 60 &&
+      (k !== 11 || nueva.length >= 6) && (k !== 12 || nueva.length >= 2) &&
+      (k !== 7 || new Set(nueva.map(q => q.lang)).size === 3) &&
+      (k !== 10 || new Set(revision.map(q => q?.lang)).size === 3 && revision.filter(q => q?.caso).length === 3 &&
+        revision.some(q => /-(sql|xss|validacion|html|autorizacion)$/.test(q?.id || ''))) &&
+      (k !== 12 || new Set(nueva.map(q => q.spec.lang)).size === 3) &&
+      (k > 4 || cubre('tema', D.temas, 0, r.examen.temas) && escritoBasico.length >= 1) &&
+      cubre('unidad', I.unidades, anterior.unidades, r.examen.unidades) &&
+      cubre('bloque', J.bloques, anterior.bloques, r.examen.bloques) &&
+      plan.filter(q => q.unidad).every(q => I.porId[q.unidad]?.n <= r.examen.unidades && q.spec.tipo !== 'habla' &&
+        (sale || !['escucha', 'dictado'].includes(q.spec.tipo))) &&
+      plan.filter(q => q.bloque).every(q => J.porId[q.bloque]?.n <= r.examen.bloques) &&
       Object.entries(N.cuposExamen(k)).every(([a, n]) => plan.filter(q => q.area === a).length === n));
     const motor = globalThis.Motor;
     ok('cada pregunta se puede generar para ' + r.n, plan.every(({ area, spec }) => {
       if (area === 'codigo') return D.generar(spec) || D.generar({ ...spec, tipo: 'salida' });
-      if (area === 'ingles') return I.generar(spec, { sale: seed === 1234, entra: false });
+      if (area === 'ingles') return I.generar(spec, { sale, entra: false });
       if (area === 'habla') return J.generar(spec);
       if (area === 'escribe') return E.porId[spec.tarea];
       if (area === 'lectura') return A.pregunta(spec.id, spec.lang, spec.seed, motor);
       if (area === 'escribe-av') return A.tareas.some(x => x.id === spec.tarea && x.langs.includes(spec.lang));
       if (area === 'web') return W.ejercicios.some(x => x.id === spec.ejercicio && x.nivel >= 4);
-      if (area === 'test') return (spec.fuente === 'web-eval' ? Object.values(W.evaluaciones).flat() : A.cuestionario).some(x => x.id === spec.id);
+      if (area === 'test') return { 'web-eval': Object.values(W.evaluaciones).flat(), diseno: A.cuestionario,
+        revision: A.revisionExamen }[spec.fuente]?.some(x => x.id === spec.id);
       return area === 'algoritmo' && A.algoritmos.some(x => x.id === spec.id && x.langs.includes(spec.lang));
     }));
   }
@@ -247,9 +282,9 @@ for (const [area, mapa, items, clave, registra] of muestra) {
 }
 ok('retención verificable tras exportar', N.AREAS.every(a => N.estadoRetencion(N.leeCodigoProgreso(N.codigoProgreso(repaso), D, I, J), a).cumple));
 
-function aprueba(k, falla = null) {
+function aprueba(k, falla = null, fuente = null) {
   const plan = N.planExamen(D, I, k, 81, { sale: false }, J, E);
-  const i = falla ? plan.findIndex(q => q.area === falla) : -1;
+  const i = falla ? plan.findIndex(q => q.area === falla && (!fuente || q.spec.fuente === fuente)) : -1;
   return { bien: plan.length - Number(i !== -1), total: plan.length, areas: plan.map((q, j) => ({ area: q.area, ok: j !== i })),
     fallos: i === -1 ? [] : [{ ...plan[i], spec: { ...plan[i].spec, ...(plan[i].area === 'escribe' ? { lang: 'py' } : {}) } }] };
 }
@@ -310,12 +345,15 @@ for (const [clave, req] of [['integracion:' + A.integracion.id, 'fullstack'], ['
   ok('tener puntos y los demás logros no exime de ' + req, !N.estadoExamen(incompleto).disponible &&
     N.requisitosDominio(incompleto, 12).some(x => x.requisito === req));
 }
-for (const area of ['lectura', 'escribe-av', 'web', 'test', 'algoritmo']) {
-  const intento = N.leeCodigoProgreso(preparado, D, I, J);
-  const res = N.registraExamen(intento, 12, aprueba(12, area));
+for (const [k, area, fuente] of [[5, 'lectura'], [5, 'escribe-av'], [12, 'web'], [12, 'test'], [12, 'algoritmo'], [10, 'test', 'revision']]) {
+  const original = N.leeCodigoProgreso(preparado, D, I, J);
+  const intento = N.normaliza({ ...original, ...guardado(k - 1), proyectos: { 1: 3, 2: 3, 3: 3, 4: 3 } }, D, I, J);
+  llena(intento);
+  const res = N.registraExamen(intento, k, aprueba(k, area, fuente));
   const retomado = N.leeCodigoProgreso(N.codigoProgreso(intento), D, I, J);
   ok('un fallo de ' + area + ' suspende y permite importar el ítem de repaso',
-    res.puntos === -N.multaExamen(12) && retomado.examenes.repaso[0]?.area === area && retomado.rangoMax === 11);
+    res.puntos === -N.multaExamen(k) && retomado.examenes.repaso[0]?.area === area && retomado.rangoMax === k - 1 &&
+    (!fuente || retomado.examenes.repaso[0]?.spec.fuente === fuente));
 }
 ok('un examen de élite completo acredita la cima y persiste su ascenso', N.registraExamen(repaso, 12, aprueba(12)).aprobado &&
   N.leeCodigoProgreso(N.codigoProgreso(repaso), D, I, J).rangoMax === 12);
@@ -331,6 +369,217 @@ ok('conversar varias veces no paga más', N.registraConversacion(granja, I, u.id
 const importada = N.leeCodigoProgreso(N.codigoProgreso(granja), D, I, J);
 ok('recargar no reinicia los topes del día ni la marca del ítem', N.registraIngles(importada, I, { unidad: u.id, item: it, ok: true }).puntos === 0 &&
   compruebaTramo(importada));
+
+// E3: regresiones recuperadas de E1. Las etiquetas coinciden con la matriz de rangos.md.
+const limpio = (datos = null) => N.normaliza(datos, D, I, J);
+const reinicia = d => N.leeCodigoProgreso(N.codigoProgreso(d), D, I, J);
+const primero = N.RANGOS[1].min, cima = N.RANGOS.at(-1).min, T = N.topes(1);
+const banda = { k: 1, codigo: 0, ingles: 100, habla: 0 };
+ok('R1 · índices, extremos y proporción de la escalera', N.RANGOS.length === 13 &&
+  N.RANGOS[0].n === 'Aprendiz' && N.RANGOS.at(-1).n === 'Ingeniero de élite' &&
+  N.rangoDe(0).i === 0 && N.rangoDe(primero - 1).i === 0 && N.rangoDe(primero).i === 1 &&
+  N.rangoDe(cima).i === 12 && N.rangoDe(cima + 1).siguiente === null && N.rangoDe(cima + 1).prop === 1 &&
+  N.rangoDe(925).faltan === 475 && N.rangoDe(925).prop === 0.5);
+ok('R2 · topes, reparto y longitud de los tramos', isDeepStrictEqual(T, { codigo: 180, ingles: 158, habla: 112 }) &&
+  N.RANGOS.slice(1).every((r, i) => Object.values(N.topes(i + 1)).reduce((a, b) => a + b) === r.min - N.RANGOS[i].min));
+const soloIngles = limpio(), itemFacil = { unidad: 'u1', item: 'u1:hello', ok: true };
+for (let i = 0; i < 40; i++) N.registraIngles(soloIngles, I, itemFacil);
+ok('R3 · inglés repetido: un único cobro y una única muestra', soloIngles.puntos === N.PUNTOS.ingles && N.estadoUnidad(soloIngles, I, 'u1').n === 1);
+for (const it of I.items(I.unidades[0])) N.registraIngles(soloIngles, I, { ...itemFacil, item: it.clave });
+ok('R4 · tope diario bruto del inglés', soloIngles.puntos === N.PUNTOS.practicaDiaria.ingles);
+ok('R5 · una sola área se detiene en su propio tope', N.sumaPuntos(soloIngles, 1000, 'ingles').tope === 'ingles' &&
+  soloIngles.puntos === T.ingles && !N.estadoExamen(soloIngles).puntosOk);
+ok('R6 · el primer fallo resta aunque el área esté llena', N.registraIngles(soloIngles, I, { ...itemFacil, ok: false }).puntos === N.PUNTOS.inglesFallo &&
+  soloIngles.tramo.ingles === T.ingles + N.PUNTOS.inglesFallo);
+const mismoDia = reinicia(soloIngles);
+ok('R7 · exportar conserva ambos topes y el fallo ya cobrado', N.registraIngles(mismoDia, I, { ...itemFacil, ok: false }).puntos === 0 &&
+  mismoDia.practica.puntos.ingles === N.PUNTOS.practicaDiaria.ingles);
+const soloCodigo = limpio();
+N.sumaPuntos(soloCodigo, 1000, 'codigo');
+const ar = N.estadoExamen(soloCodigo).areas;
+ok('R8 · reserva, estados y suma del tramo', ar.codigo.tiene === T.codigo / 2 && ar.codigo.tope === T.codigo &&
+  ar.codigo.reserva === T.codigo / 2 && !ar.codigo.lleno && ar.ingles.tiene === 0 &&
+  [soloCodigo, soloIngles].every(compruebaTramo));
+ok('R9 · se conserva un tramo válido y se repara uno incoherente', isDeepStrictEqual(limpio({ v: 4, puntos: 100, tramo: banda }).tramo, banda) &&
+  limpio({ v: 4, puntos: 100, tramo: { ...banda, codigo: 999 } }).tramo.codigo === 40);
+const recorte = limpio({ v: 2, puntos: 5000, examenes: {} });
+const saldoLegado = limpio({ v: 2, puntos: 1500, rangoMax: 2, proyectos: proyectosViejos, examenes: { historial: [guardadoPerfecto(2, 14)] } });
+ok('R10 · el exceso legado se recorta y el saldo disponible se reparte', recorte.puntos === primero && compruebaTramo(recorte) &&
+  saldoLegado.puntos === primero + 500 && isDeepStrictEqual(saldoLegado.tramo, { k: 2, codigo: 200, ingles: 175, habla: 125 }));
+const deudaLegada = limpio({ v: 2, puntos: 990, rangoMax: 2, proyectos: proyectosViejos, examenes: { historial: [guardadoPerfecto(2, 14)] } });
+ok('R11 · migrar deuda sanea el saldo y conserva la cobertura acreditada', deudaLegada.puntos === primero && deudaLegada.rangoMax === 1 &&
+  deudaLegada.tramo.codigo === 0 && reinicia(deudaLegada).rangoMax === 1);
+ok('R12 · migraciones corruptas y aprobados parciales no acreditan', reinicia(parcial).examenes.anteriores[0].aprobado &&
+  !reinicia(parcial).rangoMax && !limpio({ v: 2, rangoMax: 99, puntos: 5000, examenes: {} }).rangoMax &&
+  !limpio({ puntos: 5000 }).rangoMax && !limpio({ v: 3, rangoMax: 9, proyectos: proyectosViejos,
+    examenes: { historial: [guardadoPerfecto(9, 36), { ...guardadoPerfecto(1, 12), bien: 11 }] } }).rangoMax &&
+  !limpio({ v: 4, rangoMax: 2, examenes: { historial: [
+    { ...guardadoPerfecto(1, 12), bien: 11 }, guardadoPerfecto(2, N.RANGOS[2].examen.preguntas)
+  ] } }).rangoMax);
+const proy = limpio({ v: 4, puntos: T.ingles + T.habla, tramo: { k: 1, codigo: 0, ingles: T.ingles, habla: T.habla } });
+ok('R13 · las dos áreas llenas no suplen el proyecto; fallar no gasta su saldo', !N.estadoExamen(proy).disponible &&
+  N.estadoExamen(proy).proyecto === 0 && N.registraPaso(proy, 1, 0, false).puntos === 0 &&
+  proy.tramo.ingles === T.ingles && proy.tramo.habla === T.habla);
+const paso1 = N.registraPaso(proy, 1, 0, true), paso2 = N.registraPaso(proy, 1, 1, true), paso3 = N.registraPaso(proy, 1, 2, true);
+ok('R14 · los pasos pagan una vez y el final respeta el tope', paso1.puntos === 40 && paso2.puntos === 40 && paso2.hechos === 2 &&
+  paso3.terminado && paso3.puntos === T.codigo - 80 && paso3.tope === 'codigo' && proy.puntos === primero &&
+  N.registraPaso(proy, 1, 0, true).puntos === 0);
+const faltas = N.estadoExamen(proy).faltan;
+ok('R15 · dominio pendiente identifica código, conversación y habla, sin reenviar a proyecto', N.estadoExamen(proy).puntosOk &&
+  !N.estadoExamen(proy).dominioOk && !N.estadoExamen(proy).disponible && faltas.length === 5 &&
+  faltas.some(f => f.id === 'salida' && /0 de 8/.test(f.falta)) &&
+  faltas.some(f => f.area === 'ingles' && /conversación/.test(f.falta)) && faltas.some(f => f.area === 'habla') &&
+  N.siguientePaso(proy, D, {}, I).id !== 'proyecto');
+dominaBase(proy);
+ok('R16 · completar el dominio abre el examen y vacía la lista de faltantes', N.estadoExamen(proy).disponible && !N.estadoExamen(proy).faltan.length);
+N.sumaPuntos(proy, -10, 'codigo');
+const [rr1, ...alternos] = retosDe('salida'), rr2 = alternos.find(x => x.tpl !== rr1.tpl);
+const entrada = N.registraReto(proy, D, { ...rr1, ok: true });
+ok('R17 · el último acierto abre el examen pero no concede el rango', entrada.cambio?.tipo === 'examen' &&
+  entrada.cambio.i === 1 && N.rangoActual(proy).i === 0 && proy.puntos === primero);
+const errorReto = N.registraReto(proy, D, { ...rr1, ok: false }), comboAlFallar = proy.combo;
+const repetido = N.registraReto(proy, D, { ...rr1, ok: true }), recuperado = N.registraReto(proy, D, { ...rr2, ok: true });
+ok('R18 · error, combo, repetición y recuperación parcial', errorReto.puntos === -5 &&
+  comboAlFallar === 0 && repetido.puntos === 0 && recuperado.puntos === 5 && recuperado.tope === 'codigo' && proy.puntos === primero);
+const antesError = JSON.stringify(proy);
+ok('R19 · examen corto, futuro o sin desglose no modifica el guardado', !N.registraExamen(proy, 1, { bien: 1, total: 1 }).aprobado &&
+  !N.registraExamen(proy, 2, aprueba(2)).aprobado && !N.registraExamen(proy, 1, { ...aprueba(1), areas: [] }).aprobado &&
+  JSON.stringify(proy) === antesError);
+const planInicial = N.planExamen(D, I, 1, 81, { sale: false }, J, E);
+const fallosPlan = plan => plan.map(q => ({ ...q, spec: { ...q.spec, ...(q.area === 'escribe' ? { lang: 'py' } : {}) } }));
+const foto = N.codigoProgreso(proy);
+const abandono = N.leeCodigoProgreso(foto, D, I, J);
+const salida = N.registraExamen(abandono, 1, { bien: 0, total: planInicial.length, abandonado: true, fallos: fallosPlan(planInicial) });
+ok('R20 · abandonar aplica multa y conserva cada pregunta para repasar', !salida.aprobado && salida.puntos === -N.multaExamen(1) &&
+  salida.repaso === planInicial.length && abandono.examenes.historial[0].abandonado);
+const mala = N.registraExamen(proy, 1, aprueba(1, 'codigo'));
+const fallida = N.estadoExamen(proy);
+ok('R21 · fallar una pregunta suspende, muestra el área floja y exige puntos y repaso', !mala.aprobado &&
+  mala.nota === (planInicial.length - 1) / planInicial.length && mala.flojas.includes('codigo') && !proy.rangoMax &&
+  mala.puntos === -N.multaExamen(1) && fallida.objetivo === primero && fallida.espera === N.multaExamen(1) && fallida.repaso === 1);
+ok('R22 · reintento e índices inválidos dejan intactos historial y repaso', !N.registraExamen(proy, 1, aprueba(1)).aprobado &&
+  proy.examenes.historial.length === 1 && [-1, 9, 0.2].every(i => {
+    const a = N.registraRepasoExamen(proy, i, true); return a.quedan === 1 && a.puntos === 0;
+  }));
+const malRepaso = N.registraRepasoExamen(proy, 0, false), bienRepaso = N.registraRepasoExamen(proy, 0, true);
+ok('R23 · el repaso sólo quita aciertos, jamás paga y todavía queda recuperar XP', malRepaso.quedan === 1 &&
+  bienRepaso.quedan === 0 && !malRepaso.puntos && !bienRepaso.puntos && !N.estadoExamen(proy).disponible);
+const cambiosRecupera = N.AREAS.map(a => {
+  const x = N.estadoAreas(proy)[a]; return N.sumaPuntos(proy, x.tope - x.tiene, a).cambio;
+});
+ok('R24 · recuperar el saldo abre un nuevo examen', N.estadoExamen(proy).disponible && cambiosRecupera.some(x => x?.tipo === 'examen'));
+const ascenso = N.registraExamen(proy, 1, aprueba(1));
+ok('R25 · aprobar paga una vez, reparte el premio y persiste el nuevo rango', ascenso.aprobado && ascenso.cambio.tipo === 'sube' &&
+  ascenso.puntos === N.PUNTOS.examen && isDeepStrictEqual(proy.tramo, { k: 2, codigo: 60, ingles: 53, habla: 37 }) &&
+  proy.puntos === primero + N.PUNTOS.examen && reinicia(proy).rangoMax === 1 && !N.registraExamen(proy, 1, aprueba(1)).aprobado &&
+  proy.examenes.historial.length === 2 && !proy.examenes.historial[0].aprobado && proy.examenes.historial[1].aprobado);
+const historialLargo = reinicia(proy);
+for (let i = 0; i < 35; i++) historialLargo.examenes.historial.push({ ...guardadoPerfecto(2, 16), aprobado: false });
+ok('R26 · los suspensos antiguos no expulsan el ascenso', reinicia(historialLargo).rangoMax === 1 &&
+  reinicia(historialLargo).examenes.historial.length === 30 && reinicia(historialLargo).examenes.historial.some(x => x.aprobado));
+ok('R27 · cada multa depende del salto', N.RANGOS.slice(1).every((r, i) => r.examen.nota === 1 &&
+  N.multaExamen(i + 1) === Math.max(20, Math.round((r.min - N.RANGOS[i].min) * 0.05))));
+const ultimo = limpio({ ...guardado(12), puntos: cima + 1000 });
+const noDeuda = limpio(guardado(1));
+N.sumaPuntos(noDeuda, 10, 'ingles');
+ok('R28 · suelo de puntos y deuda aislada por área', N.sumaPuntos(ultimo, 500, 'ingles').delta === 500 &&
+  N.sumaPuntos(ultimo, -2000, 'codigo').delta === -1500 && !ultimo.tramo && !N.estadoExamen(ultimo) &&
+  N.sumaPuntos(noDeuda, -5, 'codigo').delta === 0 && noDeuda.tramo.ingles === 10 && N.rangoActual(noDeuda).i === 1);
+const sucio = limpio({ v: 4, examenes: { repaso: [fallosPlan(planInicial).find(x => x.area === 'codigo'),
+  { area: 'x', spec: {} }, { area: 'habla', spec: { bloque: 'b99', seed: 1 } }] } });
+ok('R29 · la importación limpia ítems del repaso', sucio.examenes.repaso.length === 1);
+ok('R30 · v4 conserva los ascensos E2 con la composición certificada entonces', limpio({
+  v: 4, examenes: { historial: [12, 16, 20, 24, 27, 29, 33, 35, 39, 39, 41, 43].map((n, i) => guardadoPerfecto(i + 1, n)) }
+}).rangoMax === 12);
+const hablaBase = limpio(guardado(8));
+ok('R31 · empieza en el primer bloque', N.bloqueActual(hablaBase, J).id === 'b1');
+const habla1 = { bloque: 'b1', item: 'b1:variable' };
+ok('R32 · XP, actividad, fallo y estado de tarjeta de habla', N.registraJerga(hablaBase, J, { ...habla1, ok: true }).puntos === 8 &&
+  N.leeDia(hablaBase).jerga === 1 && N.registraJerga(hablaBase, J, { ...habla1, ok: false }).puntos === -4 &&
+  hablaBase.jerga.tarjetas[habla1.item].caja === 0);
+for (const it of J.items(J.bloques[0]).slice(0, 8)) N.registraJerga(hablaBase, J, { bloque: 'b1', item: it.clave, ok: true });
+ok('R33 · domina y avanza de bloque; el guardado conserva el progreso', N.estadoBloque(hablaBase, J, 'b1').dominado &&
+  N.bloqueActual(hablaBase, J).id === 'b2' && isDeepStrictEqual(reinicia(hablaBase).jerga, hablaBase.jerga));
+N.sumaPuntos(hablaBase, 100);
+ok('R34 · penalizaciones de laboratorio y turno de conversación', N.registraFallo(hablaBase, N.PUNTOS.ejercicioFallo).delta === -5 &&
+  N.registraFallo(hablaBase, N.PUNTOS.conversaFallo).delta === -2);
+const escrito = limpio(guardado(8)), linea = { ...retosDe('leer')[0], ok: true, tipo: 'completa' };
+const libre = { tema: 'leer', tarea: 'doble', lang: 'py', tipo: 'escribe' };
+ok('R35 · escribir y completar pagan según el tipo, sin duplicar una plantilla', N.registraReto(escrito, D, { ...libre, ok: true }).puntos === 15 &&
+  escrito.escritos.doble.aciertos === 1 && N.registraReto(escrito, D, linea).puntos === 10 &&
+  N.registraReto(escrito, D, { ...linea, tipo: 'salida' }).puntos === 0 &&
+  N.registraReto(escrito, D, { ...libre, ok: false }).puntos === -5 && escrito.escritos.doble.fallos === 1);
+const saneado = limpio({ v: 4, escritos: { doble: { aciertos: 2 }, 'MAL ID': {} }, proyectos: { 1: 9, 3: 1, x: 2 } });
+ok('R36 · normaliza escritos y proyectos', saneado.escritos.doble.aciertos === 2 && !saneado.escritos['MAL ID'] &&
+  isDeepStrictEqual(saneado.proyectos, { 1: 3, 3: 1 }));
+const cero = limpio({ v: 4, puntos: 3 });
+ok('R37 · XP infinito o negativo no rompe el saldo ni el registro neto', N.sumaPuntos(cero, -50).delta === -3 &&
+  cero.puntos === 0 && N.sumaPuntos(cero, NaN).delta === 0 && N.sumaPuntos(cero, Infinity).delta === 0 && N.leeDia(cero).puntos === -3);
+ok('R38 · días importados sin XP quedan en cero; los débitos registrados se conservan', limpio({
+  v: 2, dias: { [ayer]: { retos: 3 }, [hoy]: { puntos: -1e9 } }
+}).dias[ayer].puntos === 0 && limpio({ v: 2, dias: { [hoy]: { puntos: -1e9 } } }).dias[hoy].puntos === -1e9);
+const meta = limpio({ ...guardado(8), ajustes: { meta: 10 } });
+const serie = Array.from({ length: 10 }, () => N.registraReto(meta, D, { ...facil, ok: true }));
+ok('R39 · alcanzar la meta avisa sin bonificación', serie.at(-1).metaCumplida && serie.reduce((s, x) => s + x.puntos, 0) === 10);
+const inglesBase = limpio(guardado(8));
+ok('R40 · empieza en la primera unidad', N.unidadActual(inglesBase, I).id === 'u1' && !N.unidadesDominadas(inglesBase, I));
+ok('R41 · acierto, fallo y actividad de inglés', N.registraIngles(inglesBase, I, itemFacil).puntos === 8 &&
+  N.leeDia(inglesBase).ingles === 1 && N.leeDia(inglesBase).inglesOk === 1 &&
+  N.registraIngles(inglesBase, I, { ...itemFacil, ok: false }).puntos === -4 && inglesBase.ingles.tarjetas[itemFacil.item].caja === 0);
+const voz = { unidad: 'u1', item: 'u1:f2', habla: true, ok: false };
+ok('R42 · casi, error único, acierto de pronunciación', N.registraIngles(inglesBase, I, { ...voz, casi: true }).puntos === 0 &&
+  N.registraIngles(inglesBase, I, voz).puntos === -2 && N.registraIngles(inglesBase, I, voz).puntos === 0 &&
+  N.registraIngles(inglesBase, I, { ...voz, ok: true }).puntos === 12);
+for (const it of I.items(I.unidades[0]).slice(0, 9)) N.registraIngles(inglesBase, I, { ...itemFacil, item: it.clave });
+const estadoAntesConversacion = N.estadoUnidad(inglesBase, I, 'u1');
+const parcialConversacion = N.registraConversacion(inglesBase, I, 'u1', { turnos: 4, bien: 2 });
+const completaConversacion = N.registraConversacion(inglesBase, I, 'u1', { turnos: 4, bien: 3 });
+ok('R43 · aún hace falta conversación; sólo premia primera finalización', estadoAntesConversacion.retos &&
+  !estadoAntesConversacion.dominada && !parcialConversacion.completa && completaConversacion.completa &&
+  completaConversacion.unidad === 1 && completaConversacion.puntos === 140 &&
+  N.unidadActual(inglesBase, I).id === 'u2' && !N.registraConversacion(inglesBase, I, 'u1', { turnos: 4, bien: 4 }).puntos &&
+  N.leeDia(inglesBase).ingles === 15);
+inglesBase.ingles.tarjetas['u1:hello'].visto = ayer;
+inglesBase.ingles.tarjetas['u1:hello'].vence = hoy;
+inglesBase.ingles.tarjetas['u9:f1'] = { caja: 0, vence: hoy, aciertos: 0, fallos: 1, visto: ayer };
+ok('R44 · sólo aparecen repasos pendientes y de unidades desbloqueadas', N.pendientesIngles(inglesBase, I).some(x => x.clave === 'u1:hello') &&
+  !N.pendientesIngles(inglesBase, I).some(x => x.clave === 'u9:f1'));
+const inglesSaneado = limpio({ ingles: { unidades: { u1: { ultimos: [1, 'x', 0], intentos: '3', conversa: -2 }, u99: {} },
+  tarjetas: { 'u1:hello': { caja: 9 }, 'u1:nada': {}, 'constructor:hello': {}, 'u1:hello:alias': {} } }, jerga: { tarjetas: { 'constructor:variable': {} } } });
+ok('R45 · normalización comprueba claves y valores de inglés y habla', inglesSaneado.ingles.unidades.u1.ultimos.join() === '1,1,0' &&
+  inglesSaneado.ingles.unidades.u1.conversa === 0 && !inglesSaneado.ingles.unidades.u99 &&
+  Object.keys(inglesSaneado.ingles.tarjetas).join() === 'u1:hello' && inglesSaneado.ingles.tarjetas['u1:hello'].caja === 5 &&
+  !Object.keys(inglesSaneado.jerga.tarjetas).length);
+const inglesVuelta = reinicia(inglesBase);
+ok('R46 · exportación conserva inglés, rango y saldo', isDeepStrictEqual(inglesVuelta.ingles, inglesBase.ingles) &&
+  inglesVuelta.rangoMax === inglesBase.rangoMax && inglesVuelta.puntos === inglesBase.puntos);
+const sugerencia = N.siguientePaso(limpio({ v: 4, bienvenida: true, dias: { [hoy]: { retos: 20, aciertos: 18 } } }), D, {}, I);
+ok('R47 · inglés recomendado tras la meta y computado para la racha', sugerencia.id === 'ingles' && sugerencia.accion === 'ingles' &&
+  N.racha(limpio({ dias: { [ayer]: { ingles: 6 } } })) === 1);
+const diaNuevo = limpio({ ...soloIngles, practica: { ...soloIngles.practica, dia: ayer } });
+ok('R48 · otro día se vuelve a cobrar con rendimiento decreciente', N.registraIngles(diaNuevo, I, itemFacil).puntos === 4 &&
+  diaNuevo.practica.puntos.ingles === Math.round(N.PUNTOS.ingles * N.PUNTOS.practicaRepetida));
+const webValores = limpio(guardado(8));
+ok('R49 · niveles web pagan sólo en código', N.PUNTOS.webEjercicio.every((p, i) => {
+  const x = W.ejercicios.find(e => e.nivel === i + 1); return N.sumaPuntosWeb(webValores, { tipo: 'ejercicio', id: x.id }).delta === p;
+}) && webValores.tramo.codigo === N.PUNTOS.webEjercicio.reduce((a, b) => a + b) && !webValores.tramo.ingles && !webValores.tramo.habla);
+for (const paso of pp.pasos) {
+  ok('R50 · paso web paga una vez ' + paso.id, N.sumaPuntosWeb(webValores, { tipo: 'paso', id: paso.id }).delta === N.PUNTOS.webPaso &&
+    N.sumaPuntosWeb(webValores, { tipo: 'paso', id: paso.id }).delta === 0);
+}
+ok('R51 · proyecto web paga una vez incluso tras exportar', N.sumaPuntosWeb(webValores, { tipo: 'proyecto', id: pp.id }).delta === N.PUNTOS.webProyecto &&
+  N.sumaPuntosWeb(reinicia(webValores), { tipo: 'proyecto', id: pp.id }).delta === 0);
+ok('R52 · web rechaza cambios de nivel o tipo e IDs inválidos', [
+  { tipo: 'ejercicio', id: ejercicio.id, nivel: 0 }, { tipo: 'ejercicio', id: ejercicio.id, nivel: 6 },
+  { tipo: 'prueba', id: ejercicio.id }, { tipo: 'paso', id: '<img>' }, { tipo: 'proyecto', id: ejercicio.id }
+].every(x => !N.sumaPuntosWeb(reinicia(paz), x).nuevo) &&
+  !N.sumaPuntosWeb(reinicia(paz), { tipo: 'ejercicio', id: ejercicio.id, nivel: ejercicio.nivel }).delta);
+const webPrimero = limpio(), webAlto = W.ejercicios.find(x => x.nivel === 5);
+const cobro = N.sumaPuntosWeb(webPrimero, { tipo: 'ejercicio', id: webAlto.id });
+ok('R53 · web respeta la reserva del proyecto de ascenso', cobro.delta === T.codigo / 2 && cobro.tope === 'codigo' &&
+  !N.estadoExamen(webPrimero).proyectoHecho);
+ok('R54 · el alcance acumulado de élite conserva todos los bancos básicos', N.RANGOS.at(-1).examen.temas === D.temas.length &&
+  N.RANGOS.at(-1).examen.unidades === I.unidades.length && N.RANGOS.at(-1).examen.bloques === J.bloques.length);
 
 console.log(bien + ' bien, ' + mal + ' mal');
 process.exit(mal ? 1 : 0);
