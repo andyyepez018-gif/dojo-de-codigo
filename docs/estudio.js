@@ -9,11 +9,12 @@ const E = (codigo, nota, entradas) => ({ codigo, nota: nota || '', entradas: (en
 const W = (palabra, que, ejemplo) => ({ palabra, que, ejemplo });
 const X = (pasa, porque, arreglo) => ({ pasa, porque, arreglo });
 const C = (id, titulo, objetivo, secciones, palabras, errores, practica) => ({ id, titulo, objetivo, secciones, palabras, errores, practica: practica || null });
+const nivel = (n, capitulo) => ({ ...capitulo, nivel: n });
 
 /* ═══════════════════════════ PSeInt ═══════════════════════════ */
 const ps = {
   lang: 'ps', nombre: 'PSeInt',
-  intro: 'PSeInt es un lenguaje en español pensado para aprender a programar: escribes algoritmos con palabras como Escribir, Leer, Si o Mientras. Lo que aprendes aquí (la lógica) sirve igual para Python, C++ o cualquier otro lenguaje.',
+  intro: 'PSeInt es un lenguaje en español pensado para aprender a programar: escribes algoritmos con palabras como Escribir, Leer, Si o Mientras. La guía usa sintaxis flexible e índices desde 1, como el Dojo. Si llevas un ejemplo a PSeInt, comprueba el perfil que usa tu curso.',
   capitulos: [
     C('empezar', 'Qué es programar y tu primer algoritmo', 'Saber qué es un programa, cómo se escribe uno en PSeInt y cómo se ejecuta.', [
       S('Qué es un programa', ['Un programa es una lista de instrucciones que la computadora sigue en orden, de arriba abajo, una por una. Programar es escribir esas instrucciones sin ambigüedad: la computadora hace exactamente lo que dices, ni más ni menos.', 'Un algoritmo es esa lista de pasos para resolver un problema. PSeInt se llama así porque es un «pseudo intérprete»: entiende pseudocódigo en español.']),
@@ -65,8 +66,8 @@ const ps = {
     C('leer', 'Pedir datos: Leer', 'Pedir datos al usuario y usarlos en el algoritmo.', [
       S('Leer', ['Leer detiene el algoritmo hasta que el usuario escribe un valor y pulsa Enter; ese valor se guarda en la variable. Antes de Leer, muestra un mensaje para que sepa qué escribir.'],
         E('Definir edad Como Entero\nEscribir "¿Cuántos años tienes?"\nLeer edad\nEscribir "El año que viene tendrás ", edad + 1', 'En el Dojo, el dato se pone en «Datos» (uno por línea).', [20])),
-      S('Leer varios datos', ['Puedes leer varias variables, una después de otra.'],
-        E('Definir a, b Como Entero\nLeer a\nLeer b\nEscribir "Suma: ", a + b', '', [4, 6])),
+      S('Leer varios datos', ['Leer a, b toma dos datos en el orden de las variables. En el Dojo prepara cada valor en una línea de entrada.'],
+        E('Definir a, b Como Entero\nLeer a, b\nEscribir "Suma: ", a + b', '', [4, 6])),
       S('Textos', ['Para leer un nombre, declara la variable como Caracter.'],
         E('Definir nombre Como Caracter\nLeer nombre\nEscribir "Hola, ", nombre', '', ['Ana']))
     ], [W('Leer', 'Espera a que el usuario escriba y lo guarda en la variable.', 'Leer edad'), W('Escribir (antes de Leer)', 'El mensaje que dice qué hay que escribir.', 'Escribir "Precio:"')],
@@ -81,8 +82,8 @@ const ps = {
         E('Leer nota\nSi nota >= 9 Entonces\n    Escribir "sobresaliente"\nSiNo\n    Si nota >= 5 Entonces\n        Escribir "aprobado"\n    SiNo\n        Escribir "suspendido"\n    FinSi\nFinSi', '', [6])),
       S('Y, O, NO', ['Y: las dos condiciones deben cumplirse. O: basta con una. NO: invierte la condición.'],
         E('Leer edad\nSi edad >= 13 Y edad <= 17 Entonces\n    Escribir "adolescente"\nSiNo\n    Escribir "no adolescente"\nFinSi', '', [15])),
-      S('Segun', ['Segun elige entre valores concretos de una variable, como un menú. De Otro Modo es para el resto de casos.'],
-        E('Leer opcion\nSegun opcion Hacer\n    1: Escribir "Jugar"\n    2: Escribir "Salir"\n    De Otro Modo: Escribir "Opción no válida"\nFinSegun', '', [2]))
+      S('Segun', ['Segun elige entre valores concretos de una variable, como un menú. Separa con comas los valores que comparten una acción. De Otro Modo cubre las demás opciones.'],
+        E('Definir opcion Como Entero\nLeer opcion\nSegun opcion Hacer\n    1, 2: Escribir "Jugar"\n    3: Escribir "Salir"\n    De Otro Modo: Escribir "Opción no válida"\nFinSegun', 'Prueba también con 3 y 9.', [2]))
     ], [W('Si … Entonces', 'Empieza una decisión.', 'Si x > 0 Entonces'), W('SiNo', 'El camino si la condición es falsa.', 'SiNo'), W('FinSi', 'Cierra el Si.', 'FinSi'), W('= <> < > <= >=', 'Comparaciones: igual, distinto, menor, mayor, menor o igual, mayor o igual.', 'Si a <> b Entonces'), W('Y / O / NO', 'Unen o invierten condiciones.', 'Si a > 0 Y b > 0 Entonces'), W('Segun … Hacer', 'Elige un caso según el valor de una variable.', 'Segun dia Hacer'), W('De Otro Modo', 'En Segun: cualquier otro valor.', 'De Otro Modo: Escribir "?"'), W('FinSegun', 'Cierra el Segun.', 'FinSegun')],
     [X('«Falta FinSi»', 'Cada Si necesita su FinSi.', 'Cuenta los Si y los FinSi: deben ser los mismos.'), X('Nunca entra en el Si', 'La condición está al revés (< en vez de >).', 'Prueba la condición con un ejemplo a mano.'), X('Entra en los dos casos', 'Pusiste dos Si separados en vez de Si … SiNo.', 'Usa SiNo cuando los casos se excluyen.')], 'decisiones'),
 
@@ -107,10 +108,10 @@ const ps = {
       S('Bucles dentro de bucles', ['Un Para dentro de otro: por cada vuelta del de fuera, el de dentro hace todas las suyas.'],
         E('Para fila <- 1 Hasta 3 Hacer\n    linea <- ""\n    Para col <- 1 Hasta fila Hacer\n        linea <- linea + "*"\n    FinPara\n    Escribir linea\nFinPara'))
     ], [W('Para … <- … Hasta … Hacer', 'Repite contando desde un valor hasta otro.', 'Para i <- 1 Hasta 10 Hacer'), W('Con Paso', 'Cuánto suma la variable en cada vuelta.', 'Con Paso 2'), W('FinPara', 'Cierra el Para.', 'FinPara')],
-    [X('Hace una vuelta de menos o de más', 'Confundiste el inicio o el final (0 o 1, < o <=).', 'Cuenta las vueltas a mano con un caso pequeño.'), X('Hacia atrás no entra nunca', 'Sin «Con Paso», el Para suma 1: si empieza por encima del final, no da ninguna vuelta. El Dojo te avisa cuando lo ve.', 'Para contar hacia atrás: Para i <- 5 Hasta 1 Con Paso -1 Hacer')], 'para'),
+    [X('Hace una vuelta de menos o de más', 'Confundiste el inicio o el final (0 o 1, < o <=).', 'Cuenta las vueltas a mano con un caso pequeño.'), X('En el Dojo el Para descendente no entra', 'Sin «Con Paso», el Dojo suma 1. Algunos perfiles de PSeInt pueden deducir un paso negativo.', 'Especifica la dirección: Para i <- 5 Hasta 1 Con Paso -1 Hacer')], 'para'),
 
     C('arreglos', 'Arreglos (Dimension)', 'Guardar muchos datos en una sola variable y recorrerlos.', [
-      S('Qué es un arreglo', ['Un arreglo es una fila de cajas con un solo nombre. Con Dimension dices cuántas cajas tiene. Cada caja se usa con su posición entre corchetes. En PSeInt, la primera posición es la 1.'],
+      S('Qué es un arreglo', ['Un arreglo es una fila de cajas con un solo nombre. Con Dimension dices cuántas cajas tiene. Cada caja se usa con su posición entre corchetes. Aquí la primera posición es 1; en PSeInt la base depende del perfil.'],
         E('Dimension notas[3]\nnotas[1] <- 7\nnotas[2] <- 9\nnotas[3] <- 5\nEscribir notas[2]')),
       S('Recorrer con Para', ['Para leer, mostrar o sumar todas las posiciones se usa un Para de 1 hasta el tamaño.'],
         E('Dimension a[4]\nsuma <- 0\nPara i <- 1 Hasta 4 Hacer\n    Leer a[i]\n    suma <- suma + a[i]\nFinPara\nEscribir "Suma: ", suma', '', [3, 8, 1, 4])),
@@ -118,33 +119,41 @@ const ps = {
         E('Dimension a[5]\nPara i <- 1 Hasta 5 Hacer\n    Leer a[i]\nFinPara\nmayor <- a[1]\nPara i <- 2 Hasta 5 Hacer\n    Si a[i] > mayor Entonces\n        mayor <- a[i]\n    FinSi\nFinPara\nEscribir "Mayor: ", mayor', '', [4, 9, 2, 7, 5])),
       S('Matrices (dos dimensiones)', ['Una matriz es una tabla: filas y columnas. Dimension m[2,3] crea 2 filas de 3 columnas, y m[fila, columna] es una casilla. Se recorre con un Para dentro de otro.'],
         E('Dimension m[2,3]\nPara f <- 1 Hasta 2 Hacer\n    Para c <- 1 Hasta 3 Hacer\n        m[f,c] <- f * c\n        Escribir m[f,c], " " Sin Saltar\n    FinPara\n    Escribir ""\nFinPara')),
-      S('Matriz + Leer + Si: el ejercicio típico de clase', ['Se juntan tres cosas que ya sabes: dos Para recorren la matriz (i las filas, j las columnas), Leer guarda cada número en su casilla matriz[i,j] y un Si decide qué mostrar. Con MOD 2 se sabe si es par: si el resto de dividir entre 2 es 0, es par; si es 1, es impar.', 'El orden de cada vuelta es siempre el mismo: pedir el dato → guardarlo en matriz[i,j] → evaluar la condición → mostrar el resultado. Fíjate en que «Entonces» puede ir al final de la línea del Si o en la línea de abajo: PSeInt acepta las dos.'],
+      S('Sumar cada fila', 'Reinicia el acumulador al empezar cada fila. Tras el ciclo interior, el acumulador contiene el total de una sola fila.',
+        E('Definir m, fila, columna, suma Como Entero\nDimension m[2,3]\nPara fila <- 1 Hasta 2 Hacer\n    suma <- 0\n    Para columna <- 1 Hasta 3 Hacer\n        Leer m[fila,columna]\n        suma <- suma + m[fila,columna]\n    FinPara\n    Escribir "Fila ", fila, ": ", suma\nFinPara', '', [1, 2, 3, 4, 5, 6])),
+      S('Matriz + Leer + Si: el ejercicio típico de clase', ['Se juntan tres cosas que ya sabes: dos Para recorren la matriz (i las filas, j las columnas), Leer guarda cada número en su casilla matriz[i,j] y un Si decide qué mostrar. El entero es par cuando MOD 2 da 0; cualquier otro resto indica que es impar.', 'El orden de cada vuelta es pedir el dato, guardarlo en matriz[i,j], evaluar la condición y mostrar el resultado. Escribe Entonces al final de la cabecera para que sea más fácil llevar el ejemplo a otro perfil.'],
         E('Algoritmo ParesEImpares\n    Definir matriz Como Entero\n    Definir i, j Como Entero\n    Dimension matriz[2,2]\n    Para i <- 1 Hasta 2 Hacer\n        Para j <- 1 Hasta 2 Hacer\n            Escribir "Ingrese un número:"\n            Leer matriz[i,j]\n            Si matriz[i,j] MOD 2 = 0 Entonces\n                Escribir matriz[i,j], " es par"\n            SiNo\n                Escribir matriz[i,j], " es impar"\n            FinSi\n        FinPara\n    FinPara\nFinAlgoritmo', 'Pruébalo con «Ver paso a paso»: verás cómo i y j cambian y en qué casilla cae cada número.', [4, 7, 10, 3])),
       S('Cómo te evalúan (rúbrica de 5 puntos)', ['1) Declaración y dimensionamiento: Definir las variables y Dimension con el tamaño correcto (matriz[2,2]). 2) Uso correcto de ciclos: dos Para, uno para las filas (i) y otro dentro para las columnas (j). 3) Almacenamiento de datos: Leer matriz[i,j] guarda cada dato en su casilla. 4) Uso correcto de condicionales: Si … SiNo solo cuando el ejercicio pide decidir algo. 5) Resultado y funcionamiento: el programa hace lo que pide el enunciado.', 'Los ejercicios de abajo se corrigen solos con esta misma rúbrica: te dicen qué punto cumples y cuál te falta.']),
-      S('Para Cada', ['Para Cada x de a Hacer recorre todas las casillas del arreglo sin contar posiciones: en cada vuelta, x es una casilla. Si cambias x dentro, cambia la casilla. En una matriz recorre fila por fila.', 'Es cómodo para sumar o mostrar todo; cuando necesitas la posición (por ejemplo «la nota 3»), usa el Para de siempre.'],
-        E('Dimension a[4]\na[1] <- 3\na[2] <- 8\na[3] <- 1\na[4] <- 4\nsuma <- 0\nPara Cada x de a Hacer\n    suma <- suma + x\nFinPara\nEscribir "Suma: ", suma'))
-    ], [W('Dimension nombre[n]', 'Crea un arreglo de n posiciones.', 'Dimension edades[10]'), W('Dimension m[f,c]', 'Crea una matriz de f filas y c columnas.', 'Dimension tabla[3,4]'), W('Para Cada x de a Hacer', 'Recorre todas las casillas del arreglo; x es la casilla de cada vuelta.', 'Para Cada n de notas Hacer'), W('nombre[i]', 'La caja de la posición i (en PSeInt, de 1 a n).', 'edades[1] <- 20'), W('índice', 'El número de posición dentro del arreglo.', 'a[i]')],
-    [X('«Índice fuera de rango»', 'Usaste una posición que no existe (0 o mayor que el tamaño).', 'En PSeInt las posiciones van de 1 a n.'), X('Se usa el arreglo sin Dimension', 'Hay que crearlo antes.', 'Pon Dimension al principio.')], 'arreglos'),
+      S('Para Cada', ['En los perfiles que admiten Para Cada, puedes recorrer un arreglo sin contar posiciones. El Dojo también admite el recorrido de una matriz fila por fila.', 'Usa un Para con índice cuando necesites la posición de una casilla o cuando el perfil de tu curso pida la sintaxis habitual con índices.'],
+        E('Dimension a[4]\na[1] <- 3\na[2] <- 8\na[3] <- 1\na[4] <- 4\nsuma <- 0\nPara Cada x de a Hacer\n    suma <- suma + x\nFinPara\nEscribir "Suma: ", suma')),
+      S('Buscar una posición', 'La búsqueda lineal compara cada posición con el dato buscado. El 0 señala ausencia en este ejemplo porque las posiciones válidas empiezan en 1.',
+        E('Definir datos, i, pos, buscado Como Entero\nDimension datos[3]\nLeer datos[1], datos[2], datos[3], buscado\npos <- 0\nPara i <- 1 Hasta 3 Hacer\n    Si datos[i] = buscado Y pos = 0 Entonces\n        pos <- i\n    FinSi\nFinPara\nEscribir "Primera posición (0 si falta): ", pos', '', [8, 5, 5, 5])),
+      S('Ordenar por selección', 'En cada vuelta selecciona la posición del menor valor de la parte pendiente. Usa una variable auxiliar para intercambiarlo con el primer dato de esa parte.',
+        E('Definir datos, i, j, menor, aux Como Entero\nDimension datos[4]\nLeer datos[1], datos[2], datos[3], datos[4]\nPara i <- 1 Hasta 3 Hacer\n    menor <- i\n    Para j <- i + 1 Hasta 4 Hacer\n        Si datos[j] < datos[menor] Entonces\n            menor <- j\n        FinSi\n    FinPara\n    aux <- datos[i]\n    datos[i] <- datos[menor]\n    datos[menor] <- aux\nFinPara\nPara i <- 1 Hasta 4 Hacer\n    Escribir datos[i]\nFinPara', 'Prueba también con números repetidos y negativos.', [8, -2, 5, 5]))
+    ], [W('Dimension nombre[n]', 'Crea un arreglo de n posiciones.', 'Dimension edades[10]'), W('Dimension m[f,c]', 'Crea una matriz de f filas y c columnas.', 'Dimension tabla[3,4]'), W('Para Cada x de a Hacer', 'Recorre las casillas en perfiles que admiten esta sintaxis.', 'Para Cada n de notas Hacer'), W('nombre[i]', 'La casilla en la posición i.', 'edades[1] <- 20'), W('índice', 'El número de posición dentro del arreglo.', 'a[i]')],
+    [X('«Índice fuera de rango»', 'Usaste una posición que no existe.', 'Con base 1, recorre de 1 a n.'), X('Se usa el arreglo sin Dimension', 'Hay que crearlo antes.', 'Pon Dimension al principio.')], 'arreglos'),
 
     C('funciones', 'Funciones y SubProcesos', 'Partir el algoritmo en funciones que reciben datos y devuelven resultados.', [
       S('Función que devuelve un valor', ['Una función es un algoritmo pequeño con nombre que puedes usar muchas veces. Se escribe FUERA del Algoritmo, antes. La variable de antes del <- es la que se devuelve.'],
         E('Funcion r <- doble(n)\n    r <- n * 2\nFinFuncion\n\nAlgoritmo principal\n    Escribir doble(5)\n    Escribir doble(21)\nFinAlgoritmo')),
       S('Parámetros', ['Los datos que recibe van entre paréntesis, separados por comas. Al llamarla, pones los valores en el mismo orden.'],
         E('Funcion m <- mayor(a, b)\n    Si a > b Entonces\n        m <- a\n    SiNo\n        m <- b\n    FinSi\nFinFuncion\n\nAlgoritmo principal\n    Escribir mayor(4, 9)\nFinAlgoritmo')),
-      S('SubProceso (no devuelve nada)', ['Un SubProceso hace algo (por ejemplo, mostrar) pero no devuelve un valor.'],
-        E('SubProceso saludar(nombre)\n    Escribir "Hola, ", nombre\nFinSubProceso\n\nAlgoritmo principal\n    saludar("Ana")\n    saludar("Leo")\nFinAlgoritmo'))
-    ], [W('Funcion r <- nombre(parámetros)', 'Declara una función; r es lo que devuelve.', 'Funcion s <- suma(a, b)'), W('FinFuncion', 'Cierra la función.', 'FinFuncion'), W('SubProceso / FinSubProceso', 'Función que no devuelve valor.', 'SubProceso mostrar(x)'), W('parámetro', 'Dato que recibe la función.', 'doble(n): n es el parámetro'), W('llamar', 'Usar la función escribiendo su nombre y los valores.', 'Escribir doble(3)')],
+      S('SubProceso sin valor de retorno', ['Un SubProceso declarado sin variable de retorno realiza una acción, por ejemplo mostrar un saludo. También puedes declarar un SubProceso con variable de retorno.'],
+        E('SubProceso saludar(nombre)\n    Escribir "Hola, ", nombre\nFinSubProceso\n\nAlgoritmo principal\n    saludar("Ana")\n    saludar("Leo")\nFinAlgoritmo')),
+      S('Parámetros por referencia', 'Un parámetro escalar por referencia permite actualizar la variable del algoritmo que hizo la llamada. Pasa una variable como argumento para que haya dónde guardar el cambio.',
+        E('Funcion suma <- Actualizar(total Por Referencia, cantidad)\n    total <- total + cantidad\n    suma <- total\nFinFuncion\n\nAlgoritmo Principal\n    Definir acumulado, nuevo Como Entero\n    acumulado <- 4\n    nuevo <- Actualizar(acumulado, 3)\n    Escribir nuevo, " / ", acumulado\nFinAlgoritmo'))
+    ], [W('Funcion r <- nombre(parámetros)', 'Declara una función; r es lo que devuelve.', 'Funcion s <- suma(a, b)'), W('FinFuncion', 'Cierra la función.', 'FinFuncion'), W('SubProceso / FinSubProceso', 'Declara y cierra un subproceso.', 'SubProceso mostrar(x)'), W('Por Referencia', 'Permite modificar el dato original desde una función o subproceso.', 'SubProceso sumarUno(n Por Referencia)'), W('parámetro', 'Dato que recibe la función.', 'doble(n): n es el parámetro'), W('llamar', 'Usar la función escribiendo su nombre y los valores.', 'Escribir doble(3)')],
     [X('La función no devuelve nada', 'No asignaste valor a la variable de retorno.', 'Dentro, haz r <- … antes de FinFuncion.'), X('La función está dentro del Algoritmo', 'Las funciones van fuera, antes del Algoritmo.', 'Muévela arriba.')], 'funciones'),
 
     C('texto', 'Trabajar con texto', 'Medir, cortar, unir y transformar textos.', [
-      S('Longitud y Subcadena', ['Longitud(s) dice cuántos caracteres tiene. Subcadena(s, desde, hasta) saca un trozo (las posiciones empiezan en 1).'],
+      S('Longitud y Subcadena', ['Longitud(s) cuenta los caracteres. Subcadena(s, desde, hasta) incluye las dos posiciones del trozo. Estos ejemplos usan índices desde 1, como el Dojo.'],
         E('s <- "programar"\nEscribir Longitud(s)\nEscribir Subcadena(s, 1, 3)')),
-      S('Mayúsculas, minúsculas y unir', ['Mayusculas(s) y Minusculas(s) cambian las letras. Concatenar(a, b) une dos textos (también vale a + b).'],
+      S('Mayúsculas, minúsculas y unir', ['Mayusculas(s) y Minusculas(s) devuelven el texto transformado. Concatenar(a, b) une dos textos; la sintaxis flexible también puede admitir a + b.'],
         E('s <- "Hola"\nEscribir Mayusculas(s)\nEscribir Minusculas(s)\nEscribir Concatenar(s, " mundo")')),
       S('Recorrer letra a letra', ['Con un Para de 1 a Longitud(s) y Subcadena(s, i, i) obtienes cada letra.'],
         E('Leer s\nvocales <- 0\nPara i <- 1 Hasta Longitud(s) Hacer\n    l <- Subcadena(s, i, i)\n    Si l = "a" O l = "e" O l = "i" O l = "o" O l = "u" Entonces\n        vocales <- vocales + 1\n    FinSi\nFinPara\nEscribir "Vocales: ", vocales', '', ['murcielago'])),
       S('Números y textos', ['ConvertirANumero("7") pasa un texto a número; ConvertirATexto(7) hace lo contrario.'],
-        E('Escribir ConvertirANumero("7") + 1\nEscribir ConvertirATexto(5) + "0"'))
+        E('Escribir ConvertirANumero("7") + 1\nEscribir Concatenar(ConvertirATexto(5), "0")'))
     ], [W('Longitud(s)', 'Número de caracteres de un texto.', 'Longitud("hola") (da 4)'), W('Subcadena(s, i, j)', 'Trozo del texto de la posición i a la j.', 'Subcadena("hola", 2, 3) (da "ol")'), W('Mayusculas(s) / Minusculas(s)', 'Pasa a mayúsculas o minúsculas.', 'Mayusculas("hola")'), W('Concatenar(a, b)', 'Une dos textos.', 'Concatenar("ho", "la")'), W('ConvertirANumero / ConvertirATexto', 'Convierte entre texto y número.', 'ConvertirANumero("12")')],
     [X('Subcadena saca otra cosa', 'Las posiciones empiezan en 1, no en 0.', 'La primera letra es Subcadena(s, 1, 1).'), X('No coincide una comparación de letras', 'Mayúsculas y minúsculas son distintas: "A" no es "a".', 'Pasa todo a minúsculas antes de comparar.')], 'texto'),
 
@@ -196,13 +205,13 @@ const py = {
     [X('NameError: name … is not defined', 'Usaste una variable antes de crearla o la escribiste distinto.', 'Revisa el nombre exacto (mayúsculas incluidas).'), X('true con minúscula', 'En Python es True y False, con mayúscula.', 'listo = True')], 'variables'),
 
     C('operaciones', 'Operaciones', 'Calcular con +, -, *, /, //, %, ** y funciones como round o abs.', [
-      S('Operadores', ['+ - * como siempre. / divide con decimales. // es la división entera. % es el resto. ** es la potencia. El orden: ** primero, luego * / // %, luego + -.'],
-        E('print(7 / 2)\nprint(7 // 2)\nprint(7 % 2)\nprint(2 ** 3)\nprint(2 + 3 * 4)')),
+      S('Operadores', ['+ - * como siempre. / devuelve un float. // redondea el cociente hacia abajo, por eso -7 // 2 da -4. % da el resto. ** es la potencia. Multiplicación y división van antes que suma y resta.'],
+        E('print(7 / 2)\nprint(7 // 2, -7 // 2)\nprint(7 % 2)\nprint(2 ** 3)\nprint(2 + 3 * 4)')),
       S('Funciones útiles', ['round(x, n) redondea a n decimales; abs(x) es el valor absoluto; max y min dan el mayor y el menor.'],
         E('print(round(3.14159, 2))\nprint(abs(-5))\nprint(max(3, 9, 4), min(3, 9, 4))')),
       S('Texto y números', ['Con textos, + une y * repite. Pero no puedes sumar un texto con un número: hay que convertir con str().'],
         E('print("ja" * 3)\nprint("Tengo " + str(5) + " años")'))
-    ], [W('/', 'División con decimales.', '7 / 2 (da 3.5)'), W('//', 'División entera.', '7 // 2 (da 3)'), W('%', 'Resto.', '17 % 5 (da 2)'), W('**', 'Potencia.', '2 ** 10'), W('round(x, n)', 'Redondea a n decimales.', 'round(2.567, 1)'), W('abs / max / min', 'Valor absoluto, mayor y menor.', 'max(a, b)'), W('str(x)', 'Convierte a texto.', 'str(5)')],
+    ], [W('/', 'División que devuelve un float.', '7 / 2 (da 3.5)'), W('//', 'División hacia abajo.', '-7 // 2 (da -4)'), W('%', 'Resto.', '17 % 5 (da 2)'), W('**', 'Potencia.', '2 ** 10'), W('round(x, n)', 'Redondea a n decimales.', 'round(2.567, 1)'), W('abs / max / min', 'Valor absoluto, mayor y menor.', 'max(a, b)'), W('str(x)', 'Convierte a texto.', 'str(5)')],
     [X('TypeError: can only concatenate str (not "int") to str', 'Intentaste sumar texto y número.', 'Convierte: "Edad: " + str(edad), o usa una f-string.'), X('Sale 3.0 en vez de 3', '/ siempre da float.', 'Usa // para división entera.')], 'operaciones'),
 
     C('leer', 'Pedir datos: input', 'Leer lo que escribe el usuario y convertirlo a número.', [
@@ -291,9 +300,9 @@ const cpp = {
   intro: 'C++ es un lenguaje rápido y potente: se usa en videojuegos, motores gráficos, sistemas y competiciones de programación. Es más estricto que Python: cada variable tiene un tipo que se declara, las instrucciones terminan en punto y coma y los bloques van entre llaves { }.',
   capitulos: [
     C('empezar', 'Qué es C++ y tu primer programa', 'Entender la estructura mínima de un programa en C++ y cómo se compila.', [
-      S('La estructura mínima', ['Todo programa de C++ tiene esta forma. #include <iostream> trae las herramientas para mostrar y leer. using namespace std; te ahorra escribir std:: delante de cout. int main() { … } es donde empieza el programa. return 0; dice que terminó bien.'],
+      S('La estructura mínima', ['Un programa de consola inicia su código principal en main. #include <iostream> declara las herramientas de entrada y salida. Puedes escribir std::cout o traer los nombres de std con using namespace std;. return 0; indica que el programa terminó correctamente.'],
         E('#include <iostream>\nusing namespace std;\n\nint main() {\n    cout << "Hola, mundo" << endl;\n    return 0;\n}')),
-      S('Cómo se ejecuta', ['C++ se COMPILA: un programa (el compilador, como g++) traduce tu código a un ejecutable, y luego lo ejecutas. En Code::Blocks o Dev-C++ es el botón «Compilar y ejecutar» (F9). En VS Code necesitas instalar un compilador. En el Dojo: «Ejecutar».', 'En los ejemplos de esta guía, a partir de ahora, verás solo lo de dentro de main: el Dojo pone el resto. En tu evaluación escribe siempre el programa completo.']),
+      S('Cómo se ejecuta', ['C++ se COMPILA: un programa como g++ traduce tu código a un ejecutable. En el Dojo puedes usar «Ejecutar» para interpretar los ejemplos y seguirlos paso a paso.', 'Cuando un ejemplo trae solo el cuerpo de main, el Dojo lo envuelve para ejecutarlo. Si lo llevas a un compilador, escribe el programa completo con sus cabeceras.']),
       S('Punto y coma, llaves y comentarios', ['Cada instrucción termina en ;. Las llaves { } agrupan instrucciones en bloques. Los comentarios empiezan con // (una línea) o van entre /* y */ (varias).'],
         E('// comentario de una línea\ncout << "Uno" << endl; /* comentario */\ncout << "Dos" << endl;'))
     ], [W('#include <iostream>', 'Trae cout y cin (mostrar y leer).', '#include <iostream>'), W('using namespace std;', 'Permite escribir cout en vez de std::cout.', 'using namespace std;'), W('int main() { … }', 'La función principal: el programa empieza aquí.', 'int main() {'), W('return 0;', 'Termina main indicando que todo fue bien.', 'return 0;'), W(';', 'Fin de cada instrucción.', 'int x = 5;'), W('{ }', 'Abren y cierran un bloque.', 'if (x > 0) { … }'), W('// y /* */', 'Comentarios.', '// nota')],
@@ -337,7 +346,7 @@ const cpp = {
       S('Textos con espacios: getline', ['cin >> s lee solo hasta el primer espacio. Para una línea entera usa getline(cin, s).'],
         E('string nombre;\ngetline(cin, nombre);\ncout << "Hola, " << nombre << endl;', '', ['Ana María']))
     ], [W('cin', 'La entrada por teclado.', 'cin >> x;'), W('>>', 'Guarda lo leído en la variable.', 'cin >> a >> b;'), W('getline(cin, s)', 'Lee una línea entera (con espacios).', 'getline(cin, frase);')],
-    [X('Solo lee la primera palabra', 'cin >> s se para en el espacio.', 'Usa getline(cin, s).'), X('Lee basura', 'El tipo de la variable no coincide con lo escrito.', 'int para enteros, double para decimales.')], 'leer'),
+    [X('Solo lee la primera palabra', 'cin >> s se para en el espacio.', 'Usa getline(cin, s).'), X('Dejan de leerse datos tras una entrada inválida', 'En C++ compilado, cin queda en estado de error. El Dojo señala el dato inválido.', 'En el Dojo corrige la entrada. En C++ compilado puedes comprobar if (cin >> dato) antes de usar dato.')], 'leer'),
 
     C('decisiones', 'Decisiones: if, else, switch', 'Elegir con if, else if, else, operadores lógicos y switch.', [
       S('if y else', ['La condición va entre paréntesis y el bloque entre llaves. Comparaciones: == igual, != distinto, <, >, <=, >=.'],
@@ -490,6 +499,153 @@ function corrigeMatriz(ej, codigo, M) {
   ];
   return { ok: funciona && rubrica.every(x => x.ok), resultados, rubrica, puntos: rubrica.filter(x => x.ok).length };
 }
+
+py.capitulos.push(
+  nivel('intermedio', C('diccionarios', 'Diccionarios a fondo', 'Consultar, actualizar y recorrer datos por clave.', [
+    S('Búsqueda con un valor por defecto', 'Cada clave identifica un valor. Usa los corchetes cuando la clave deba existir y get cuando su ausencia sea normal.',
+      E('stock = {"pan": 3, "leche": 2}\nstock["pan"] += 1\nprint(stock["pan"], stock.get("arroz", 0))')),
+    S('Recorrer claves y valores', 'items() entrega pares. El for puede descomponer cada par en dos variables. Recorre las entradas para mostrar un inventario.',
+      E('stock = {"pan": 4, "leche": 2}\nfor producto, cantidad in stock.items():\n    print(producto, cantidad)')),
+    S('Práctica de inventario', 'Añade arroz con cantidad 5, vende una unidad y muestra el total de las cantidades. Comprueba también una clave ausente.')
+  ], [W('get', 'Devuelve el valor o un valor alternativo si la clave falta.', 'stock.get("arroz", 0)'), W('items', 'Permite recorrer las parejas clave y valor.', 'for k, v in stock.items():')],
+  [X('KeyError al consultar una clave', 'La clave consultada no existe.', 'Comprueba clave in stock o usa get.'), X('TypeError con una lista como clave', 'Una lista se puede modificar.', 'Usa una tupla con elementos inmutables.')], 'arreglos')),
+  nivel('intermedio', C('tuplas-conjuntos', 'Tuplas y conjuntos', 'Elegir entre una secuencia fija y una colección de elementos únicos.', [
+    S('Agrupar valores con una tupla', 'La posición importa y los elementos no se pueden sustituir. Con un único elemento, escribe la coma final para formar una tupla.',
+      E('punto = (3, 5)\nx, y = punto\nprint(x + y, (x,))')),
+    S('Comparar colecciones', 'El conjunto elimina duplicados. Usa | para unir, & para obtener lo común y - para conservar solo lo que aparece a la izquierda.',
+      E('a = {1, 2, 2}\nb = {2, 3}\na.add(4)\na.remove(1)\nprint(4 in a, sorted(a | b), sorted(a & b), sorted(a - b))')),
+    S('Práctica de asistencia', 'Construye dos conjuntos con nombres, calcula quién asistió ambos días y muestra el resultado en orden alfabético.')
+  ], [W('set()', 'Crea un conjunto vacío o convierte un iterable en conjunto.', 'set([2, 2, 3])'), W('in', 'Comprueba si el elemento pertenece al conjunto.', '2 in a')],
+  [X('El vacío creado con {} no admite add', 'Las llaves vacías crean un diccionario.', 'Escribe set().'), X('remove produce KeyError', 'El elemento ya no está en el conjunto.', 'Usa discard cuando la ausencia sea normal.')], 'arreglos')),
+  nivel('intermedio', C('excepciones', 'Errores y excepciones', 'Recuperarse de fallos previstos y limpiar el estado al salir.', [
+    S('Captura específica', 'El bloque try contiene la conversión que puede fallar. except ValueError toma el control cuando el texto no representa un entero.',
+      E('try:\n    edad = int(input())\nexcept ValueError:\n    print("Escribe un entero")\nelse:\n    print("Edad:", edad)\nfinally:\n    print("Intento terminado")', 'Cambia la entrada a 18 para recorrer else.', ['hola'])),
+    S('Validar con raise', 'Una función puede señalar que no recibió un dato válido. Una clase derivada de Exception da a ese fallo un tipo propio.',
+      E('class CupoError(Exception):\n    pass\n\ndef reservar(cupo):\n    if cupo <= 0:\n        raise CupoError("Sin cupo")\n    return cupo - 1\n\ntry:\n    reservar(0)\nexcept CupoError as error:\n    print(error)')),
+    S('Práctica de validación', 'Pide dos enteros, divide el primero por el segundo y escribe mensajes distintos para ValueError y ZeroDivisionError.')
+  ], [W('except', 'Captura una excepción del tipo indicado o de una subclase.', 'except ValueError as error:'), W('finally', 'Se ejecuta al salir del try, incluso cuando se propaga una excepción.', 'finally:')],
+  [X('Una excepción inesperada queda oculta', 'Se capturan todos los tipos indiscriminadamente.', 'Captura solo el fallo que sabes tratar.'), X('else no ejecuta la limpieza si hay un error', 'else se ejecuta al completar normalmente el try.', 'Pon la limpieza en finally.')], 'leer')),
+  nivel('intermedio', C('funciones-avanzadas', 'Funciones avanzadas', 'Combinar argumentos opcionales, funciones pequeñas y recursión.', [
+    S('Argumentos por nombre y valores por defecto', 'Un valor por defecto permite omitir un argumento. El nombre deja claro qué opción se está cambiando.',
+      E('def precio(base, unidades=1, descuento=0):\n    return base * unidades - descuento\n\nprint(precio(8), precio(8, descuento=3, unidades=4))')),
+    S('Funciones de una expresión y llamadas recursivas', 'Una lambda devuelve el valor de su expresión. Una función recursiva separa el caso base de la llamada con un problema menor.',
+      E('def producto(n):\n    if n <= 1:\n        return 1\n    return n * producto(n - 1)\n\ncalcula = lambda x: producto(x) + 1\nprint(calcula(4))')),
+    S('Práctica de parámetros y recursión', 'Escribe una suma de enteros desde 1 hasta n con caso base 0. Añade una función que reciba el límite por nombre.')
+  ], [W('lambda', 'Crea una función cuya expresión es el resultado.', 'lambda x: x * 2'), W('caso base', 'Devuelve un resultado sin volver a llamar a la función.', 'if n <= 1: return 1')],
+  [X('El parámetro recibe dos valores', 'Lo pasaste por posición y por nombre.', 'Elige una forma para ese parámetro.'), X('Hay demasiadas llamadas', 'El argumento recursivo no se acerca al caso base.', 'Comprueba que cada llamada reduzca el problema.')], 'funciones')),
+  nivel('intermedio', C('clases', 'Clases y objetos', 'Crear instancias con estado y operaciones propias.', [
+    S('Inicializar el estado', '__init__ recibe la instancia y guarda los datos que cada objeto debe conservar. Dos instancias tienen atributos independientes.',
+      E('class Cuenta:\n    def __init__(self, saldo):\n        self.saldo = saldo\n    def abonar(self, monto):\n        self.saldo += monto\n\na = Cuenta(10)\nb = Cuenta(1)\na.abonar(5)\nprint(a.saldo, b.saldo)')),
+    S('Representación en texto', '__str__ devuelve el texto que print y str usan para mostrar el objeto. Incluye los datos que permitan reconocer el estado.',
+      E('class Punto:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n    def __str__(self):\n        return f"({self.x}, {self.y})"\n\nprint(Punto(2, 7))')),
+    S('Práctica de estado independiente', 'Crea dos contadores, aumenta uno dos veces y usa __str__ para mostrar sus valores finales.')
+  ], [W('self', 'Nombre convencional del parámetro que recibe la instancia.', 'self.saldo'), W('__init__', 'Inicializa los atributos cuando se crea una instancia.', 'def __init__(self, saldo):')],
+  [X('El método recibe un argumento de más', 'Falta el parámetro que recibe la instancia.', 'Añade self como primer parámetro.'), X('No aparece el atributo en la instancia', 'Asignaste a una variable local.', 'Escribe self.atributo = valor.')], 'funciones')),
+  nivel('avanzado', C('herencia', 'Herencia y super()', 'Ampliar una clase y reutilizar el comportamiento heredado.', [
+    S('Heredar una operación', 'La clase derivada puede usar los métodos de la base. Al definir otra versión con el mismo nombre, la instancia emplea la versión derivada.',
+      E('class Aviso:\n    def mensaje(self):\n        return "Aviso"\n\nclass Urgente(Aviso):\n    def mensaje(self):\n        return super().mensaje() + ": urgente"\n\nprint(Urgente().mensaje())')),
+    S('Inicializar la parte heredada', 'Cuando la clase derivada define __init__, puede llamar al inicializador de la base para establecer sus atributos antes de agregar otros.',
+      E('class Persona:\n    def __init__(self, nombre):\n        self.nombre = nombre\n\nclass Alumno(Persona):\n    def __init__(self, nombre, curso):\n        super().__init__(nombre)\n        self.curso = curso\n\na = Alumno("Luz", "Python")\nprint(a.nombre, a.curso)')),
+    S('Práctica de especialización', 'Define un aviso con destinatario y una subclase que añada prioridad al resultado de mensaje().')
+  ], [W('class Derivada(Base)', 'Declara una clase que hereda de otra.', 'class Alumno(Persona):'), W('super()', 'Permite buscar métodos a partir de la clase base en una jerarquía simple.', 'super().__init__(nombre)')],
+  [X('Falta un atributo heredado', 'El inicializador de la clase derivada omitió el de la base.', 'Llama a super().__init__ con sus argumentos.'), X('El método se llama sin parar', 'La versión derivada se llamó a sí misma.', 'Usa super().metodo() para ejecutar la versión base.')], 'funciones')),
+  nivel('avanzado', C('orden-superior', 'Comprensiones y funciones de orden superior', 'Transformar colecciones y elegir criterios de ordenación.', [
+    S('Transformar y filtrar', 'Una comprensión toma los elementos que cumplen el filtro y calcula un resultado por cada uno. Aquí se conservan los índices originales.',
+      E('xs = [4, -3, 8]\nprint([(i, x * x) for i, x in enumerate(xs, start=1) if x > 0])')),
+    S('Alinear y ordenar datos', 'zip produce parejas hasta agotar el iterable más corto. key transforma cada elemento en el criterio que sorted, min o max compara.',
+      E('pares = list(zip(["Ana", "Luis", "Eva"], [7, 9, 8]))\npor_nota = lambda p: p[1]\nprint(sorted(pares, key=por_nota, reverse=True))\nprint(min(pares, key=por_nota), max(pares, key=por_nota))')),
+    S('Práctica de clasificación', 'Combina ciudades con temperaturas, filtra temperaturas negativas y muestra la ciudad más fría con min.')
+  ], [W('key', 'Función que calcula el criterio para un elemento.', 'key=lambda par: par[1]'), W('zip', 'Agrupa los elementos correspondientes de varios iterables.', 'zip(nombres, notas)')],
+  [X('Faltan parejas al final', 'Una de las colecciones se acaba antes.', 'Comprueba sus longitudes o usa zip con strict=True.'), X('key recibe un número', 'Llamaste a la función al pasarla como argumento.', 'Pasa su nombre sin paréntesis.')], 'arreglos')),
+  nivel('avanzado', C('algoritmos', 'Búsqueda binaria, ordenación y frecuencias', 'Reducir el espacio de búsqueda y resumir datos repetidos.', [
+    S('Búsqueda binaria', 'En una lista ordenada se puede descartar media región en cada vuelta. Los límites lo y hi son inclusivos, de modo que todavía queda una posición cuando lo == hi.',
+      E('def busca(xs, dato):\n    lo, hi = 0, len(xs) - 1\n    while lo <= hi:\n        medio = (lo + hi) // 2\n        if xs[medio] == dato:\n            return medio\n        if xs[medio] < dato:\n            lo = medio + 1\n        else:\n            hi = medio - 1\n    return -1\n\nxs = sorted([9, 4, 7, 2, 6])\nprint(busca(xs, 7), busca(xs, 3))')),
+    S('Contar y presentar frecuencias', 'Cada aparición incrementa la entrada de su clave. Para presentar primero la más frecuente, ordena las parejas por su recuento.',
+      E('f = {}\nfor palabra in ["rojo", "azul", "rojo"]:\n    f[palabra] = f.get(palabra, 0) + 1\nprint(sorted(f.items(), key=lambda p: p[1], reverse=True))')),
+    S('Práctica de casos límite', 'Ensaya la búsqueda con una lista vacía, una sola posición y objetivos menores o mayores que todos los datos.')
+  ], [W('búsqueda binaria', 'Descarta aproximadamente la mitad de la región en cada comparación.', '(lo + hi) // 2'), W('frecuencia', 'Número de apariciones de un elemento.', 'f[k] = f.get(k, 0) + 1')],
+  [X('La búsqueda omite un elemento presente', 'Los datos no están ordenados como espera la búsqueda.', 'Ordena primero o recorre linealmente.'), X('La búsqueda repite indefinidamente el mismo intervalo', 'Un límite se quedó en medio.', 'Descarta medio con +1 o -1.')], 'mientras')),
+  nivel('avanzado', C('proyecto-lecturas', 'Proyecto guiado: informe de lecturas', 'Validar registros, resumirlos por lector y ordenar un informe.', [
+    S('1. Modelar y validar una lectura', 'Guarda lector y páginas en un objeto. Comprueba que las páginas sean positivas en el punto donde creas el registro.',
+      E('class Lectura:\n    def __init__(self, lector, paginas):\n        if paginas <= 0:\n            raise ValueError("Páginas inválidas")\n        self.lector = lector\n        self.paginas = paginas\n\ntry:\n    print(Lectura("Eva", 25).paginas)\n    Lectura("Eva", 0)\nexcept ValueError as error:\n    print(error)')),
+    S('2. Acumular y presentar el informe', 'Conserva un total por lector y recorre las parejas ordenadas de mayor a menor. En el proyecto, toma los datos de los objetos del primer paso.',
+      E('registros = [("Eva", 25), ("Luis", 30), ("Eva", 10)]\ntotal = {}\nfor lector, paginas in registros:\n    total[lector] = total.get(lector, 0) + paginas\nfor lector, paginas in sorted(total.items(), key=lambda p: -p[1]):\n    print(lector, paginas)')),
+    S('3. Práctica de integración', 'Combina los pasos. Crea al menos tres lecturas válidas y una inválida, omite la inválida y comprueba que dos lecturas de Eva suman 35 páginas.')
+  ], [W('registro', 'Datos que describen una lectura individual.', 'Lectura("Eva", 25)'), W('acumulación', 'Combina varias lecturas en un total por persona.', 'total[lector] += paginas')],
+  [X('Un dato inválido cancela todo el informe', 'La captura rodea el procesamiento entero.', 'Captura el error al crear cada lectura.'), X('Solo se muestra la lectura más reciente', 'La asignación sustituye el total previo.', 'Suma al total de la clave.')], 'arreglos'))
+);
+
+function ejemploCpp(cabeceras, definiciones, cuerpo) {
+  return E(['iostream', ...cabeceras].map(n => '#include <' + n + '>').join('\n') +
+    '\nusing namespace std;\n' + definiciones + '\nint main() {\n' +
+    cuerpo.split('\n').map(l => '    ' + l).join('\n') + '\n}');
+}
+cpp.capitulos.push(
+  nivel('intermedio', C('struct', 'Struct y registros', 'Agrupar datos relacionados y recorrer una colección de registros.', [
+    S('Un tipo con varios campos', 'struct define un tipo. Los campos de este ejemplo son públicos y las llaves les dan valores en el orden de declaración.',
+      ejemploCpp([], 'struct Punto { int x; int y; };', 'Punto p{1, 2};\np.x = 4;\ncout << p.x << ", " << p.y << endl;')),
+    S('Un vector de registros', 'Cada elemento del vector conserva sus campos juntos. Una referencia const permite consultar el elemento sin copiarlo ni cambiarlo.',
+      ejemploCpp(['vector', 'string'], 'struct Nota { string nombre; int puntos; };', 'vector<Nota> notas{{"Ana", 7}, {"Luis", 9}};\nfor (const Nota& n : notas) {\n    cout << n.nombre << " " << n.puntos << endl;\n}')),
+    S('Práctica de registros', 'Crea un tipo Producto, guarda tres productos en un vector y muestra el nombre del que tenga mayor cantidad.')
+  ], [W('struct', 'Declara un tipo cuyos miembros son públicos por defecto.', 'struct Punto { int x; int y; };'), W('inicialización agregada', 'Da valores a los campos de un agregado en su orden de declaración.', 'Punto p{1, 2};')],
+  [X('Falta el punto y coma después del tipo', 'La llave solo cierra el cuerpo de la definición.', 'Escribe }; al final.'), X('Los campos reciben valores cruzados', 'Cambiaste el orden de los argumentos.', 'Compara la lista de valores con el orden de los campos.')], 'arreglos')),
+  nivel('intermedio', C('punteros', 'Referencias y punteros', 'Compartir datos sin copiarlos y comprobar si una dirección es utilizable.', [
+    S('Una referencia da otro nombre al mismo dato', 'El parámetro int& modifica la variable original del llamador. Un parámetro const int& puede leer ese mismo dato sin modificarlo.',
+      ejemploCpp([], 'void duplica(int& n) { n *= 2; }\nint lee(const int& n) { return n; }', 'int x = 5;\nint& alias = x;\nduplica(alias);\ncout << lee(x) << endl;')),
+    S('Un puntero guarda una dirección', '&dato obtiene la dirección. *p accede al dato y p->campo accede a un miembro. nullptr representa la ausencia de una dirección.',
+      ejemploCpp([], 'struct Punto { int x; int y; };', 'Punto origen{1, 2};\nPunto* p = nullptr;\np = &origen;\nif (p != nullptr) p->x = 7;\nint* px = &origen.x;\n*px += 1;\ncout << origen.x << endl;')),
+    S('Práctica de alias', 'Intercambia dos enteros con parámetros por referencia. Después prueba un puntero que puede ser nulo y consulta solo cuando tenga un destino válido.')
+  ], [W('&dato', 'Obtiene la dirección de una variable o campo.', 'int* p = &x;'), W('*p', 'Accede al objeto apuntado.', '*p = 7;'), W('nullptr', 'Valor que indica que el puntero no apunta a ningún objeto.', 'int* p = nullptr;')],
+  [X('El programa falla al usar *p', 'p era nullptr o el objeto ya no existe.', 'Comprueba el puntero y respeta la vida del objeto.'), X('Una referencia const no permite escribir', 'El parámetro concede acceso de lectura.', 'Usa una referencia modificable si la operación debe cambiar el dato.')], 'funciones')),
+  nivel('intermedio', C('encapsulacion', 'Clases y encapsulación', 'Proteger el estado y exponer operaciones públicas que lo mantienen válido.', [
+    S('Separar interfaz y estado', 'Los campos privados solo se usan desde operaciones autorizadas de la clase. El método público puede comprobar el valor antes de guardarlo.',
+      ejemploCpp([], 'class Cuenta {\nprivate:\n    int saldo = 0;\npublic:\n    void abona(int monto) { if (monto > 0) saldo += monto; }\n    int total() const { return saldo; }\n};', 'Cuenta c;\nc.abona(8);\nc.abona(-2);\ncout << c.total() << endl;')),
+    S('El objeto actual y las consultas const', 'this apunta a la instancia del método. Úsalo para distinguir el campo de un parámetro del mismo nombre. const al final del método permite llamarlo sobre un objeto const.',
+      ejemploCpp([], 'class Nivel {\n    int valor = 0;\npublic:\n    void cambia(int valor) { this->valor = valor; }\n    int consulta() const { return this->valor; }\n};\nint lee(const Nivel& n) { return n.consulta(); }', 'Nivel n;\nn.cambia(3);\ncout << lee(n) << endl;')),
+    S('Práctica de encapsulación', 'Implementa un contador con un campo privado y operaciones públicas para aumentar y consultar el total.')
+  ], [W('private', 'Restringe el acceso a un miembro.', 'private: int saldo;'), W('public', 'Hace accesible un miembro desde fuera de la clase.', 'public: int total() const;'), W('this', 'Puntero al objeto que recibe la llamada.', 'this->valor')],
+  [X('El campo es privado', 'La llamada intenta usarlo fuera de la clase.', 'Define o usa un método público.'), X('El método exige un objeto modificable', 'La consulta se declaró sin const.', 'Si solo lee el estado, añade const después de sus parámetros.')], 'funciones')),
+  nivel('intermedio', C('constructores', 'Constructores y listas de inicialización', 'Crear objetos cuyos campos ya tienen valores válidos al entrar al constructor.', [
+    S('Un constructor recibe el estado inicial', 'Tiene el nombre de la clase y carece de tipo de retorno. La lista después de los dos puntos inicializa miembros antes del cuerpo.',
+      ejemploCpp([], 'class Medida {\n    int valor;\npublic:\n    Medida(int n) : valor(n) {}\n    int lee() const { return valor; }\n};', 'Medida m{12};\ncout << m.lee() << endl;')),
+    S('Valores constantes y orden de declaración', 'Inicializa un campo const en su declaración o en la lista del constructor. Los miembros se inicializan en el orden en que fueron declarados.',
+      ejemploCpp(['string'], 'class Ficha {\n    const int id;\n    string nombre;\npublic:\n    Ficha(int id, const string& nombre) : id(id), nombre(nombre) {}\n    void muestra() const { cout << id << " " << nombre << endl; }\n};', 'Ficha ficha(4, "Luz");\nficha.muestra();')),
+    S('Práctica de inicialización', 'Define una clase Intervalo con dos extremos y un método que devuelva su longitud. Crea un intervalo de 3 a 8 y comprueba que mide 5.')
+  ], [W('constructor', 'Inicializa la instancia al crearla.', 'Medida(int n) : valor(n) {}'), W('lista de inicialización', 'Especifica cómo se inicializan miembros antes del cuerpo.', ': id(id), nombre(nombre)')],
+  [X('No se puede asignar el campo const', 'La asignación en el cuerpo ocurre después de inicializar los miembros.', 'Pon el valor en la lista de inicialización.'), X('El constructor recibe argumentos incorrectos', 'La declaración y la llamada tienen diferente número de argumentos.', 'Revisa la firma y el orden de los datos.')], 'funciones')),
+  nivel('avanzado', C('vector-algoritmos', 'Vector a fondo y algoritmos', 'Manipular colecciones dinámicas y ordenar con criterios propios.', [
+    S('Tamaño y rangos', 'push_back agrega al final y size cuenta los elementos. Los algoritmos reciben un rango que empieza en begin() y termina justo antes de end().',
+      ejemploCpp(['vector', 'algorithm'], '', 'vector<int> xs{4, 1};\nxs.push_back(6);\nstd::sort(xs.begin(), xs.end());\nfor (int x : xs) cout << x << " ";\ncout << endl;')),
+    S('Un comparador expresa qué va primero', 'La lambda recibe dos elementos y devuelve verdadero si el primero debe ir antes. Usa una comparación estricta, incluso cuando dos claves coincidan.',
+      ejemploCpp(['vector', 'algorithm'], 'struct Tarea { int id; int prioridad; };', 'vector<Tarea> tareas{{1, 2}, {2, 5}};\nstd::sort(tareas.begin(), tareas.end(), [](const Tarea& a, const Tarea& b) {\n    return a.prioridad > b.prioridad;\n});\nfor (const Tarea& t : tareas) cout << t.id << endl;')),
+    S('Práctica de ordenación', 'Ordena productos por cantidad descendente. Si las cantidades coinciden, usa el nombre ascendente como segundo criterio.')
+  ], [W('begin() / end()', 'Delimitan un rango, con el extremo final excluido.', 'sort(v.begin(), v.end());'), W('[](...) { ... }', 'Expresión lambda con lista de captura vacía.', '[](int a, int b) { return a > b; }')],
+  [X('El comparador dice que un elemento va antes de sí mismo', 'Se usó <= o >=.', 'Usa < o > y resuelve los empates con una segunda clave si hace falta.'), X('El rango mezcla dos vectores', 'begin y end se tomaron de objetos distintos.', 'Usa ambos extremos del mismo vector.')], 'arreglos')),
+  nivel('avanzado', C('map-pair', 'Map y pair', 'Asociar claves con valores y recorrer las entradas en orden de clave.', [
+    S('Actualizar y consultar', 'Los corchetes insertan una clave ausente con un valor inicial, como 0 para int. count y find consultan sin insertar.',
+      ejemploCpp(['map', 'string'], '', 'map<string, int> stock;\nstock["pan"] += 3;\ncout << stock.count("leche") << endl;\nauto it = stock.find("pan");\nif (it != stock.end()) cout << it->second << endl;')),
+    S('Parejas y desestructuración', 'pair expone first y second. Con C++17 puedes dar nombre a ambos componentes de la entrada y usar una referencia para cambiar su valor.',
+      ejemploCpp(['map', 'string', 'utility'], '', 'pair<string, int> alta{"arroz", 4};\nmap<string, int> stock;\nstock[alta.first] = alta.second;\nstock["pan"] = 2;\nfor (auto& [k, v] : stock) { v += 1; }\nfor (const auto& par : stock) cout << par.first << " " << par.second << endl;')),
+    S('Práctica de frecuencias', 'Cuenta las apariciones de palabras con map. Muestra el resultado por clave y usa find para consultar una palabra ausente.')
+  ], [W('map<K, V>', 'Mapa ordenado de claves únicas y valores asociados.', 'map<string, int> stock;'), W('pair', 'Agrupa dos valores accesibles con first y second.', 'pair<string, int> alta{"arroz", 4};'), W('find', 'Devuelve un iterador a la entrada o end() si la clave falta.', 'stock.find("pan") != stock.end()')],
+  [X('La consulta aumenta el número de entradas', 'Los corchetes insertan si falta la clave.', 'Usa find o count para consultar.'), X('No se permite cambiar first', 'La clave determina la posición de la entrada en el mapa.', 'Modifica second para actualizar el valor.')], 'arreglos')),
+  nivel('avanzado', C('recursion', 'Recursión', 'Descomponer un problema, definir un caso base y leer la pila de llamadas.', [
+    S('Reducir hasta el caso base', 'Cada llamada calcula un problema menor. El caso base termina sin hacer otra llamada. Observa cómo se multiplican los resultados al volver.',
+      ejemploCpp([], 'int factorial(int n) {\n    if (n <= 1) return 1;\n    return n * factorial(n - 1);\n}', 'cout << factorial(5) << endl;')),
+    S('Consultar un vector sin copiarlo en cada llamada', 'Pasa el vector por referencia const y cambia únicamente el índice. Usa un caso base que se compruebe antes de acceder al elemento.',
+      ejemploCpp(['vector'], 'int suma(const vector<int>& v, int i) {\n    if (i == v.size()) return 0;\n    return v[i] + suma(v, i + 1);\n}', 'vector<int> v{3, 1, 4};\ncout << suma(v, 0) << endl;')),
+    S('Práctica de casos base', 'Escribe una función recursiva que cuente los pares de un vector. Prueba un vector vacío, uno con un solo número y otro con seis.')
+  ], [W('pila de llamadas', 'Registra las invocaciones que todavía no han terminado.', 'suma(v, i + 1)'), W('caso base', 'Resuelve directamente el problema más pequeño.', 'if (i == v.size()) return 0;')],
+  [X('Se alcanza el límite de llamadas', 'El argumento no avanza hacia el caso base.', 'Comprueba qué cambia en cada llamada.'), X('Se accede fuera del vector', 'La comprobación ocurre después de leer v[i].', 'Comprueba primero que el índice esté dentro del rango.')], 'funciones')),
+  nivel('avanzado', C('proyecto-inventario', 'Proyecto guiado: inventario de biblioteca', 'Modelar movimientos, acumular existencias y producir un informe ordenado.', [
+    S('1. Modelar y acumular movimientos', 'Registra el título y la cantidad de cada movimiento. El mapa conserva las existencias acumuladas por título.',
+      ejemploCpp(['vector', 'map', 'string'], 'struct Movimiento { string titulo; int cantidad; };', 'vector<Movimiento> movimientos{{"Sol", 4}, {"Luna", 2}, {"Sol", -1}};\nmap<string, int> total;\nfor (const auto& m : movimientos) total[m.titulo] += m.cantidad;\nfor (const auto& [titulo, cantidad] : total) cout << titulo << ": " << cantidad << endl;')),
+    S('2. Preparar el informe por existencias', 'Copia las entradas a un vector de filas. Ordena las filas por cantidad descendente y por título ascendente cuando haya empate.',
+      ejemploCpp(['vector', 'map', 'string', 'algorithm'], 'struct Fila { string titulo; int cantidad; };', 'map<string, int> total{{"Sol", 3}, {"Luna", 2}, {"Cielo", 3}};\nvector<Fila> filas;\nfor (const auto& [titulo, cantidad] : total) filas.push_back({titulo, cantidad});\nstd::sort(filas.begin(), filas.end(), [](const Fila& a, const Fila& b) {\n    if (a.cantidad == b.cantidad) return a.titulo < b.titulo;\n    return a.cantidad > b.cantidad;\n});\nfor (const auto& f : filas) cout << f.titulo << ": " << f.cantidad << endl;')),
+    S('3. Práctica de integración', 'Une los pasos. Rechaza los préstamos que dejen existencias negativas y prueba el informe con dos títulos empatados y un título desconocido.')
+  ], [W('movimiento', 'Alta o baja de ejemplares de un título.', 'Movimiento{"Sol", -1}'), W('desempate', 'Segundo criterio cuando el criterio principal coincide.', 'return a.titulo < b.titulo;')],
+  [X('Se sobrescribe el total de un título', 'La asignación reemplaza los movimientos anteriores.', 'Acumula con +=.'), X('El informe conserva el orden alfabético del mapa', 'Se imprimieron sus entradas directamente.', 'Pasa las filas al vector y ordénalas con el comparador.')], 'arreglos'))
+);
 
 const guias = { ps, py, cpp };
 const LANGS = ['ps', 'py', 'cpp'];

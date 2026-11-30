@@ -1224,7 +1224,7 @@ PINTA.lab = function () {
       h('div', { class: 'fila' }, h('button', { class: 'btn plano', onclick: () => abrirTema(x.tema.id) }, 'Ver la lección'), h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: lab.lang }) }, 'Salir al espacio libre')))
     : h('div', { class: 'tarjeta' }, h('h1', null, 'Laboratorio'),
       h('p', { class: 'tenue' }, `Espacio libre para escribir ${NL[lab.lang]} y ejecutarlo aquí mismo, sin instalar nada. Si el programa pide datos, los escribes en la consola. Con «Paso a paso» ves qué hace cada línea y cómo cambian las variables.`),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Entiende lo de un primer curso: variables, decisiones, bucles, arreglos, funciones, texto' + (lab.lang === 'py' ? ', listas y diccionarios' : lab.lang === 'cpp' ? ', vector y string' : '') + '. Para programas grandes, instala el lenguaje en tu PC.'));
+      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Entiende variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'py' ? ', listas, diccionarios, conjuntos, excepciones, clases y herencia' : lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos' : '') + '. Para programas de varios archivos usa «Proyectos»' + (lab.lang === 'py' ? ', que también tiene Python completo (CPython).' : '.')));
   if (lab.modo === 'traza' && lab.traza) { el.append(h('div', { class: 'columna' }, tabs, cab, ...vistaTraza().filter(Boolean))); return; }
   editor = U.editor({ valor: codigoInicial(), lang: lab.lang, alCambiar: v => ls.set('borrador-' + claveBorrador(), v), alEjecutar: ejecutar });
   const reiniciar = h('button', { class: 'btn plano', onclick: () => {
