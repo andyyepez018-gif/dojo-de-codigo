@@ -7,9 +7,13 @@ let bien = 0, mal = 0; const ok = (n, c, d) => { if (c) bien++; else { mal++; if
 let ejemplos = 0, palabras = 0;
 for (const l of G.LANGS) {
   const g = G.guias[l];
-  ok(`${l}: 12 capítulos, intro y chuleta`, g.capitulos.length === 12 && g.intro.length > 50 && g.chuleta.length >= 10);
+  const nuevos = { ps: 0, py: 9, cpp: 8 }[l];
+  ok(`${l}: capítulo inicial y ampliación según el idioma`, g.capitulos.length === 12 + nuevos && g.intro.length > 50 && g.chuleta.length >= 10);
   const ids = g.capitulos.map(c => c.id);
-  ok(`${l}: los mismos capítulos que las otras guías`, JSON.stringify(ids) === JSON.stringify(G.guias.ps.capitulos.map(c => c.id)));
+  ok(`${l}: los mismos capítulos básicos que las otras guías`, JSON.stringify(ids.slice(0, 12)) === JSON.stringify(G.guias.ps.capitulos.map(c => c.id)));
+  ok(`${l}: identificadores únicos y nivel de los capítulos`, new Set(ids).size === ids.length &&
+    g.capitulos.slice(0, 12).every(c => !c.nivel) && g.capitulos.slice(12).every(c =>
+      ['intermedio', 'avanzado'].includes(c.nivel) && c.practica && c.secciones.filter(s => s.ej).length >= 2));
   for (const c of g.capitulos) {
     ok(`${l}/${c.id}: título, objetivo y secciones`, c.titulo && c.objetivo && c.secciones.length >= 2);
     ok(`${l}/${c.id}: errores típicos`, c.errores.length >= 2 || c.id === 'errores');

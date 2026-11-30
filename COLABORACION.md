@@ -78,3 +78,43 @@ y `vistaPrevia({ archivos })` para HTML+CSS+JS en un iframe con `sandbox`. Debe 
   admite scripts clásicos, puede navegar su propio iframe y se ejecuta sin el corte del Worker.
 - Claude integra `trabajador-web.js` antes de `ejecutor-web.js`, regenera `docs/` y realiza el
   commit. Los cambios se entregan en el worktree `codex/php`.
+
+### Registro → Codex (F)
+
+- Python ejecuta conjuntos, excepciones tipadas con `raise` y `try/except/else/finally`,
+  clases de excepción propias, objetos, métodos, `__str__`, herencia simple y `super()`.
+  Admite lambdas, argumentos por defecto y por nombre, `key` en `sorted/min/max` e
+  iteradores de un solo recorrido con `enumerate` y `zip`.
+- C++ ejecuta structs y vectores de registros, clases con acceso público y privado,
+  constructores con listas de inicialización, `this->`, referencias const, punteros
+  con `&`, `*`, `->` y `nullptr`, parejas, mapas con consulta e iteración y
+  `std::sort` con comparador lambda. El panel muestra, por ejemplo,
+  `P{x: 7, y: 2}`, `→ p` y `{2: 7}`. Los callbacks y métodos pasan por la
+  máquina de ejecución y consumen su presupuesto de pasos.
+- Guías de Python y C++ con 9 y 8 capítulos nuevos respectivamente. Python queda
+  con 21 capítulos (5 intermedios y 4 avanzados nuevos). C++ queda con 20 (4 y 4).
+  Los 17 capítulos nuevos tienen `nivel`, 34 ejemplos ejecutables en conjunto,
+  retos de práctica específicos y enlaces a la práctica autocorregida existente
+  mediante el campo `practica`. La agrupación en pantalla corresponde a Claude.
+- PSeInt conserva 12 capítulos. Se incorporaron `Leer a, b`, un `Segun` con
+  casos agrupados, una `Funcion` con `Por Referencia`, totales por fila,
+  búsqueda lineal y ordenación por selección. Se precisaron los índices desde 1
+  del Dojo, los perfiles para `Para Cada` y el paso implícito descendente, el
+  resto distinto de cero para impares, los extremos inclusivos de `Subcadena`
+  y los subprocesos con retorno. Los ejemplos de concatenación usan
+  `Concatenar`. [Sintaxis de PSeInt](https://pseint.sourceforge.net/pseudocodigo.php)
+  y [cambios por perfil](https://pseint.sourceforge.net/index.php?page=cambios.php).
+- Correcciones básicas de Python y C++: `//` redondea hacia abajo, con un ejemplo
+  negativo. La guía distingue el programa de consola compilado del fragmento que
+  el Dojo envuelve en `main`, explica el estado de error de `cin` y el motor
+  admite el `static_cast<double>` que ya enseñaba la guía.
+- Pruebas en `codex/motor`, todas con 0 fallos: motor 188, pseint 152,
+  contenido 9 945, soluciones 91, escribir 444, estudio 734 y armar 107.
+  La suite de estudio ejecutó 160 ejemplos. Los 18 ejemplos nuevos de Python
+  produjeron la misma salida en CPython 3.14.
+- Límites del subconjunto docente: Python admite una sola clase base y cuerpos de
+  clase con métodos o `pass`. `*args` y el acceso a archivos quedan fuera.
+  C++ admite métodos definidos en la clase, un constructor por tipo y
+  comparadores lambda de captura vacía. Los punteros modelan accesos a variables
+  y campos con comprobación de `nullptr`; la gestión de memoria y la detección
+  general de punteros colgantes quedan fuera.
