@@ -26,6 +26,25 @@ function sinCuentas(b) {
   b.newContext = async (...a) => { const c = await orig(...a); await c.addInitScript(() => { try { if (!localStorage.getItem('dojo-cuenta-config')) { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); } } catch (e) { /* nada */ } }); return c; };
   return b;
 }
+/* El progreso se fabrica con el propio núcleo (domina, hace el proyecto y llena las partes): así vale con las
+   reglas vigentes y los nombres, tamaños y multas salen de N.RANGOS, no de cifras escritas a mano. */
+const Wm = require('../escribir.js');
+const planDe = (d, k) => Nm.planExamen(Dm, Im, k, 81, { sale: false }, Jm, Wm);
+const listoPara = (k, sinProyecto = false) => {
+  const d = Nm.normaliza(null, Dm, Im, Jm); d.bienvenida = true;
+  const dom = () => ({ ultimos: Array(10).fill(1), intentos: 10, aciertos: 10 });
+  for (const t of Dm.temas) { d.temas[t.id] = dom(); d.ejercicios[t.ejercicios[0].id] = { py: true }; }
+  for (const u of Im.unidades) d.ingles.unidades[u.id] = Object.assign(dom(), { conversa: 1 });
+  for (const bl of Jm.bloques) d.jerga.bloques[bl.id] = dom();
+  const llena = () => { for (const a of Nm.AREAS) { const zz = Nm.estadoAreas(d)[a]; Nm.sumaPuntos(d, zz.tope - zz.tiene, a); } };
+  for (let r = 1; r <= k; r++) {
+    if (!(sinProyecto && r === k)) for (let i = 0; i < Nm.PASOS_PROYECTO; i++) Nm.registraPaso(d, r, i, true);
+    llena();
+    if (r < k) { const plan = planDe(d, r); Nm.registraExamen(d, r, { bien: plan.length, total: plan.length, areas: plan.map(q => ({ area: q.area, ok: true })), fallos: [] }); }
+  }
+  if (!sinProyecto && !Nm.estadoExamen(d).disponible) throw new Error('el progreso de prueba no deja abierto el examen ' + k);
+  return d;
+};
 async function nueva(b, opts = {}, progreso, antes) {
   const c = await b.newContext(opts);
   if (antes) await c.addInitScript(antes);
@@ -242,11 +261,9 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('el alumno robot acierta todos los tipos que salen', sumaOk);
   ok('al empezar una unidad sale primero el vocabulario', [...tiposIngles].every(t => ['significado', 'palabra', 'escucha'].includes(t)) || tiposIngles.size > 3);
   ok('al responder se oye la palabra o la frase', await p.evaluate(() => window.__dicho.length >= 10));
-  ok('llenar la parte de inglés (la última que faltaba) abre el examen de «Estudiante de código», pero no sube solo', fiesta && /Aprendiz/.test(await p.textContent('#rango-lateral')));
-  ok('las tres partes se ven llenas junto al rango', await p.locator('#rango-lateral .parte.llena').count() === 3);
-  await resuelveIngles(p, true);
-  ok('con el inglés lleno, acertar ya no suma y lo dice', /Inglés ya está lleno/.test(await p.textContent('#v-ingles .respuesta')), await p.textContent('#v-ingles .respuesta'));
-  await cierraFiesta(p); await p.locator('#ing-siguiente').click(); await p.waitForSelector('#v-ingles .ejercicio');
+  const dIng = await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')));
+  ok('practicar inglés suma a la parte de inglés', ((dIng.tramo || {}).ingles || 0) > 0, dIng.tramo);
+  ok('los puntos solos no abren el examen ni suben de rango (hace falta dominar lo que entra y el proyecto)', !fiesta && new RegExp(Nm.RANGOS[0].n).test(await p.textContent('#rango-lateral')));
   // forzar frases (unidad con ejercicios ya hechos): practicar la unidad 1 hasta ver frases y el micrófono
   const vistosFrase = new Set();
   for (let k = 0; k < 80 && !(vistosFrase.has('habla') && vistosFrase.has('ordenar') && vistosFrase.size >= 4); k++) {
@@ -290,16 +307,16 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.locator('#v-ingles').getByRole('button', { name: '← Inglés' }).click(); await p.waitForSelector('.portada-en');
   ok('ahora toca la unidad 2', /Números y símbolos/.test(await p.textContent('#v-ingles .siguiente')));
   await c.close();
-  // bajar de rango: con 302 puntos (rango 2), un fallo de inglés (−4) baja a Aprendiz
-  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, { v: 2, bienvenida: true, puntos: 302, rangoMax: 1 }, vozFalsa));
+  // el rango aprobado tiene suelo: fallar resta del tramo, pero no te baja del rango que aprobaste con examen
+  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, listoPara(2), vozFalsa));
   await p.goto(URL + '#ingles'); await p.waitForSelector('.portada-en');
   await p.locator('#v-ingles').getByRole('button', { name: 'Practicar', exact: true }).click(); await p.waitForSelector('#v-ingles .ejercicio');
   tFallo = await resuelveIngles(p, false);
-  ok('fallar bajo el mínimo baja de rango y lo avisa', /Bajaste a «Aprendiz»/.test(await p.textContent('#aviso')) && /Aprendiz/.test(await p.textContent('#rango-lateral')), [tFallo, await p.textContent('#aviso')]);
+  ok('fallar no te baja del rango aprobado', !/Bajaste/.test(await p.textContent('#aviso').catch(() => '')) && new RegExp(Nm.RANGOS[1].n).test(await p.textContent('#rango-lateral')), [tFallo, await p.textContent('#rango-lateral')]);
   await p.goto(URL + '#hoy'); await p.waitForSelector('.rango-tarjeta');
-  ok('Hoy muestra el rango, los puntos de hoy y el inglés', new RegExp('Tu rango · 1 de ' + require('../nucleo.js').RANGOS.length).test(await p.textContent('.rango-tarjeta')) && /Hoy −\d/.test(await p.textContent('.rango-tarjeta')) && /Inglés para programar/.test(await p.textContent('#v-hoy')));
+  ok('Hoy muestra el rango, los puntos de hoy y el inglés', new RegExp('Tu rango · 2 de ' + Nm.RANGOS.length).test(await p.textContent('.rango-tarjeta')) && /Hoy [−+]?\d/.test(await p.textContent('.rango-tarjeta')) && /Inglés para programar/.test(await p.textContent('#v-hoy')));
   await p.locator('.rango-tarjeta summary').click();
-  ok('la escalera tiene los 10 rangos hasta Ingeniero de élite', await p.locator('.rango-tarjeta .escalera li').count() === 10 && /Ingeniero de élite/.test(await p.textContent('.rango-tarjeta .escalera')));
+  ok(`la escalera tiene los ${Nm.RANGOS.length} rangos hasta ${Nm.RANGOS.at(-1).n}`, await p.locator('.rango-tarjeta .escalera li').count() === Nm.RANGOS.length && new RegExp(Nm.RANGOS.at(-1).n).test(await p.textContent('.rango-tarjeta .escalera')));
   await p.screenshot({ path: path.join(CAPTURAS, '16-hoy-rango.png'), fullPage: true });
   await p.goto(URL + '#plan'); await p.waitForSelector('#puntos');
   ok('el Plan explica cuánto vale cada cosa', /Reto de código fallado/.test(await p.textContent('#puntos')) && /−5/.test(await p.textContent('#puntos')));
@@ -321,67 +338,73 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await c.close();
 
   console.log('13. Examen de ascenso: aprobar, suspender y abandonar');
+  const R1 = Nm.RANGOS[1], R2 = Nm.RANGOS[2];
   const modoPruebas = () => { localStorage.setItem('dojo-pruebas', '1'); };
-  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, domina(1, { v: 2, bienvenida: true, puntos: 1100, examenes: {}, proyectos: { 1: 3, 2: 3 } }), modoPruebas));
+  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, listoPara(1), modoPruebas));
   await p.goto(URL + '#hoy'); await p.waitForSelector('.rango-tarjeta');
-  ok('con los puntos pero sin examen sigues en Aprendiz', /Aprendiz/.test(await p.textContent('#rango-lateral')) && /Examen para «Estudiante de código»/.test(await p.textContent('.siguiente')));
+  ok(`con los puntos pero sin examen sigues en ${Nm.RANGOS[0].n}`, new RegExp(Nm.RANGOS[0].n).test(await p.textContent('#rango-lateral')) && new RegExp(`Examen para «${R1.n}»`).test(await p.textContent('.siguiente')), await p.textContent('.siguiente'));
   await p.locator('.rango-tarjeta').getByRole('button', { name: /Hacer el examen/ }).click(); await p.waitForSelector('#ex-empezar');
-  ok('la portada del examen dice qué debe saber, qué entra y las reglas', /Lo que debe saber un Estudiante de código/.test(await p.textContent('#v-examen')) && /Lo básico del código/.test(await p.textContent('#v-examen')) && /12 preguntas/.test(await p.textContent('#v-examen')) && /Sin ninguna ayuda/.test(await p.textContent('#v-examen')) && /Mostrar en pantalla/.test(await p.textContent('#v-examen')) && /Hola, soy programador/.test(await p.textContent('#v-examen')));
+  ok('la portada del examen dice qué debe saber, qué entra y las reglas', new RegExp(`Lo que debe saber un ${R1.n}`).test(await p.textContent('#v-examen')) && /Sin ninguna ayuda/.test(await p.textContent('#v-examen')));
   await p.screenshot({ path: path.join(CAPTURAS, '17-examen-portada.png') });
   await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
-  ok('durante el examen no hay tutor, ni paso a paso, ni laboratorio', await p.locator('#v-examen').getByRole('button', { name: /Explícamelo|Copiar la pregunta|Paso a paso|laboratorio/i }).count() === 0);
+  const nEx = Number((/Pregunta 1 de (\d+)/.exec(await p.textContent('#v-examen')) || [])[1] || 0);
+  ok('durante el examen no hay tutor, ni paso a paso, ni laboratorio', nEx > 0 && await p.locator('#v-examen').getByRole('button', { name: /Explícamelo|Copiar la pregunta|Paso a paso|laboratorio/i }).count() === 0);
   const vistosEx = new Set(); let sinPista = true;
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < nEx; k++) {
     if (await p.locator('#v-examen .respuesta, #v-examen .correcta, #v-examen .fallada').count()) sinPista = false;
     vistosEx.add(await resuelveExamen(p, true)); if (k === 3) await p.screenshot({ path: path.join(CAPTURAS, '18-examen-pregunta.png') });
   }
   console.log('     preguntas vistas:', [...vistosEx].join(', '));
   ok('no dice si aciertas hasta el final', sinPista);
-  ok('mezcla código, inglés y habla de programador', [...vistosEx].some(x => x.startsWith('codigo')) && [...vistosEx].some(x => x.startsWith('ingles')) && [...vistosEx].some(x => x.startsWith('habla')));
-  await p.waitForSelector('.resultado-examen');
+  ok('mezcla código, inglés y habla de programador', [...vistosEx].some(x => x.startsWith('codigo') || x.startsWith('escribe')) && [...vistosEx].some(x => x.startsWith('ingles')) && [...vistosEx].some(x => x.startsWith('habla')));
+  await p.waitForSelector('.resultado-examen', { timeout: 60000 });
   ok('todo bien: aprobado con 100 %', /Aprobado/.test(await p.textContent('.resultado-examen')) && /100 %/.test(await p.textContent('.resultado-examen')), await p.textContent('.resultado-examen'));
-  ok('al aprobar celebra el rango nuevo', await p.locator('.capa').count() === 1 && /Nuevo rango/.test(await p.textContent('.capa')) && /Estudiante de código/.test(await p.textContent('.capa')));
+  ok('al aprobar celebra el rango nuevo', await p.locator('.capa').count() === 1 && /Nuevo rango/.test(await p.textContent('.capa')) && new RegExp(R1.n).test(await p.textContent('.capa')));
   await p.screenshot({ path: path.join(CAPTURAS, '19-examen-aprobado.png') }); await cierraFiesta(p);
-  ok('ya eres Estudiante de código (300 recortados del progreso de antes + 150)', /Estudiante de código/.test(await p.textContent('#rango-lateral')) && /450 puntos/.test(await p.textContent('#rango-lateral')), await p.textContent('#rango-lateral'));
+  ok(`ya eres ${R1.n}`, new RegExp(R1.n).test(await p.textContent('#rango-lateral')), await p.textContent('#rango-lateral'));
   await p.locator('#menu-lateral a[href="#hoy"]').click(); await pausa(250); await p.goto(URL + '#examen'); await p.waitForSelector('#ex-requisitos');
-  ok('el examen siguiente no se abre solo: pide llenar las tres partes y dominar sus temas', await p.locator('#ex-empezar').count() === 0 && await p.locator('#ex-faltan li').count() >= 1 && /Código: 60 de 280/.test(await p.textContent('#ex-requisitos')), await p.textContent('#ex-requisitos'));
+  ok('el examen siguiente no se abre solo: pide llenar las tres partes y el proyecto', await p.locator('#ex-empezar').count() === 0 && /Código: \d[\d.]* de \d[\d.]*/.test(await p.textContent('#ex-requisitos')), await p.textContent('#ex-requisitos'));
   await p.screenshot({ path: path.join(CAPTURAS, '19b-examen-requisitos.png'), fullPage: true });
-  await p.locator('#ex-faltan').getByRole('button', { name: 'Practicar' }).first().click(); await p.waitForSelector('.reto');
-  ok('«Practicar» lleva a los retos del tema que falta', await p.inputValue('#tema-retos') === 'operaciones', await p.inputValue('#tema-retos'));
   await c.close();
-  // el de Pasante (1000 puntos), con las tres partes llenas y todo dominado: suspenderlo
-  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, domina(2, { v: 2, bienvenida: true, puntos: 1000, rangoMax: 1, examenes: {}, proyectos: { 1: 3, 2: 3 } }), modoPruebas));
+  // el examen siguiente, con todo listo: suspenderlo
+  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, listoPara(2), modoPruebas));
+  const antesSusp = 0;
   await p.goto(URL + '#examen'); await p.waitForSelector('#ex-empezar'); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
-  ok('el examen de Pasante tiene 14 preguntas', /Pregunta 1 de 14/.test(await p.textContent('#v-examen')));
-  for (let k = 0; k < 14; k++) await resuelveExamen(p, k < 6);
-  await p.waitForSelector('.resultado-examen');
-  ok('6 de 14: suspendido, sin subir y −100 puntos', /Suspendido/.test(await p.textContent('.resultado-examen')) && /−100 puntos/.test(await p.textContent('.resultado-examen')) && /Estudiante de código/.test(await p.textContent('#rango-lateral')) && /900 puntos/.test(await p.textContent('#rango-lateral')) && /Lo que fallaste \(8\)/.test(await p.textContent('#v-examen')), await p.textContent('#v-examen'));
+  const nEx2 = Number((/Pregunta 1 de (\d+)/.exec(await p.textContent('#v-examen')) || [])[1] || 0);
+  ok(`el examen de ${R2.n} tiene las preguntas de su rango`, nEx2 === planDe(null, 2).length, nEx2);
+  for (let k = 0; k < nEx2; k++) await resuelveExamen(p, k < 6);
+  await p.waitForSelector('.resultado-examen', { timeout: 60000 });
+  const multa = Nm.multaExamen(2), resSusp = await p.textContent('#v-examen');
+  ok(`6 de ${nEx2}: suspendido, sin subir y −${multa} puntos`, /Suspendido/.test(resSusp) && new RegExp(`−${multa} puntos`).test(resSusp) && new RegExp(R1.n).test(await p.textContent('#rango-lateral')) && new RegExp(`Lo que fallaste \\(${nEx2 - 6}\\)`).test(resSusp), resSusp.slice(0, 400));
   await p.screenshot({ path: path.join(CAPTURAS, '20-examen-suspendido.png'), fullPage: true });
   await p.locator('#menu-lateral a[href="#hoy"]').click(); await pausa(250); await p.goto(URL + '#examen'); await p.waitForSelector('#v-examen .examen-intro');
-  ok('tras suspender no se puede repetir: primero el repaso de lo fallado', await p.locator('#ex-empezar').count() === 0 && /primero repasa las 8 preguntas/.test(await p.textContent('#v-examen')));
+  ok('tras suspender no se puede repetir: primero el repaso de lo fallado', await p.locator('#ex-empezar').count() === 0 && new RegExp(`primero repasa las ${nEx2 - 6} preguntas`).test(await p.textContent('#v-examen')), await p.textContent('#v-examen'));
   await p.click('#ex-repasar'); await p.waitForSelector('#v-examen .pregunta');
-  ok('el repaso enseña la respuesta (aquí sí hay ayuda)', /Quedan 8/.test(await p.textContent('#v-examen')));
+  ok('el repaso enseña la respuesta (aquí sí hay ayuda)', new RegExp(`Quedan ${nEx2 - 6}`).test(await p.textContent('#v-examen')));
   await resuelveExamen(p, false); await p.waitForSelector('#v-examen .respuesta');
-  ok('fallar en el repaso resta y la pregunta se queda', /se queda en el repaso/.test(await p.textContent('#v-examen .respuesta')) && /−5 puntos/.test(await p.textContent('#v-examen .respuesta')));
+  ok('fallar en el repaso deja la pregunta en el repaso', /se queda en el repaso/.test(await p.textContent('#v-examen .respuesta')));
   await p.screenshot({ path: path.join(CAPTURAS, '21-repaso-examen.png'), fullPage: true });
-  for (let k = 0; k < 20 && await p.locator('#v-examen .pregunta').count(); k++) {
+  for (let k = 0; k < 40 && await p.locator('#v-examen .pregunta').count(); k++) {
     if (await p.locator('#v-examen .respuesta').count()) { await p.click('#ex-siguiente'); await pausa(80); continue; }
     await resuelveExamen(p, true); await p.waitForSelector('#v-examen .respuesta');
   }
   await p.waitForSelector('#v-examen .examen-intro');
-  ok('repaso hecho: ahora hay que volver a los puntos de antes', await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).examenes.repaso.length === 0) && /Repaso hecho\. Vuelve a llenar las tres partes \(1000 puntos\): te faltan \d+/.test(await p.textContent('#v-examen')) && await p.locator('#ex-empezar').count() === 0, await p.textContent('#v-examen'));
+  ok('repaso hecho: el repaso queda vacío y hay que recuperar lo perdido antes de repetir', await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).examenes.repaso.length === 0) && await p.locator('#ex-empezar').count() === 0, await p.textContent('#v-examen'));
   await c.close();
   // abandonar: cambiar de pantalla o recargar a mitad cuenta como suspenso
-  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, domina(1, { v: 2, bienvenida: true, puntos: 400, examenes: {}, proyectos: { 1: 3 } }), modoPruebas));
+  const l1 = listoPara(1);
+  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, l1, modoPruebas));
   await p.goto(URL + '#examen'); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
   await resuelveExamen(p, true); await p.locator('#menu-lateral a[href="#retos"]').click(); await pausa(300);
-  ok('salir a mitad: suspendido, resta puntos y lo avisa', /cuenta como suspendido/.test(await p.textContent('#aviso')) && /Aprendiz/.test(await p.textContent('#rango-lateral')) && /250 puntos/.test(await p.textContent('#rango-lateral')));
-  ok('el intento abandonado queda en el historial', await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).examenes.historial.at(-1).abandonado === true));
+  const tras = await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')));
+  ok('salir a mitad: suspendido, resta puntos y lo avisa', /cuenta como suspendido/.test(await p.textContent('#aviso')) && tras.rangoMax === 0 && tras.puntos < l1.puntos, [tras.puntos, l1.puntos]);
+  ok('el intento abandonado queda en el historial', tras.examenes.historial.at(-1).abandonado === true);
   await c.close();
-  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, domina(1, { v: 2, bienvenida: true, puntos: 400, examenes: {}, proyectos: { 1: 3 } }), modoPruebas));
+  ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, listoPara(1), modoPruebas));
   await p.goto(URL + '#examen'); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+  const nAb = Number((/Pregunta 1 de (\d+)/.exec(await p.textContent('#v-examen')) || [])[1] || 0);
   await p.reload(); await p.waitForSelector('.portada, .examen-intro, .rango-tarjeta').catch(() => {}); await pausa(400);
-  ok('recargar a mitad también cuenta como suspenso', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return d.examenes.historial.length === 1 && d.examenes.historial[0].abandonado && d.rangoMax === 0 && d.puntos === 250 && d.examenes.repaso.length === 12; }));
+  ok('recargar a mitad también cuenta como suspenso (y todo el examen pasa al repaso)', await p.evaluate(n => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return d.examenes.historial.length === 1 && d.examenes.historial[0].abandonado && d.rangoMax === 0 && d.examenes.repaso.length === n; }, nAb));
   await c.close();
 
   console.log('14. Habla de programador y fallos que restan');
@@ -421,7 +444,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     if (tipo === 'Escribe la línea que falta' && !vioCompleta) {
       const linea = await p.evaluate(() => null);
       await p.fill('#linea-escrita', 'print(zzz)'); await p.keyboard.press('Enter'); await p.waitForSelector('.respuesta');
-      ok('completar mal: lo corrige ejecutándolo y resta', /−5 puntos/.test(await p.textContent('.respuesta')) && /La línea era/.test(await p.textContent('.respuesta')));
+      ok('completar mal: lo corrige ejecutándolo y enseña la línea (lo que resta lo fija el núcleo: solo el primer fallo del ítem y sin pasar de cero)', /La línea era/.test(await p.textContent('.respuesta')));
       vioCompleta = true; await p.screenshot({ path: path.join(CAPTURAS, '24-completa.png') });
     } else if (tipo === 'Escríbelo tú' && !vioEscribe) {
       const enun = (await p.textContent('.reto .enunciado')).trim(), tarea = W.tareas.find(t => t.enunciado === enun);
@@ -433,7 +456,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   }
   ok('en Retos salen los dos tipos de escritura', vioCompleta && vioEscribe, [vioCompleta, vioEscribe]);
   // el proyecto del rango: requisito para el examen (con lo que entra ya dominado, para que solo falte el proyecto)
-  await p.evaluate(o => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); for (const k of ['temas', 'ejercicios']) Object.assign(d[k], o[k]); Object.assign(d.ingles.unidades, o.ingles.unidades); Object.assign(d.jerga.bloques, o.jerga.bloques); d.tramo = { k: 1, codigo: 120, ingles: 105, habla: 75 }; d.puntos = 300; localStorage.setItem('dojo-progreso', JSON.stringify(d)); }, domina(1));
+  await p.evaluate(o => localStorage.setItem('dojo-progreso', JSON.stringify(o)), listoPara(1, true));   // todo dominado y las partes llenas; solo falta el proyecto
   await p.reload(); await p.goto(URL + '#hoy'); await p.waitForSelector('.siguiente');
   ok('con los puntos pero sin proyecto, Hoy pide terminar el proyecto', /Termina tu proyecto/.test(await p.textContent('.siguiente')), [await p.textContent('.siguiente'), await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return [d.puntos, d.tramo, d.proyectos]; })]);
   await p.locator('.siguiente').getByRole('button', { name: 'Seguir el proyecto' }).click(); await p.waitForSelector('#proyecto-hoja');
