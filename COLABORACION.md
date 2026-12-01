@@ -273,3 +273,10 @@ Pendiente:
   El núcleo acepta los recuentos históricos E2 en aprobados guardados.
 - Con los exámenes E3, Ingeniería de software y Élite llegan en los días 387 y 830
   para el constante y 188 y 371 para el intensivo.
+
+## Pendiente anotado (30-11-2026)
+
+El instructor usará la app desde el jueves 3-12-2026.
+
+- [ ] Panel del instructor: avance de su ficha (rango, racha, temas, exámenes por alumno), con un rol de instructor en Supabase; cada alumno sigue viendo solo lo suyo.
+- [ ] Guía de una página para instructor y alumnos.
