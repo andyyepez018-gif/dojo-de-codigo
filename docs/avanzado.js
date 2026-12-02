@@ -1251,6 +1251,57 @@ const lecturasExamen = {
   ]
 };
 
+const lecturasExamenNuevas = {
+  6: [
+    ['histograma', 'Se leen las etiquetas rojo, azul, rojo, verde, azul y rojo. ¿Qué valor debe guardar el contador para azul?', '2', '1', '3'],
+    ['conjunto', 'Dos listas incluyen los identificadores [3, 7, 7] y [7, 9]. ¿Cuántos identificadores distintos aparecen en ambas listas?', '1', '2', '3'],
+    ['orden-registros', 'Cada registro contiene nombre y nota. Quieres ordenar por nota sin desasociar los nombres. ¿Qué se ordena?', 'Los registros completos, usando la nota como clave', 'Solo la lista de notas', 'Solo la lista de nombres'],
+    ['acumula-por-clave', 'Los pedidos de A son de 5 y 8 unidades, y el de B es de 9. ¿Qué valor debe quedar en la clave A si el mapa guarda el total por cliente?', '13', '8', '2']
+  ],
+  7: [
+    ['insercion-frontera', 'En [1, 4, 4, 9], ¿en qué índice, contando desde 0, se inserta un 4 nuevo después de todos los 4 existentes?', '3', '1', '2'],
+    ['mezcla', 'Mezclas [2, 5, 8] y [1, 3, 7] en orden ascendente. Después de emitir 1, 2 y 3, ¿qué valor sigue?', '5', '7', '8'],
+    ['base-recursiva', 'Una función llama a f(n−2) a partir de n = 7. Si el caso base solo comprueba n == 0, ¿qué cambio detiene también la secuencia impar al llegar a 1?', 'Comprobar n ≤ 1 como caso base', 'Restar 2 después de la llamada', 'Comprobar si n es par antes de retornar'],
+    ['empate-entregas', 'Llegan los registros A con prioridad 2, B con prioridad 1 y C con prioridad 2. ¿Qué orden da una ordenación ascendente estable por prioridad?', 'B, A, C', 'B, C, A', 'A, C, B']
+  ],
+  8: [
+    ['salida-informe', 'El informe exige «Total: 8», pero se imprime «8». ¿Qué prueba detecta el defecto en el texto?', 'Ejecutar el programa y comparar la línea completa', 'Comprobar que la suma interna es 8', 'Verificar que existe una función llamada total'],
+    ['separa-varias-lineas', 'El lector recibe tres líneas, una inválida entre dos válidas. El requisito pide procesar las válidas y notificar la inválida. ¿Qué debe entregar el lector al cálculo?', 'Solo los dos registros válidos', 'Las tres líneas sin separar', 'Una lista vacía siempre que haya un error'],
+    ['caso-vacio-informe', 'El requisito pide emitir un encabezado y «Sin ventas» cuando no se recibe ningún registro. ¿Qué entrada comprueba esa rama?', 'Una lista vacía', 'Una venta de importe cero', 'Dos ventas con el mismo importe'],
+    ['limite-modulo', 'El redondeo es una regla del cálculo y debe coincidir al imprimir o exportar. ¿Dónde debe aplicarse?', 'En el módulo de cálculo que comparten ambas salidas', 'En cada salida con su propia regla', 'En el código que lee el nombre del archivo']
+  ],
+  9: [
+    ['limite-tarifa', 'La tarifa especial aplica a partir de 30 minutos, pero el programa usa estrictamente más de 30. ¿Qué entrada reproduce el defecto?', '30 minutos', '29 minutos', '31 minutos'],
+    ['paso-depuracion', 'Una suma sale baja solo si el último valor es positivo. ¿Qué observación ayuda a localizar un error que omite el último elemento?', 'Los índices y el acumulador a lo largo del recorrido', 'La longitud del nombre de la variable', 'El color que el editor usa para los números'],
+    ['recorte-diagnostico', 'El informe falla con un solo registro cuyo nombre termina en espacio. ¿Qué caso conviene guardar para comprobar una reparación?', 'Ese registro con el espacio y su salida esperada', 'Solo una lista grande de nombres sin espacios', 'Una captura del editor sin la entrada'],
+    ['regresion-unico', 'Al reparar una lista vacía, ¿qué prueba ayuda a detectar si ahora se pierde el único elemento de una lista no vacía?', 'Una lista de un elemento con salida conocida', 'Una segunda lista vacía sin verificar la salida', 'Un inventario de nombres de variables']
+  ],
+  10: [
+    ['mutante-inclusion', 'La función acepta edades de 18 a 65, incluidos los extremos. Un mutante rechaza 65. ¿Qué prueba lo distingue?', '65, debe aceptar', '64, debe aceptar', '66, debe rechazar'],
+    ['mutante-salida', 'El programa correcto devuelve 0 cuando la lista está vacía. Una variante devuelve 1. ¿Qué comprobación detecta la variante?', 'Con [], exigir una salida de 0', 'Con [], comprobar solo que termina', 'Con [2], exigir una salida de 2'],
+    ['mutante-no-cubierto', 'Todas las pruebas pasan tanto con la función correcta como con una versión que omite el último elemento. ¿Qué prueba añadirías a una suma?', 'Una lista cuyo último valor sea distinto de cero, con la suma esperada', 'Una lista que termine en cero', 'Otra ejecución de los mismos casos sin cambiar entradas'],
+    ['prueba-que-falla', 'Una prueba de descuento rechaza la implementación correcta porque espera 80 para una rebaja del 10 % sobre 100. ¿Qué debes corregir?', 'El resultado esperado debe ser 90', 'La función correcta debe devolver 80', 'La prueba debe ignorar el resultado']
+  ],
+  11: [
+    ['auxiliar-contrato', 'Dos funciones exponen descuentos con distintos redondeos y se quiere compartir el cálculo exacto. ¿Qué pueden conservar las funciones públicas?', 'Su propio redondeo al usar el cálculo compartido', 'Un único redondeo nuevo sin actualizar el contrato', 'Solo el nombre, aunque cambien los resultados'],
+    ['revision-entrada-vacia', 'Un cambio dice mantener la interfaz. ¿Qué hallazgo describe un cambio verificable?', 'Con lista vacía antes salía 0 y ahora se produce un error', 'La variable nueva es corta', 'El archivo perdió dos líneas'],
+    ['extraer-sin-cambiar', 'Se extrae la validación a una función común. ¿Qué prueba aporta evidencia de que el cambio respetó la interfaz?', 'Ejecutar los mismos casos de las funciones públicas y comparar sus salidas', 'Medir solo el número de funciones', 'Verificar que cambió el nombre del auxiliar'],
+    ['firma-publica', 'Un auxiliar calcula el recargo con un parámetro adicional. ¿Cómo lo usas sin exigir parámetros nuevos a los clientes de la función pública?', 'La función pública llama al auxiliar y le proporciona ese parámetro', 'La función pública exige el parámetro a todos sus clientes', 'Se eliminan las pruebas de los clientes actuales']
+  ],
+  12: [
+    ['identidad-envios', 'Dos envíos tienen el mismo destino y peso. Se puede cancelar uno sin afectar el otro. ¿Con qué dato debe identificarse cada envío?', 'Con un identificador propio e inmutable', 'Con el peso del paquete', 'Con la dirección compartida'],
+    ['contrato-notifica', 'El servicio debe poder enviar avisos por correo o registrar una notificación de prueba. ¿Qué debería depender del proveedor concreto?', 'La implementación de envío detrás de un contrato común', 'La decisión de negocio de cuándo avisar', 'El formato de todos los pedidos de la aplicación'],
+    ['modulo-reglas', 'La regla de elegibilidad de un préstamo se usa desde una app móvil y una web. ¿Dónde la sitúas para probarla una sola vez?', 'En un módulo común de dominio', 'En el botón de la app móvil', 'En los estilos de ambas pantallas'],
+    ['coste-envio', 'Enviar varios avisos juntos mejora el rendimiento, pero retrasa el primer aviso. ¿Qué indicadores sirven para decidir?', 'Avisos por segundo y tiempo hasta su entrega', 'Solo el número de archivos del módulo', 'Solo el nombre de cada proveedor']
+  ],
+  13: [
+    ['coste-busqueda', 'Tras construir un índice en O(n), el programa hace n búsquedas de O(log n) cada una. ¿Cuál es el coste total?', 'O(n log n)', 'O(n)', 'O(log n)'],
+    ['coste-pares', 'Se compara cada elemento de la lista con todos los que vienen después. ¿Cuál es el orden del número de comparaciones?', 'O(n²)', 'O(n)', 'O(log n)'],
+    ['espacio-acumulador', 'Se recorren n datos de una lista ya disponible y solo se conserva el máximo y su índice. ¿Cuál es el espacio adicional?', 'O(1)', 'O(n)', 'O(n²)'],
+    ['coste-secuencial', 'El programa hace dos recorridos lineales consecutivos sobre la misma lista. ¿Cuál es su coste total?', 'O(n)', 'O(n²)', 'O(log n)']
+  ]
+};
+
 const incluyeRango = 'Lee n y los n enteros de la lista. Muestra cuántos valores quedan dentro del intervalo cerrado de 10 a 20.';
 const solIncluyeRango = {
   py: leerPy + 'print(sum(1 for x in a if 10 <= x <= 20))',
@@ -1288,8 +1339,10 @@ const ejerciciosExamen = {
     } }]
 };
 
-function bancoExamenNivel(nivel) {
-  const preguntas = (lecturasExamen[nivel] || []).map(([id, pregunta, ...opciones]) => ({
+function bancoExamenNivel(nivel, soloOriginales = false) {
+  if (!Number.isInteger(nivel) || nivel < 6 || nivel > 13) return { preguntas: [], tareas: [] };
+  const lecturas = soloOriginales ? lecturasExamen[nivel] : [...lecturasExamen[nivel], ...lecturasExamenNuevas[nivel]];
+  const preguntas = lecturas.map(([id, pregunta, ...opciones]) => ({
     id: 'examen-' + nivel + '-' + id, pregunta, opciones, correcta: 0
   }));
   const tareasReservadas = nivel === 6 || nivel === 7
