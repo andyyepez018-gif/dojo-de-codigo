@@ -769,6 +769,32 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('con solo JavaScript elegido, los retos son de JavaScript', [...vistos].join() === 'JavaScript', [...vistos]);
     ok('y dejan muestras en su nivel', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).flat().length >= 4));
     await c.close();
+    // Escribir para el nivel (JavaScript y PHP): si del tema solo falta el programa escrito, la práctica lo pide.
+    // Se corrige ejecutándolo (asíncrono), cuenta para el día y la muestra sigue tras recargar.
+    for (const [ruta, nombre] of [['js', 'JavaScript'], ['php', 'PHP']]) {
+      const d0 = Nm.normaliza(null, Dm, Im, Jm); d0.bienvenida = true; Nm.niveles.selecciona(d0, { lenguajes: [ruta], herramientas: [] });
+      const tpls = Dm.plantillasNivel(ruta).filter(t => t.tema === 'variables');
+      for (let k = 0; k < 6; k++) Nm.niveles.registraPractica(d0, ruta, 'variables', { tipo: 'reto', id: tpls[k % tpls.length].id, lang: ruta, semilla: 1000 + k, formato: 'salida', ok: true });
+      const reservada = Wm.tareas.find(t => t.tema === 'variables' && t.sol[ruta]);
+      ok(`${nombre} · preparado: en Variables solo falta el programa escrito`, d0.niveles.rutas[ruta].temas.variables.length === 6 && Nm.niveles.estado(d0, ruta).requisitos.temas.includes('variables'));
+      ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d0));
+      await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+      await p.getByRole('button', { name: `Practicar en ${nombre}: Variables` }).click(); await p.waitForSelector('.reto');
+      const enunciado = await p.locator('.reto .enunciado').innerText().catch(() => '');
+      const tarea = Wm.tareas.find(t => t.enunciado === enunciado);
+      ok(`${nombre} · la práctica del tema pide escribir el programa en ${nombre}`, !!tarea && tarea.tema === 'variables' && new RegExp('Escríbelo en ' + nombre).test(await p.locator('.reto h2').innerText()), enunciado);
+      ok(`${nombre} · nunca ofrece la tarea reservada para el examen`, !!tarea && tarea.id !== reservada.id, tarea && tarea.id);
+      await p.fill('#hoja-escribe', tarea.sol[ruta]); await p.locator('#v-retos').getByRole('button', { name: 'Comprobar' }).click();
+      await p.waitForSelector('.respuesta', { timeout: 120000 });
+      ok(`${nombre} · lo escrito se corrige ejecutándolo y funciona`, /Funciona: lo escribiste tú/.test(await p.locator('.respuesta').innerText()) && await p.getByRole('button', { name: 'Abrir lo mío en el laboratorio' }).count() === 0, await p.locator('.respuesta').innerText());
+      const escritas = () => p.evaluate(r => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return (d.niveles.rutas[r].temas.variables || []).filter(x => x.tipo === 'escribe'); }, ruta);
+      for (let i = 0; i < 100 && !(await escritas()).length; i++) await pausa(100);
+      await p.reload(); await p.waitForSelector('.reto');
+      const tras = await escritas();
+      ok(`${nombre} · tras recargar, la muestra escrita aprobada sigue en su nivel`, tras.length === 1 && tras[0].ok === true && tras[0].id === tarea.id, tras);
+      ok(`${nombre} · y la respuesta contó para el día`, await p.evaluate(k => (JSON.parse(localStorage.getItem('dojo-progreso')).dias[k] || {}).retos === 1, Nm.hoyClave()));
+      await c.close();
+    }
     // En el nivel más alto con contenido (Python 5, progreso real del núcleo), el siguiente sale como «todavía no disponible»
     const n5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')); n5.bienvenida = true;
     ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, n5));
