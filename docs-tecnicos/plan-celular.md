@@ -13,6 +13,20 @@
 >
 > El encargo P0 ya está hecho: el pull request #1 se juntó el 2-12-2026.
 
+## Orden de trabajo (manda sobre el orden de los encargos de abajo)
+
+Lo más largo y difícil va primero, durante el día, mientras Andy trabaja.
+
+| Orden | Quién | Encargo | Cuándo se junta |
+|---|---|---|---|
+| 1 | Claude | **P1: panel del instructor y compañeros.** Lo más largo. | **No lo juntes tú.** Déjalo listo (no borrador), con «[espera SQL de Andy]» al principio del título. Andy ejecuta el SQL al llegar a casa y escribe en `MENSAJES.md` «SQL ejecutado». La siguiente sesión de Claude lo junta. |
+| 2 | Claude | **N1: niveles por lenguaje en pantalla, parte 1.** | Cuando esté en verde. |
+| 3 | Claude | **N2: entregas, examen por lenguaje e insignias.** Si da tiempo. | Cuando esté en verde. |
+| — | Codex | **C1: JavaScript y luego PHP, niveles 2 a 5.** En paralelo con Claude. | Claude lo revisa y lo junta en su siguiente sesión. |
+
+Un pull request con «[espera SQL de Andy]» no cuenta como «pull request abierto»: Claude sigue con el siguiente
+encargo mientras tanto.
+
 Sin el PC, todo pasa por GitHub:
 
 1. Tú le das un encargo a un agente desde su app.
@@ -154,6 +168,14 @@ ordenados del más grave al menos grave.
 ```
 
 ### P1. Panel del instructor y perfiles de compañeros (ya decidido: ver «Decisiones del panel del instructor» en COLABORACION.md)
+
+Con las decisiones de Andy (2-12-2026):
+- **Rol en `perfiles`:** `aprendiz` por defecto o `instructor`.
+- **Códigos de instructor de un solo uso:** una tabla y una función que solo Andy puede ejecutar desde el SQL Editor de Supabase (nunca desde la app). Al canjearlo, el código queda gastado y la cuenta pasa a instructor.
+- **Lo que ve el instructor:** nombre, foto, niveles por lenguaje, racha, temas y exámenes, el último día que practicó, e Inglés y Habla. No ve el correo ni los proyectos.
+- **Lista para Excel:** un botón «Descargar lista» que baja un CSV en UTF-8 con BOM y separador «;», sin correos.
+- **Pruebas:** con el Supabase de mentira de `nube-e2e`.
+- **Mientras Andy no ejecute el SQL,** la app publicada no debe romperse: si las tablas nuevas no existen, el panel no aparece.
 
 ```
 Lee CLAUDE.md y COLABORACION.md («Decisiones abiertas del panel del instructor» y mis respuestas).
