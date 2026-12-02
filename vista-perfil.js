@@ -114,7 +114,9 @@ raiz.VistaPerfil = function (ctx) {
       requisito(!q.temas.length, q.temas.length ? `Domina en ${lang}: ${q.temas.length === 1 ? 'falta 1 tema' : `faltan ${q.temas.length} temas`}` : `Temas dominados en ${lang}`,
         q.temas.length ? temasPendientes(q.temas, c) : null),
       requisito(ent.total > 0 && ent.pasos >= ent.total, `Entrega del nivel: ${ent.pasos} de ${ent.total} pasos`,
-        h('small', { class: 'tenue' }, 'Se entrega en el laboratorio, paso a paso. Todavía no disponible.')),
+        abre.entrega ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.entrega(id), 'aria-label': `${ent.pasos >= ent.total ? 'Ver' : ent.pasos ? 'Seguir' : 'Empezar'} la entrega de ${lang}` },
+          ent.pasos >= ent.total ? 'Ver la entrega' : ent.pasos ? `Seguir con el paso ${ent.pasos + 1}` : 'Empezar la entrega'))
+          : h('small', { class: 'tenue' }, 'Un proyecto paso a paso.')),
       requisito(!q.unidades.length, q.unidades.length ? 'Inglés: completa' : 'Inglés al día', q.unidades.length ? enlaces(q.unidades, tituloUnidad, abre.unidad, 'Abrir en Inglés') : null),
       requisito(!q.bloques.length, q.bloques.length ? 'Habla: completa' : 'Habla al día', q.bloques.length ? enlaces(q.bloques, tituloBloque, abre.bloque, 'Abrir en Habla') : null),
       q.repaso > 0 ? requisito(false, `Repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`} en el examen`, null) : null,

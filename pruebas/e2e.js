@@ -843,6 +843,33 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await c.close();
   }
 
+  console.log('21. La entrega del nivel: paso a paso desde el perfil (JavaScript, corrección asíncrona)');
+  {
+    const d0 = Nm.normaliza(null, Dm, Im, Jm); d0.bienvenida = true; Nm.niveles.selecciona(d0, { lenguajes: ['js'], herramientas: [] });
+    const proy = Wm.proyectosWeb[2];
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d0));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Empezar la entrega de JavaScript' }).click(); await p.waitForSelector('#hoja-entrega');
+    ok('el perfil abre la entrega del nivel con su consigna y sus pasos', /#entrega$/.test(p.url()) && /Entrega del nivel 2 de JavaScript/.test(await p.locator('#v-entrega h1').innerText())
+      && await p.locator('.pasos-entrega li').count() === proy.pasos.length && (await p.locator('#v-entrega').innerText()).includes(proy.pasos[0].enunciado));
+    await p.fill('#hoja-entrega', 'console.log("nada");'); await p.locator('#comprobar-entrega').click();
+    await p.waitForSelector('#resultado-entrega', { timeout: 60000 });
+    ok('un paso que no funciona lo dice y enseña las pruebas', await p.locator('#resultado-entrega.no').count() === 1 && await p.locator('#resultado-entrega .prueba.no').count() > 0
+      && await p.evaluate(() => !((JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js || {}).entregas || {})['2']));
+    for (const [i, paso] of proy.pasos.entries()) {
+      if (i) await p.waitForSelector('#hoja-entrega');
+      await p.fill('#hoja-entrega', paso.sol.js); await p.locator('#comprobar-entrega').click();
+      await p.waitForSelector(i < proy.pasos.length - 1 ? `.pasos-entrega li:nth-child(${i + 1}).hecho` : '#v-entrega h3:has-text("Entrega completa")', { timeout: 60000 });
+    }
+    const txE = await p.locator('#v-entrega').innerText();
+    ok('aprobar todos los pasos completa la entrega', /Entrega completa/.test(txE) && await p.locator('.pasos-entrega li.hecho').count() === proy.pasos.length, txE.slice(0, 400));
+    await p.reload(); await p.waitForSelector('#v-entrega h3:has-text("Entrega completa")');
+    ok('tras recargar sigue completa y guardada en el nivel de JavaScript', await p.evaluate(n => ((JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.entregas || {})['2'] || []).length === n, proy.pasos.length));
+    await p.getByRole('button', { name: 'Ver lo que falta en tu perfil' }).click(); await p.waitForSelector('#niveles-lenguaje');
+    ok('y el perfil la da por hecha', new RegExp(`Entrega del nivel: ${proy.pasos.length} de ${proy.pasos.length} pasos`).test(await p.locator('#niveles-lenguaje').innerText()));
+    await c.close();
+  }
+
   console.log('10. Móvil (claro y oscuro): nada se sale de la pantalla');
   for (const esquema of ['light', 'dark']) {
     ({ c, p } = await nueva(b, { ...devices['iPhone 13'], colorScheme: esquema }, { v: 2, bienvenida: true }));

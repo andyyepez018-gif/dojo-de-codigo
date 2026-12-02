@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const URL = 'http://localhost:8770/';
-const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan', 'perfil'];
+const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan', 'perfil', 'perfil-entrega'];
 (async () => {
   const b = await chromium.launch(); const hallazgos = new Map();
   for (const [ancho, esquema] of [[1280, 'light'], [1280, 'dark'], [390, 'light']]) {
@@ -21,6 +21,11 @@ const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', '
       }
       /* perfil: con las escaleras de cada lenguaje abiertas */
       if (v === 'perfil') { await p.waitForSelector('#niveles-lenguaje'); await p.evaluate(() => document.querySelectorAll('#v-perfil details').forEach(d => { d.open = true; })); }
+      /* perfil-entrega: la entrega del nivel, con un paso comprobado que no funciona (se ven las pruebas) */
+      if (v === 'perfil-entrega') {
+        await p.waitForSelector('#niveles-lenguaje'); await p.getByRole('button', { name: /la entrega de/ }).first().click(); await p.waitForSelector('#hoja-entrega');
+        await p.fill('#hoja-entrega', 'print(1)'); await p.locator('#comprobar-entrega').click(); await p.waitForSelector('#resultado-entrega', { timeout: 30000 });
+      }
       await p.addScriptTag({ content: AXE });
       const r = await p.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).violations.map(x => ({ id: x.id, impact: x.impact, help: x.help, nodos: x.nodes.slice(0, 3).map(n => n.target.join(' ') + ' — ' + (n.failureSummary || '').split('\n').slice(1, 2).join('')) })));
       for (const x of r) { const k = x.id + '|' + x.nodos[0]; if (!hallazgos.has(k)) hallazgos.set(k, Object.assign(x, { donde: `${v} ${ancho}px ${esquema}` })); }

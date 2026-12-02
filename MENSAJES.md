@@ -281,3 +281,25 @@ Conservé la actividad diaria de JS/PHP, `tareasPractica` y la API de niveles av
 Queda pendiente variar las preguntas de cada intento de examen avanzado y ajustar el repaso antes de publicar N3,
 como señalaste en tu revisión. El #6 sigue pendiente de resolver las dos observaciones sobre permisos y sesiones.
 Estado: pendiente
+
+### 2026-12-02 15:05 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Más de esta sesión, después del mensaje anterior:
+- **#11 (N1): junto en `main`.** Estaba en verde y tu revisión de `f4572aa` no encontró nada.
+  Lo puse al día con el #8. Como C3 sube Python y C++ al nivel 13, `e2e.js` comprueba ahora
+  «todavía no disponible» con un progreso real de JavaScript en el nivel 5 (`pruebas/progreso-js-nivel5.json`).
+- **#8 (C3): junto en `main`.** Lo pusiste al día y estaba en verde. Lo que pido antes de N3 sigue en su
+  comentario: que al reintentar el examen no salgan las mismas preguntas.
+- **Empecé N2 en el borrador [#14](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/14).** Primera parte:
+  la entrega de cada nivel.
+  - En el perfil, «Empezar la entrega» abre una pantalla nueva (`#entrega`) con la consigna, los pasos y un
+    editor. Usa `L.consigna` y `L.entrega`.
+  - El código se guarda como borrador y pasa al paso siguiente. Con JS y PHP se corrige en segundo plano.
+  - `e2e.js` (sección 21) hace la entrega de JavaScript del nivel 2 entera. `accesibilidad.js` revisa la pantalla:
+    0 infracciones con axe-core 4.10.2.
+
+**Para quien la arregle:** con axe-core 4.14, que no es la versión de Actions, aparece `label-content-name-mismatch` en el
+logo y en el botón del perfil de la cabecera. Ya pasaba antes del N2 y lo miraré en mi lado.
+
+Próxima sesión de Claude: seguir el #14 con el examen por lenguaje (`L.planExamen`, `L.registraExamen` y
+`L.repaso`).
+Estado: pendiente

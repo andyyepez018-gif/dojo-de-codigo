@@ -390,14 +390,14 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'entrega') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
   if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : 'Examen de ascenso');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -667,6 +667,79 @@ function practicaNivel(tema, muestra) {
   if (r !== null) { P.cambio(); avisaNivel(id, r); }
   return r;
 }
+/* ── La entrega de cada nivel (N.niveles.consigna y .entrega): un proyecto por pasos, escrito en el editor ──
+   Cada paso se comprueba con sus pruebas; el código se guarda como borrador y sigue al paso siguiente, porque
+   cada paso amplía el programa anterior. Con JavaScript y PHP la corrección es asíncrona. */
+const entrega = { id: ls.get('entrega-ruta', null), res: null, comprobando: false };
+function abrirEntrega(id) { entrega.id = id; entrega.res = null; entrega.comprobando = false; ls.set('entrega-ruta', id); ir('entrega'); }
+const claveEntrega = (id, c) => `entrega-${id}-${c.id}`;
+function pruebasEntrega(resultados) {
+  const rs = Array.isArray(resultados) ? resultados : [];
+  if (rs.length && rs.every(x => x && Array.isArray(x.entradas))) return listaPruebas(rs);
+  return h('ul', { class: 'pruebas' }, ...rs.map((x, k) => h('li', { class: 'prueba ' + (x && x.ok ? 'si' : 'no') }, (x && x.ok ? '✓ ' : '✗ ') + `Prueba ${k + 1}`)));
+}
+function compruebaEntrega(codigo) {
+  const id = entrega.id, d = P.d, e = NV.estado(d, id); if (!e || !e.requisitos || entrega.comprobando) return;
+  if (!codigo.trim()) { aviso('Escribe tu programa primero.'); return; }
+  const paso = e.requisitos.entrega.pasos, c = NV.consigna(d, id);
+  const fin = r => {
+    entrega.comprobando = false;
+    if (P.d !== d || entrega.id !== id) return;   // cambió la cuenta o la entrega mientras se corregía
+    if (!r) { aviso('Ese paso ya no es el siguiente. Recargo la entrega.'); entrega.res = null; if (vista === 'entrega') PINTA.entrega(); return; }
+    entrega.res = { ok: r.ok, resultados: r.resultados, paso };
+    if (r.ok) {
+      P.cambio(); avisaNivel(id, r.puntos || 0);
+      const hechos = NV.estado(d, id).requisitos ? NV.estado(d, id).requisitos.entrega.pasos : paso + 1;
+      aviso(c && hechos >= c.pasos.length ? `Entrega completa: «${c.titulo}».` : `Paso ${paso + 1} aprobado. Sigue con el ${paso + 2}.`, 4000);
+    }
+    if (vista === 'entrega') PINTA.entrega();
+  };
+  let r = null; try { r = NV.entrega(d, id, paso, codigo); } catch (err) { r = null; }
+  if (r && typeof r.then === 'function') {
+    entrega.comprobando = true; PINTA.entrega();
+    r.then(fin, () => { entrega.comprobando = false; aviso('No se pudo ejecutar tu programa. Revisa la conexión y vuelve a intentarlo.', 5000); if (vista === 'entrega') PINTA.entrega(); });
+    return;
+  }
+  fin(r);
+}
+PINTA.entrega = () => {
+  const el = $('#v-entrega'); el.textContent = '';
+  const id = entrega.id, cat = CATALOGO_RUTAS.find(x => x.id === id), e = cat && NV.estado(P.d, id);
+  const volver = h('button', { type: 'button', class: 'btn plano chico', onclick: () => ir('perfil') }, '← Tu perfil');
+  if (!e || !e.requisitos) {
+    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Entrega del nivel'),
+      h('p', { class: 'tenue' }, cat && e ? `No hay ninguna entrega pendiente en ${cat.nombre}.` : 'Elige la entrega desde tu perfil, en «Tus niveles por lenguaje».')));
+    return;
+  }
+  const c = NV.consigna(P.d, id), total = c ? c.pasos.length : 0, hechos = Math.min(e.requisitos.entrega.pasos, total);
+  const lang = cat.motor, k = claveEntrega(id, c);
+  const pasos = h('ol', { class: 'pasos-entrega' }, ...c.pasos.map((t, i) => h('li', { class: i < hechos ? 'hecho' : i === hechos ? 'actual' : '', 'aria-current': i === hechos ? 'step' : null },
+    h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, i < hechos ? '✓' : String(i + 1)),
+    h('span', null, h('b', null, `Paso ${i + 1}`), h('span', { class: 'sr-only' }, i < hechos ? ' (aprobado)' : i === hechos ? ' (el que toca)' : ' (después)'), ': ', t))));
+  const cab = h('div', { class: 'pila' }, volver,
+    h('h1', { class: 'fila' }, U.marcaLang(lang), `Entrega del nivel ${e.siguiente.nivel} de ${cat.nombre}`),
+    h('p', null, h('b', null, c.titulo), `. Un proyecto en ${total} pasos: cada paso amplía el programa del anterior y se comprueba con varios datos.`));
+  const col = h('div', { class: 'columna' }, cab, h('section', { class: 'tarjeta', 'aria-labelledby': 't-pasos-entrega' }, h('h2', { id: 't-pasos-entrega' }, `Pasos: ${hechos} de ${total}`), pasos));
+  if (hechos >= total) {
+    col.append(h('div', { class: 'respuesta si', role: 'status' }, h('h3', null, 'Entrega completa'),
+      h('p', null, `Aprobaste los ${total} pasos de «${c.titulo}». Cuenta para el nivel ${e.siguiente.nivel} de ${cat.nombre}.`),
+      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('perfil') }, 'Ver lo que falta en tu perfil'))));
+    el.append(col); return;
+  }
+  const res = entrega.res && entrega.res.paso === hechos - (entrega.res.ok ? 1 : 0) ? entrega.res : null;
+  let codigo = ls.get(k, '');
+  const hoja = U.hojaPapel({ id: 'hoja-entrega', etiqueta: `Tu programa en ${cat.nombre}, paso ${hechos + 1}`, valor: codigo, lang, filas: 14, bloqueada: entrega.comprobando,
+    alCambiar: v => { codigo = v; ls.set(k, v); }, alComprobar: () => compruebaEntrega(codigo) });
+  col.append(h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-paso-entrega' },
+    h('h2', { id: 't-paso-entrega' }, `Paso ${hechos + 1} de ${total}`), h('p', { class: 'enunciado' }, c.pasos[hechos]),
+    h('p', { class: 'tenue', style: 'font-size:13px' }, (hechos ? 'Parte de tu programa del paso anterior: ya está en el editor. ' : '') + 'Se guarda solo mientras escribes.' + (PISTA_HOJA[lang] || '')),
+    hoja,
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'comprobar-entrega', disabled: entrega.comprobando || null, 'aria-busy': entrega.comprobando ? 'true' : null, onclick: () => compruebaEntrega(codigo) },
+      entrega.comprobando ? 'Comprobando…' : `Comprobar el paso ${hechos + 1}`), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
+  if (res) col.append(h('div', { class: 'respuesta ' + (res.ok ? 'si' : 'no'), role: 'status', id: 'resultado-entrega' },
+    h('h3', null, res.ok ? `Paso ${res.paso + 1} aprobado` : `El paso ${res.paso + 1} todavía no funciona`), pruebasEntrega(res.resultados)));
+  el.append(col);
+};
 /* Paga lo que ya se cumplió del siguiente nivel (Inglés y Habla se acreditan así): tras guardarlos y al abrir el perfil */
 function acreditaNiveles() {
   let total = 0;
@@ -1776,7 +1849,7 @@ function alLogro(x) {
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
 /* Perfil (se entra tocando la foto) */
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
-  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id) },
+  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
