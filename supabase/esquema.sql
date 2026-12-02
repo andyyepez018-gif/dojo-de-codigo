@@ -6,9 +6,9 @@
 --   perfiles  → nombre, ficha del SENA y correo de cada aprendiz (uno por cuenta)
 --   progreso  → el progreso completo del Dojo de cada aprendiz (puntos, rango, retos, inglés…)
 --   proyectos → los proyectos del laboratorio de cada aprendiz
---   resumenes, fichas_instructor y codigos_instructor → el panel del instructor y los compañeros de ficha
+--   resumenes, fichas, ficha_instructores, ficha_aprendices y codigos_instructor → el panel del instructor y los compañeros de ficha
 -- Seguridad: cada persona SOLO puede leer y cambiar sus propias filas (Row Level Security). Lo único que se ve
--- de otros es el resumen del avance: los compañeros de la misma ficha y el instructor de esa ficha (ver al final).
+-- de otros es el resumen del avance: los compañeros de la misma ficha y sus instructores (ver al final).
 -- Las contraseñas no están aquí: las guarda Supabase cifradas en su sistema de cuentas.
 
 -- ── Perfiles ──
@@ -128,7 +128,12 @@ create trigger proyectos_limite before insert on public.proyectos for each row e
 --     Inglés y Habla. Sin ranking.
 --   · El instructor de esa ficha ve además la parte «instructor»: foto, racha, último día que practicó, temas y
 --     exámenes.
---   · Nadie lee las tablas de otros directamente: solo con las funciones de abajo, que comprueban la ficha y el rol.
+-- Quién es de qué ficha NO sale del número que cada uno escribe al registrarse (eso lo puede poner cualquiera):
+--   · El instructor crea la ficha en su panel y el Dojo le da un CÓDIGO DE FICHA (como K7PM-2QXA).
+--   · El aprendiz entra en la ficha escribiendo ese código. Solo así ve a sus compañeros y su instructor lo ve a él.
+--   · Otro instructor de la misma ficha entra con el mismo código y la comparte.
+--   · El instructor puede cambiar el código (el viejo deja de servir) y sacar a alguien de la ficha.
+-- Nadie lee estas tablas directamente: solo con las funciones de abajo, que comprueban la ficha y el rol.
 -- Si este bloque aún no se ha ejecutado, la app no muestra nada de esto y sigue funcionando como antes.
 
 -- ── Rol de cada cuenta: aprendiz (todos al registrarse) o instructor (solo con un código de Andy) ──
@@ -143,8 +148,7 @@ create or replace function public.mi_rol() returns text
 language sql stable security definer set search_path = '' as $$
   select coalesce((select p.rol from public.perfiles p where p.id = auth.uid()), 'aprendiz');
 $$;
-revoke all on function public.mi_rol() from public, anon;
-grant execute on function public.mi_rol() to authenticated;
+revoke all on function public.mi_rol() from public, anon, authenticated;
 
 -- ── Resumen del avance de cada aprendiz (lo escribe su propia app al guardar el progreso) ──
 create table if not exists public.resumenes (
@@ -164,33 +168,54 @@ create policy "resumen propio: ver" on public.resumenes for select to authentica
 create policy "resumen propio: crear" on public.resumenes for insert to authenticated with check ((select auth.uid()) = id);
 create policy "resumen propio: cambiar" on public.resumenes for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
 
--- ── Las fichas de cada instructor (al canjear el código se añade la suya; desde el panel puede añadir más) ──
-create table if not exists public.fichas_instructor (
-  instructor uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  ficha text not null check (ficha ~ '^[0-9]{4,10}$'),
-  creado timestamptz not null default now(),
-  primary key (instructor, ficha)
+-- ── Las fichas, sus instructores y sus aprendices ──
+-- Desde la app nadie toca estas tablas directamente (ni leer ni escribir): todo pasa por las funciones de abajo.
+create table if not exists public.fichas (
+  id uuid primary key default gen_random_uuid(),
+  numero text not null check (numero ~ '^[0-9]{4,10}$'),
+  codigo text not null unique check (codigo ~ '^[A-HJ-NP-Z2-9]{8}$'),
+  creada timestamptz not null default now()
 );
-alter table public.fichas_instructor enable row level security;
-revoke all on public.fichas_instructor from anon;
-grant select, insert, delete on public.fichas_instructor to authenticated;
-drop policy if exists "fichas propias: ver" on public.fichas_instructor;
-drop policy if exists "fichas propias: crear" on public.fichas_instructor;
-drop policy if exists "fichas propias: borrar" on public.fichas_instructor;
-create policy "fichas propias: ver" on public.fichas_instructor for select to authenticated using ((select auth.uid()) = instructor);
-create policy "fichas propias: crear" on public.fichas_instructor for insert to authenticated with check ((select auth.uid()) = instructor and (select public.mi_rol()) = 'instructor');
-create policy "fichas propias: borrar" on public.fichas_instructor for delete to authenticated using ((select auth.uid()) = instructor);
--- Máximo 30 fichas por instructor
-create or replace function public.limite_fichas() returns trigger
-language plpgsql security definer set search_path = '' as $$
+create table if not exists public.ficha_instructores (
+  ficha uuid not null references public.fichas (id) on delete cascade,
+  instructor uuid not null references auth.users (id) on delete cascade,
+  primary key (ficha, instructor)
+);
+create index if not exists ficha_instructores_instructor on public.ficha_instructores (instructor);
+-- Cada aprendiz está en una sola ficha a la vez
+create table if not exists public.ficha_aprendices (
+  aprendiz uuid primary key references auth.users (id) on delete cascade,
+  ficha uuid not null references public.fichas (id) on delete cascade,
+  unido timestamptz not null default now()
+);
+create index if not exists ficha_aprendices_ficha on public.ficha_aprendices (ficha);
+alter table public.fichas enable row level security;
+alter table public.ficha_instructores enable row level security;
+alter table public.ficha_aprendices enable row level security;
+revoke all on public.fichas, public.ficha_instructores, public.ficha_aprendices from anon, authenticated;
+
+-- Código de ficha al azar: 8 letras y números sin los que se confunden (sin I, O, 0 ni 1)
+create or replace function public.codigo_al_azar() returns text
+language plpgsql volatile set search_path = '' as $$
+declare
+  letras constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  b bytea := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+  i int; r text := '';
 begin
-  if (select count(*) from public.fichas_instructor where instructor = new.instructor) >= 30 then
-    raise exception 'Máximo 30 fichas por instructor' using errcode = 'P0001';
-  end if;
-  return new;
+  foreach i in array array[0, 1, 2, 3, 4, 5, 9, 10] loop   -- bytes al azar del uuid (no los de versión y variante)
+    r := r || substr(letras, (get_byte(b, i) % 32) + 1, 1);
+  end loop;
+  return r;
 end $$;
-drop trigger if exists fichas_limite on public.fichas_instructor;
-create trigger fichas_limite before insert on public.fichas_instructor for each row execute function public.limite_fichas();
+revoke all on function public.codigo_al_azar() from public, anon, authenticated;
+
+-- ¿Es instructor de esa ficha la cuenta que pregunta?
+create or replace function public.instruyo(cual uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select public.mi_rol() = 'instructor'
+     and exists (select 1 from public.ficha_instructores i where i.ficha = cual and i.instructor = auth.uid());
+$$;
+revoke all on function public.instruyo(uuid) from public, anon, authenticated;
 
 -- ── Códigos de instructor: los genera solo Andy (SQL Editor) y cada uno sirve una vez ──
 -- Nadie los puede leer desde la app: la tabla no tiene permisos para «anon» ni «authenticated».
@@ -215,63 +240,170 @@ begin
 end $$;
 revoke all on function public.generar_codigo_instructor() from public, anon, authenticated;
 
--- Canjear un código desde la app: si vale y no se ha usado, la cuenta pasa a instructor, el código queda
--- gastado y la ficha de su perfil queda como su primera ficha. Devuelve true o false.
+-- Canjear un código de instructor desde la app: si vale y no se ha usado, la cuenta pasa a instructor y el
+-- código queda gastado. Si estaba en una ficha como aprendiz, sale de ella. Devuelve true o false.
 create or replace function public.canjear_codigo_instructor(clave text) returns boolean
 language plpgsql volatile security definer set search_path = '' as $$
 declare limpio text := upper(regexp_replace(coalesce(clave, ''), '[^0-9A-Za-z]', '', 'g'));
 begin
   if auth.uid() is null then raise exception 'sin sesión'; end if;
-  if (select public.mi_rol()) = 'instructor' then return true; end if;   -- ya lo es: no gasta el código
+  if public.mi_rol() = 'instructor' then return true; end if;   -- ya lo es: no gasta el código
   update public.codigos_instructor c set usado = now(), usado_por = auth.uid()
     where c.codigo = limpio and c.usado is null;
   if not found then return false; end if;
   update public.perfiles set rol = 'instructor' where id = auth.uid();
-  insert into public.fichas_instructor (instructor, ficha)
-    select p.id, p.ficha from public.perfiles p where p.id = auth.uid()
-    on conflict do nothing;
+  delete from public.ficha_aprendices where aprendiz = auth.uid();
   return true;
 end $$;
 revoke all on function public.canjear_codigo_instructor(text) from public, anon;
 grant execute on function public.canjear_codigo_instructor(text) to authenticated;
 
--- ── Lo que ve cada uno ──
--- Aprendiz: los compañeros de su misma ficha (sin él), en orden alfabético, solo la parte «companeros».
+-- ── Lo que usa la app ──
+-- Al entrar: el rol de la cuenta y, si es aprendiz, el número de la ficha en la que está (o null).
+create or replace function public.mi_panel() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('rol', public.mi_rol(),
+    'ficha', (select f.numero from public.ficha_aprendices a join public.fichas f on f.id = a.ficha where a.aprendiz = auth.uid()));
+$$;
+revoke all on function public.mi_panel() from public, anon;
+grant execute on function public.mi_panel() to authenticated;
+
+-- Instructor: crea una ficha nueva (con su código) y queda como su instructor. Devuelve su id.
+create or replace function public.crear_ficha(num text) returns uuid
+language plpgsql volatile security definer set search_path = '' as $$
+declare n text := btrim(coalesce(num, '')); nueva uuid;
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  if public.mi_rol() <> 'instructor' then raise exception 'Solo los instructores crean fichas.' using errcode = '22023'; end if;
+  if n !~ '^[0-9]{4,10}$' then raise exception 'La ficha son solo números (entre 4 y 10 cifras).' using errcode = '22023'; end if;
+  if (select count(*) from public.ficha_instructores i where i.instructor = auth.uid()) >= 30 then
+    raise exception 'Máximo 30 fichas por instructor.' using errcode = 'P0001';
+  end if;
+  loop
+    begin
+      insert into public.fichas (numero, codigo) values (n, public.codigo_al_azar()) returning id into nueva;
+      exit;
+    exception when unique_violation then null;   -- el código ya existía: se prueba otro
+    end;
+  end loop;
+  insert into public.ficha_instructores (ficha, instructor) values (nueva, auth.uid());
+  return nueva;
+end $$;
+revoke all on function public.crear_ficha(text) from public, anon;
+grant execute on function public.crear_ficha(text) to authenticated;
+
+-- Con el código de una ficha: el aprendiz entra en ella (y sale de la que tuviera); el instructor la comparte
+-- con quien la creó. Devuelve el número de la ficha, o null si el código no existe.
+create or replace function public.unirme_a_ficha(clave text) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare limpio text := upper(regexp_replace(coalesce(clave, ''), '[^0-9A-Za-z]', '', 'g')); cual uuid; n text;
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  select f.id, f.numero into cual, n from public.fichas f where f.codigo = limpio;
+  if cual is null then return null; end if;
+  if public.mi_rol() = 'instructor' then
+    if not exists (select 1 from public.ficha_instructores i where i.ficha = cual and i.instructor = auth.uid())
+       and (select count(*) from public.ficha_instructores i where i.instructor = auth.uid()) >= 30 then
+      raise exception 'Máximo 30 fichas por instructor.' using errcode = 'P0001';
+    end if;
+    insert into public.ficha_instructores (ficha, instructor) values (cual, auth.uid()) on conflict do nothing;
+  else
+    insert into public.ficha_aprendices (aprendiz, ficha) values (auth.uid(), cual)
+      on conflict (aprendiz) do update set ficha = excluded.ficha, unido = now();
+    update public.perfiles set ficha = n where id = auth.uid();
+  end if;
+  return n;
+end $$;
+revoke all on function public.unirme_a_ficha(text) from public, anon;
+grant execute on function public.unirme_a_ficha(text) to authenticated;
+
+-- Aprendiz: salir de su ficha
+create or replace function public.salir_de_mi_ficha() returns void
+language sql volatile security definer set search_path = '' as $$
+  delete from public.ficha_aprendices where aprendiz = auth.uid();
+$$;
+revoke all on function public.salir_de_mi_ficha() from public, anon;
+grant execute on function public.salir_de_mi_ficha() to authenticated;
+
+-- Aprendiz: los compañeros de su ficha (sin él), en orden alfabético, solo la parte «companeros».
 create or replace function public.companeros_de_mi_ficha() returns table (nombre text, resumen jsonb)
 language sql stable security definer set search_path = '' as $$
   select p.nombre, coalesce(r.companeros, '{}'::jsonb)
-  from public.perfiles yo
-  join public.perfiles p on p.ficha = yo.ficha and p.id <> yo.id and p.rol = 'aprendiz'
-  left join public.resumenes r on r.id = p.id
-  where yo.id = auth.uid()
+  from public.ficha_aprendices yo
+  join public.ficha_aprendices o on o.ficha = yo.ficha and o.aprendiz <> yo.aprendiz
+  join public.perfiles p on p.id = o.aprendiz and p.rol = 'aprendiz'
+  left join public.resumenes r on r.id = o.aprendiz
+  where yo.aprendiz = auth.uid() and public.mi_rol() = 'aprendiz'
   order by p.nombre
   limit 300;
 $$;
 revoke all on function public.companeros_de_mi_ficha() from public, anon;
 grant execute on function public.companeros_de_mi_ficha() to authenticated;
 
--- Instructor: sus fichas y cuántos aprendices tiene cada una.
-create or replace function public.mis_fichas() returns table (ficha text, aprendices bigint)
+-- Instructor: sus fichas, con el código para sus aprendices y cuántos hay en cada una.
+create or replace function public.mis_fichas() returns table (id uuid, numero text, codigo text, aprendices bigint)
 language sql stable security definer set search_path = '' as $$
-  select f.ficha, (select count(*) from public.perfiles p where p.ficha = f.ficha and p.rol = 'aprendiz')
-  from public.fichas_instructor f
-  where f.instructor = auth.uid() and (select public.mi_rol()) = 'instructor'
-  order by f.ficha;
+  select f.id, f.numero, substr(f.codigo, 1, 4) || '-' || substr(f.codigo, 5, 4),
+         (select count(*) from public.ficha_aprendices a join public.perfiles p on p.id = a.aprendiz and p.rol = 'aprendiz' where a.ficha = f.id)
+  from public.ficha_instructores i
+  join public.fichas f on f.id = i.ficha
+  where i.instructor = auth.uid() and public.mi_rol() = 'instructor'
+  order by f.numero, f.creada;
 $$;
 revoke all on function public.mis_fichas() from public, anon;
 grant execute on function public.mis_fichas() to authenticated;
 
 -- Instructor: los aprendices de UNA de sus fichas, con las dos partes del resumen. Nunca el correo.
-create or replace function public.aprendices_de_ficha(numero text) returns table (nombre text, companeros jsonb, instructor jsonb, actualizado timestamptz)
+create or replace function public.aprendices_de_ficha(cual uuid) returns table (id uuid, nombre text, companeros jsonb, instructor jsonb, actualizado timestamptz)
 language sql stable security definer set search_path = '' as $$
-  select p.nombre, coalesce(r.companeros, '{}'::jsonb), coalesce(r.instructor, '{}'::jsonb), r.actualizado
-  from public.perfiles p
-  left join public.resumenes r on r.id = p.id
-  where p.ficha = numero and p.rol = 'aprendiz'
-    and (select public.mi_rol()) = 'instructor'
-    and exists (select 1 from public.fichas_instructor f where f.instructor = auth.uid() and f.ficha = numero)
+  select p.id, p.nombre, coalesce(r.companeros, '{}'::jsonb), coalesce(r.instructor, '{}'::jsonb), r.actualizado
+  from public.ficha_aprendices a
+  join public.perfiles p on p.id = a.aprendiz and p.rol = 'aprendiz'
+  left join public.resumenes r on r.id = a.aprendiz
+  where a.ficha = cual and public.instruyo(cual)
   order by p.nombre
   limit 300;
 $$;
-revoke all on function public.aprendices_de_ficha(text) from public, anon;
-grant execute on function public.aprendices_de_ficha(text) to authenticated;
+revoke all on function public.aprendices_de_ficha(uuid) from public, anon;
+grant execute on function public.aprendices_de_ficha(uuid) to authenticated;
+
+-- Instructor: cambia el código de una de sus fichas (el viejo deja de servir; quien ya entró sigue dentro).
+create or replace function public.nuevo_codigo_ficha(cual uuid) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare c text;
+begin
+  if not public.instruyo(cual) then raise exception 'No es una de tus fichas.' using errcode = '22023'; end if;
+  loop
+    begin
+      update public.fichas set codigo = public.codigo_al_azar() where id = cual returning codigo into c;
+      exit;
+    exception when unique_violation then null;
+    end;
+  end loop;
+  return substr(c, 1, 4) || '-' || substr(c, 5, 4);
+end $$;
+revoke all on function public.nuevo_codigo_ficha(uuid) from public, anon;
+grant execute on function public.nuevo_codigo_ficha(uuid) to authenticated;
+
+-- Instructor: saca a un aprendiz de una de sus fichas (por ejemplo, si alguien entró con un código que no era suyo).
+create or replace function public.sacar_de_ficha(cual uuid, quien uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not public.instruyo(cual) then raise exception 'No es una de tus fichas.' using errcode = '22023'; end if;
+  delete from public.ficha_aprendices where aprendiz = quien and ficha = cual;
+end $$;
+revoke all on function public.sacar_de_ficha(uuid, uuid) from public, anon;
+grant execute on function public.sacar_de_ficha(uuid, uuid) to authenticated;
+
+-- Instructor: deja una ficha. Si no le queda ningún instructor, la ficha se borra (sus aprendices salen de ella).
+create or replace function public.dejar_ficha(cual uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  delete from public.ficha_instructores where ficha = cual and instructor = auth.uid();
+  if found and not exists (select 1 from public.ficha_instructores i where i.ficha = cual) then
+    delete from public.fichas where id = cual;
+  end if;
+end $$;
+revoke all on function public.dejar_ficha(uuid) from public, anon;
+grant execute on function public.dejar_ficha(uuid) to authenticated;

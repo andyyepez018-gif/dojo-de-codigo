@@ -151,31 +151,41 @@ async function rpc(nombre, args) {
   if (!sesion()) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
   return pide('/rest/v1/rpc/' + nombre, { metodo: 'POST', token: await token(), cuerpo: args || {} }).catch(sinPanel);
 }
-/* 'aprendiz' o 'instructor' */
-async function miRol() { return (await rpc('mi_rol')) === 'instructor' ? 'instructor' : 'aprendiz'; }
-/* El resumen del avance que ven los compañeros de la ficha y su instructor (nunca el correo ni los proyectos) */
-async function guardaResumen({ companeros, instructor }) {
-  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
-  await pide('/rest/v1/resumenes?on_conflict=id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
-    cuerpo: { id: s.user.id, companeros: companeros || {}, instructor: instructor || {}, actualizado: new Date().toISOString() } }).catch(sinPanel);
+const RE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const id = x => { const v = String(x || ''); if (!RE_ID.test(v)) throw new ErrorCuenta('Esa ficha no existe.', 'validacion'); return v; };
+/* Al entrar: { rol: 'aprendiz' | 'instructor', ficha: número de la ficha en la que está el aprendiz, o '' } */
+async function miPanel() {
+  const r = (await rpc('mi_panel')) || {};
+  return { rol: r.rol === 'instructor' ? 'instructor' : 'aprendiz', ficha: r.ficha ? String(r.ficha) : '' };
+}
+/* El resumen del avance que ven los compañeros de la ficha y su instructor (nunca el correo ni los proyectos).
+   «de» es la cuenta para la que se calculó: si mientras tanto entró otra, no se sube nada. */
+async function guardaResumen({ companeros, instructor }, de) {
+  const misma = () => { const s = sesion(); return !!s && s.user.id === de; };
+  if (!de || !misma()) throw new ErrorCuenta('La sesión cambió.', 'otra_cuenta');
+  const t = await token();
+  if (!misma()) throw new ErrorCuenta('La sesión cambió.', 'otra_cuenta');
+  await pide('/rest/v1/resumenes?on_conflict=id', { metodo: 'POST', token: t, prefer: 'resolution=merge-duplicates,return=minimal',
+    cuerpo: { id: de, companeros: companeros || {}, instructor: instructor || {}, actualizado: new Date().toISOString() } }).catch(sinPanel);
 }
 const companeros = async () => (await rpc('companeros_de_mi_ficha')) || [];
+/* Instructor: [{ id, numero, codigo, aprendices }] */
 const misFichas = async () => (await rpc('mis_fichas')) || [];
-async function aprendicesDeFicha(numero) {
-  if (!RE_FICHA.test(String(numero || ''))) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
-  return (await rpc('aprendices_de_ficha', { numero: String(numero) })) || [];
-}
-async function agregaFicha(numero) {
+const aprendicesDeFicha = async ficha => (await rpc('aprendices_de_ficha', { cual: id(ficha) })) || [];
+async function creaFicha(numero) {
   const f = String(numero || '').trim(); if (!RE_FICHA.test(f)) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
-  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
-  await pide('/rest/v1/fichas_instructor?on_conflict=instructor,ficha', { metodo: 'POST', token: await token(), prefer: 'resolution=ignore-duplicates,return=minimal',
-    cuerpo: { instructor: s.user.id, ficha: f } }).catch(sinPanel);
+  return rpc('crear_ficha', { num: f });
 }
-async function quitaFicha(numero) {
-  const f = String(numero || ''); if (!RE_FICHA.test(f)) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
-  if (!sesion()) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
-  await pide('/rest/v1/fichas_instructor?ficha=eq.' + f, { metodo: 'DELETE', token: await token(), prefer: 'return=minimal' }).catch(sinPanel);
+/* Con el código de la ficha que da el instructor: el número de la ficha, o '' si el código no existe */
+async function uneFicha(codigo) {
+  const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
+  if (c.length !== 8) throw new ErrorCuenta('El código de la ficha tiene 8 letras y números, como K7PM-2QXA.', 'validacion');
+  const r = await rpc('unirme_a_ficha', { clave: c }); return r ? String(r) : '';
 }
+const saleDeFicha = () => rpc('salir_de_mi_ficha');
+const nuevoCodigo = async ficha => String((await rpc('nuevo_codigo_ficha', { cual: id(ficha) })) || '');
+const sacaDeFicha = (ficha, quien) => { const q = String(quien || ''); if (!/^[0-9A-Za-z-]{1,64}$/.test(q)) throw new ErrorCuenta('Ese aprendiz no existe.', 'validacion'); return rpc('sacar_de_ficha', { cual: id(ficha), quien: q }); };
+const dejaFicha = ficha => rpc('dejar_ficha', { cual: id(ficha) });
 /* true si el código valía y la cuenta ya es de instructor */
 async function canjeaCodigo(codigo) {
   const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
@@ -187,6 +197,6 @@ async function borraCuenta() {
   guarda(CLAVE_SESION, null);
 }
 
-const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, miRol, guardaResumen, companeros, misFichas, aprendicesDeFicha, agregaFicha, quitaFicha, canjeaCodigo, validaRegistro, ErrorCuenta, MENSAJES };
+const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, miPanel, guardaResumen, companeros, misFichas, aprendicesDeFicha, creaFicha, uneFicha, saleDeFicha, nuevoCodigo, sacaDeFicha, dejaFicha, canjeaCodigo, validaRegistro, ErrorCuenta, MENSAJES };
 if (typeof module !== 'undefined' && module.exports) module.exports = Cuenta; else raiz.Cuenta = Cuenta;
 })(typeof window !== 'undefined' ? window : globalThis);

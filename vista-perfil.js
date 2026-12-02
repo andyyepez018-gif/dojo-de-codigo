@@ -112,6 +112,8 @@ raiz.VistaPerfil = function (ctx) {
 /* ───────────── Tu ficha: compañeros (aprendiz) y panel del instructor ─────────────
    Solo con cuenta y cuando la base de datos ya tiene el SQL del panel (supabase/esquema.sql). Mientras no lo tenga,
    no aparece nada de esto: ni el botón en «Tu cuenta», ni el enlace del perfil, ni se publica el resumen.
+   · Quién es de qué ficha lo dice el CÓDIGO DE FICHA, no el número que cada uno escribió al registrarse: el
+     instructor crea la ficha en su panel, el Dojo le da el código y el aprendiz entra en la ficha con él.
    · Cada aprendiz publica un resumen de su avance al guardar: «companeros» (Nucleo.niveles.perfilCompaneros, lo
      único que ven sus compañeros) e «instructor» (foto pequeña, racha, último día, temas y exámenes).
    · Los compañeros salen en orden alfabético, sin ranking.
@@ -120,9 +122,17 @@ raiz.VistaFicha = function (ctx) {
   const { P, N, D, U, aviso, cuenta } = ctx;
   const { $, h } = U;
   const NV = N.niveles, CAT = NV.catalogo();
-  const st = { rol: null, revisando: false, sinPanel: false, fichas: null, ficha: null, aprendices: null, detalle: null,
-    companeros: null, cargando: false, error: '', quitar: null, publicado: '', publicando: false, otraVez: false, foto: { de: '', mini: '' } };
+  /* «gen» cambia al salir de la cuenta: lo que llegue tarde de la cuenta anterior se descarta */
+  const st = { gen: 0, rol: null, miFicha: '', revisando: false, sinPanel: false, fichas: null, ficha: null, numero: '', aprendices: null, detalle: null,
+    companeros: null, cargando: false, error: '', armado: null, publicado: '', publicando: false, otraVez: false, foto: { de: '', mini: '' } };
   const hay = () => !!(cuenta && cuenta.sesion && cuenta.sesion());
+  const yo = () => { const s = hay() && cuenta.sesion(); return s ? s.user.id : ''; };
+  /* Botones que piden tocar dos veces (quitar, salir…): el primero arma, el segundo hace */
+  function dosVeces(clave, hacer) {
+    if (st.armado !== clave) { st.armado = clave; pinta(); setTimeout(() => { if (st.armado === clave) { st.armado = null; if (visible()) pinta(); } }, 4000); return; }
+    st.armado = null; hacer();
+  }
+  const armado = clave => st.armado === clave;
 
   /* ── El resumen que se publica ── */
   function miniFoto(src) {
@@ -143,27 +153,33 @@ raiz.VistaFicha = function (ctx) {
         temas: { dominados: N.dominados(d, D), total: D.temas.length }, examenes: { aprobados: hist.filter(x => x.aprobado).length, intentos: hist.length } }
     };
   }
-  /* Tras guardar el progreso en la cuenta: sube el resumen si cambió (sin molestar si falla) */
+  /* Tras guardar el progreso en la cuenta: sube el resumen si cambió (sin molestar si falla). El resumen se calcula
+     y se sube para la cuenta que había al empezar: si mientras tanto se cambió de cuenta, no se sube. */
   async function publica() {
     if (!hay() || st.sinPanel) return;
     if (st.publicando) { st.otraVez = true; return; }
     st.publicando = true;
+    const de = yo(), g = st.gen, d = P.d;
     try {
-      const r = await resumen(P.d), txt = JSON.stringify(r);
-      if (txt !== st.publicado) { await cuenta.guardaResumen(r); st.publicado = txt; }
-    } catch (e) { if (e && e.codigo === 'sin_tabla') st.sinPanel = true; }
+      const r = await resumen(d), txt = JSON.stringify(r);
+      if (g === st.gen && de === yo() && txt !== st.publicado) { await cuenta.guardaResumen(r, de); if (g === st.gen) st.publicado = txt; }
+    } catch (e) { if (e && e.codigo === 'sin_tabla' && g === st.gen) st.sinPanel = true; }
     finally { st.publicando = false; if (st.otraVez) { st.otraVez = false; publica(); } }
   }
-  /* Al entrar con la cuenta: ¿hay panel? ¿aprendiz o instructor? */
+  /* Al entrar con la cuenta: ¿hay panel? ¿aprendiz o instructor? ¿en qué ficha está? */
   async function revisa() {
     if (!hay() || st.revisando) return;
-    st.revisando = true;
-    try { st.rol = await cuenta.miRol(); st.sinPanel = false; }
-    catch (e) { st.rol = null; if (e && e.codigo === 'sin_tabla') st.sinPanel = true; }
+    st.revisando = true; const g = st.gen;
+    try { const r = await cuenta.miPanel(); if (g === st.gen) { st.rol = r.rol; st.miFicha = r.ficha; st.sinPanel = false; } }
+    catch (e) { if (g === st.gen) { st.rol = null; if (e && e.codigo === 'sin_tabla') st.sinPanel = true; } }
     finally { st.revisando = false; }
+    if (g !== st.gen) return;
     ctx.alCambiar(); publica();
   }
-  function olvida() { Object.assign(st, { rol: null, sinPanel: false, fichas: null, ficha: null, aprendices: null, detalle: null, companeros: null, cargando: false, error: '', quitar: null, publicado: '' }); }
+  function olvida() {
+    Object.assign(st, { gen: st.gen + 1, rol: null, miFicha: '', revisando: false, sinPanel: false, fichas: null, ficha: null, numero: '', aprendices: null, detalle: null,
+      companeros: null, cargando: false, error: '', armado: null, publicado: '' });
+  }
 
   /* ── Piezas ── */
   const nombreLang = id => (CAT.find(x => x.id === id) || { nombre: id }).nombre;
@@ -196,25 +212,65 @@ raiz.VistaFicha = function (ctx) {
   }
   const estado = (texto, error) => h('p', { class: error ? 'error-campo' : 'tenue', role: error ? 'alert' : 'status' }, texto);
 
-  /* ── Carga ── */
-  function carga(fn) {
+  /* ── Carga ── (lo que llega después de cambiar de cuenta se descarta) */
+  function carga(pedir, poner) {
+    const g = st.gen;
     st.cargando = true; st.error = ''; pinta();
-    return fn().then(() => { st.cargando = false; }, e => { st.cargando = false; st.error = e && e.codigo === 'sin_tabla' ? 'Esto todavía no está disponible.' : (e && e.message) || 'No se pudo cargar.'; })
-      .finally(() => { if (visible()) pinta(); });
+    return pedir().then(x => { if (g !== st.gen) return; st.cargando = false; poner(x); },
+      e => { if (g !== st.gen) return; st.cargando = false; st.error = e && e.codigo === 'sin_tabla' ? 'Esto todavía no está disponible.' : (e && e.message) || 'No se pudo cargar.'; })
+      .finally(() => { if (g === st.gen && visible()) pinta(); });
   }
   const visible = () => { const el = $('#v-ficha'); return !!el && !el.hidden; };
-  const cargaCompaneros = () => carga(async () => { st.companeros = await cuenta.companeros(); });
-  const cargaFichas = () => carga(async () => { st.fichas = await cuenta.misFichas(); });
-  const cargaAprendices = f => carga(async () => { st.aprendices = null; const l = await cuenta.aprendicesDeFicha(f); if (st.ficha === f) st.aprendices = l; });
+  const cargaCompaneros = () => carga(() => cuenta.companeros(), l => { st.companeros = l; });
+  const cargaFichas = () => carga(() => cuenta.misFichas(), l => { st.fichas = l; });
+  const cargaAprendices = f => { st.aprendices = null; return carga(() => cuenta.aprendicesDeFicha(f), l => { if (st.ficha === f) st.aprendices = l; }); };
+  /* Una acción (crear, entrar, salir…): si falla, el mensaje en «error»; si se cambia de cuenta a medias, nada */
+  async function accion(hacer, error, boton) {
+    const g = st.gen; if (error) error.hidden = true; if (boton) boton.disabled = true;
+    try { const r = await hacer(); return g === st.gen ? { r } : null; }
+    catch (x) { if (g === st.gen) { const m = (x && x.message) || 'No se pudo hacer.'; if (error) { error.textContent = m; error.hidden = false; } else aviso(m, 5000); } return null; }
+    finally { if (boton) boton.disabled = false; }
+  }
+  /* Un formulario de una línea con su error debajo */
+  function formulario({ id, etiqueta, ayuda, boton, valor = '', placeholder, numerico, max, valida, enviar }) {
+    const campo = h('input', { class: 'campo', id, autocomplete: 'off', spellcheck: 'false', maxlength: max, placeholder, value: valor,
+      inputmode: numerico ? 'numeric' : null, autocapitalize: numerico ? null : 'characters', 'aria-describedby': ayuda ? id + '-ayuda' : null });
+    const error = h('p', { class: 'error-campo', role: 'alert', hidden: true }), btn = h('button', { class: 'btn', type: 'submit' }, boton);
+    return h('form', { class: 'pila', novalidate: true, onsubmit: async e => {
+      e.preventDefault(); const v = campo.value.trim(), mal = valida(v);
+      if (mal) { error.textContent = mal; error.hidden = false; campo.focus(); return; }
+      await enviar(v, error, btn, campo);
+    } }, h('label', { class: 'pila', for: id }, h('span', { class: 'etiqueta' }, etiqueta), campo),
+      ayuda ? h('p', { class: 'tenue chico', id: id + '-ayuda' }, ayuda) : null, error, h('div', { class: 'fila' }, btn));
+  }
+  const validaCodigoFicha = v => v.replace(/[^0-9A-Za-z]/g, '').length === 8 ? '' : 'El código de la ficha tiene 8 letras y números, como K7PM-2QXA.';
+  const validaNumero = v => /^[0-9]{4,10}$/.test(v) ? '' : 'La ficha son solo números (entre 4 y 10 cifras).';
 
   /* ── Aprendiz: sus compañeros ── */
+  /* Entrar en la ficha con el código que da el instructor */
+  function pintaEntrar(el) {
+    el.append(U.cabezaVista({ titulo: 'Entra en tu ficha', desc: 'Con el código de la ficha ves a tus compañeros, y tu instructor ve tu avance.' }));
+    const form = formulario({ id: 'codigo-ficha', etiqueta: 'Código de la ficha', boton: 'Entrar en la ficha', placeholder: 'K7PM-2QXA', max: 12,
+      ayuda: 'Te lo da tu instructor: son 8 letras y números. No es el número de la ficha.', valida: validaCodigoFicha,
+      enviar: async (v, error, btn) => {
+        const x = await accion(() => cuenta.uneFicha(v), error, btn); if (!x) return;
+        if (!x.r) { error.textContent = 'Ese código no es de ninguna ficha. Revísalo o pídeselo otra vez a tu instructor.'; error.hidden = false; return; }
+        st.miFicha = x.r; st.companeros = null; aviso(`Listo: ya estás en la ficha ${x.r}.`); ctx.alCambiar();
+      } });
+    el.append(h('section', { class: 'tarjeta' }, form));
+  }
   function pintaCompaneros(el) {
-    const s = cuenta.sesion(), ficha = (s && s.user.ficha) || '';
-    el.append(U.cabezaVista({ titulo: 'Compañeros de tu ficha', desc: `Ficha ${ficha}. En orden alfabético y sin ranking: cada uno avanza a su ritmo.` }));
+    if (!st.miFicha) { pintaEntrar(el); return; }
+    el.append(U.cabezaVista({ titulo: 'Compañeros de tu ficha', desc: `Ficha ${st.miFicha}. En orden alfabético y sin ranking: cada uno avanza a su ritmo.` }));
+    const salir = h('section', { class: 'tarjeta' }, h('h2', null, '¿No es tu ficha?'),
+      h('p', { class: 'tenue' }, 'Si entraste en una ficha que no es la tuya, sal de ella y entra en la tuya con su código.'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn plano' + (armado('salir') ? ' peligro-suave' : ''), type: 'button', id: 'salir-ficha',
+        onclick: () => dosVeces('salir', async () => { if (await accion(() => cuenta.saleDeFicha())) { st.miFicha = ''; st.companeros = null; aviso('Saliste de la ficha.'); ctx.alCambiar(); } }) },
+        armado('salir') ? 'Toca otra vez para salir' : 'Salir de esta ficha')));
     if (st.companeros === null && !st.cargando && !st.error) { cargaCompaneros(); return; }
     if (st.error) { el.append(estado(st.error, true)); return; }
     if (st.companeros === null) { el.append(estado('Cargando a tus compañeros…')); return; }
-    if (!st.companeros.length) { el.append(h('section', { class: 'tarjeta' }, h('p', { class: 'tenue' }, 'Todavía no hay más aprendices de tu ficha en el Dojo.'))); return; }
+    if (!st.companeros.length) { el.append(h('section', { class: 'tarjeta' }, h('p', { class: 'tenue' }, 'Todavía no hay más aprendices en tu ficha. Aparecen cuando entran con el código.')), salir); return; }
     el.append(h('ul', { class: 'lista-companeros', 'aria-label': 'Compañeros' }, ...st.companeros.map(x => {
       const c = x.resumen || {};
       return h('li', { class: 'tarjeta companero' },
@@ -222,7 +278,7 @@ raiz.VistaFicha = function (ctx) {
         listaNiveles(c),
         sinDatos(c) ? null : h('p', { class: 'tenue' }, `Inglés: ${fraccion(c.ingles, 'dominadas', 'total')} unidades · Habla: ${fraccion(c.habla, 'dominados', 'total')} bloques`),
         Array.isArray(c.insignias) && c.insignias.length ? h('p', null, h('span', { class: 'etiqueta' }, 'Insignias '), c.insignias.map(nombreLang).join(', ')) : null);
-    })));
+    })), salir);
   }
 
   /* ── Instructor: sus fichas ── */
@@ -232,44 +288,50 @@ raiz.VistaFicha = function (ctx) {
     if (st.error) el.append(estado(st.error, true));
     if (st.fichas === null) { if (!st.error) el.append(estado('Cargando tus fichas…')); return; }
     const lista = st.fichas.length ? h('ul', { class: 'lista-fichas', 'aria-label': 'Tus fichas' }, ...st.fichas.map(f => {
-      const n = Number(f.aprendices) || 0, armado = st.quitar === f.ficha;
-      return h('li', null,
-        h('button', { class: 'abrir-ficha', type: 'button', onclick: () => abreFicha(f.ficha) }, h('b', null, 'Ficha ' + f.ficha), h('span', { class: 'tenue' }, n === 1 ? '1 aprendiz' : `${n} aprendices`)),
-        h('button', { class: 'btn plano chico' + (armado ? ' peligro-suave' : ''), type: 'button', 'aria-label': armado ? `Toca otra vez para quitar la ficha ${f.ficha}` : `Quitar la ficha ${f.ficha}`, onclick: () => quitaFicha(f.ficha) }, armado ? 'Toca otra vez' : 'Quitar'));
-    })) : h('p', { class: 'tenue' }, 'Todavía no tienes fichas. Añade la primera abajo.');
-    const campo = h('input', { class: 'campo', id: 'nueva-ficha', inputmode: 'numeric', autocomplete: 'off', maxlength: 10, placeholder: 'Por ejemplo, 2834567' });
-    const error = h('p', { class: 'error-campo', role: 'alert', hidden: true });
-    const form = h('form', { class: 'pila', novalidate: true, onsubmit: async e => {
-      e.preventDefault(); const v = campo.value.trim();
-      if (!/^[0-9]{4,10}$/.test(v)) { error.textContent = 'La ficha son solo números (entre 4 y 10 cifras).'; error.hidden = false; campo.focus(); return; }
-      try { await cuenta.agregaFicha(v); st.fichas = null; aviso(`Ficha ${v} añadida.`); cargaFichas(); }
-      catch (x) { error.textContent = (x && x.message) || 'No se pudo añadir la ficha.'; error.hidden = false; }
-    } }, h('label', { class: 'pila', for: 'nueva-ficha' }, h('span', { class: 'etiqueta' }, 'Número de la ficha'), campo), error,
-      h('div', { class: 'fila' }, h('button', { class: 'btn', type: 'submit' }, 'Añadir la ficha')));
-    el.append(h('section', { class: 'tarjeta' }, h('h2', null, 'Fichas'), lista), h('section', { class: 'tarjeta' }, h('h2', null, 'Añadir una ficha'), form));
+      const n = Number(f.aprendices) || 0, kc = 'codigo:' + f.id, kd = 'dejar:' + f.id;
+      return h('li', { class: 'ficha-instructor' },
+        h('button', { class: 'abrir-ficha', type: 'button', onclick: () => abreFicha(f) }, h('b', null, 'Ficha ' + f.numero), h('span', { class: 'tenue' }, n === 1 ? '1 aprendiz' : `${n} aprendices`)),
+        h('p', { class: 'codigo-ficha' }, h('span', { class: 'tenue' }, 'Código para tus aprendices: '), h('b', { class: 'num' }, f.codigo)),
+        h('div', { class: 'fila' },
+          h('button', { class: 'btn plano chico', type: 'button', 'aria-label': armado(kc) ? `Toca otra vez para cambiar el código de la ficha ${f.numero}` : `Cambiar el código de la ficha ${f.numero}`,
+            onclick: () => dosVeces(kc, async () => { const x = await accion(() => cuenta.nuevoCodigo(f.id)); if (x) { f.codigo = x.r; aviso(`Código nuevo de la ficha ${f.numero}: ${x.r}. El anterior ya no sirve.`, 5000); pinta(); } }) },
+            armado(kc) ? 'Toca otra vez' : 'Cambiar el código'),
+          h('button', { class: 'btn plano chico' + (armado(kd) ? ' peligro-suave' : ''), type: 'button', 'aria-label': armado(kd) ? `Toca otra vez para dejar la ficha ${f.numero}` : `Dejar la ficha ${f.numero}`,
+            onclick: () => dosVeces(kd, async () => { if (await accion(() => cuenta.dejaFicha(f.id))) { aviso(`Dejaste la ficha ${f.numero}.`); st.fichas = null; cargaFichas(); } }) },
+            armado(kd) ? 'Toca otra vez' : 'Dejar la ficha')));
+    })) : h('p', { class: 'tenue' }, 'Todavía no tienes fichas. Crea la primera abajo.');
+    const s = cuenta.sesion();
+    const crear = formulario({ id: 'nueva-ficha', etiqueta: 'Número de la ficha', boton: 'Crear la ficha', numerico: true, max: 10, placeholder: 'Por ejemplo, 2834567',
+      valor: st.fichas.length ? '' : (s && s.user.ficha) || '', valida: validaNumero,
+      ayuda: 'El Dojo te da un código para la ficha. Tus aprendices entran en ella escribiéndolo en Plan → Tu cuenta.',
+      enviar: async (v, error, btn) => { if (await accion(() => cuenta.creaFicha(v), error, btn)) { aviso(`Ficha ${v} creada.`); st.fichas = null; cargaFichas(); } } });
+    const unirse = formulario({ id: 'codigo-otra-ficha', etiqueta: 'Código de la ficha', boton: 'Entrar en la ficha', placeholder: 'K7PM-2QXA', max: 12, valida: validaCodigoFicha,
+      enviar: async (v, error, btn) => {
+        const x = await accion(() => cuenta.uneFicha(v), error, btn); if (!x) return;
+        if (!x.r) { error.textContent = 'Ese código no es de ninguna ficha.'; error.hidden = false; return; }
+        aviso(`Ya compartes la ficha ${x.r}.`); st.fichas = null; cargaFichas();
+      } });
+    el.append(h('section', { class: 'tarjeta' }, h('h2', null, 'Fichas'), lista),
+      h('section', { class: 'tarjeta' }, h('h2', null, 'Crear una ficha'), crear),
+      h('section', { class: 'tarjeta' }, h('h2', null, '¿Otro instructor ya creó la ficha?'), h('p', { class: 'tenue' }, 'Escribe el código que le dio el Dojo y la compartís: los dos veis a los mismos aprendices.'), unirse));
   }
-  async function quitaFicha(f) {
-    if (st.quitar !== f) { st.quitar = f; pinta(); setTimeout(() => { if (st.quitar === f) { st.quitar = null; if (visible()) pinta(); } }, 4000); return; }
-    st.quitar = null;
-    try { await cuenta.quitaFicha(f); aviso(`Ficha ${f} quitada de tu panel. Sus aprendices no cambian.`); st.fichas = null; cargaFichas(); }
-    catch (e) { aviso((e && e.message) || 'No se pudo quitar la ficha.', 5000); }
-  }
-  function abreFicha(f) { st.ficha = f; st.detalle = null; st.aprendices = null; cargaAprendices(f); }
-  const aFichas = () => { st.ficha = null; st.detalle = null; st.aprendices = null; st.error = ''; pinta(); };
+  function abreFicha(f) { st.ficha = f.id; st.numero = f.numero; st.detalle = null; cargaAprendices(f.id); }
+  const aFichas = () => { st.ficha = null; st.numero = ''; st.detalle = null; st.aprendices = null; st.error = ''; pinta(); };
   const aFicha = () => { st.detalle = null; pinta(); };
+  const codigoDe = id => { const f = (st.fichas || []).find(x => x.id === id); return f ? f.codigo : ''; };
 
   /* ── Instructor: los aprendices de una ficha ── */
   function pintaFicha(el) {
     const l = st.aprendices, n = l ? l.length : 0;
-    el.append(U.cabezaVista({ migas: [['Tus fichas', aFichas]], titulo: 'Ficha ' + st.ficha,
+    el.append(U.cabezaVista({ migas: [['Tus fichas', aFichas]], titulo: 'Ficha ' + st.numero,
       desc: l ? (n === 1 ? '1 aprendiz' : `${n} aprendices`) + ', en orden alfabético. Toca un nombre para ver su avance.' : '',
       extra: l && n ? h('button', { class: 'btn', type: 'button', id: 'descargar-lista', onclick: descargaLista }, 'Descargar lista (Excel)') : null }));
     if (st.error) { el.append(estado(st.error, true)); return; }
     if (!l) { if (!st.cargando) cargaAprendices(st.ficha); el.append(estado('Cargando a los aprendices…')); return; }
-    if (!n) { el.append(h('section', { class: 'tarjeta' }, h('p', { class: 'tenue' }, 'Todavía no hay aprendices de esta ficha en el Dojo. Aparecen cuando crean su cuenta con este número de ficha.'))); return; }
+    if (!n) { const c = codigoDe(st.ficha); el.append(h('section', { class: 'tarjeta' }, h('p', { class: 'tenue' }, 'Todavía no hay aprendices en esta ficha. Aparecen cuando escriben ' + (c ? 'el código ' + c : 'el código de la ficha') + ' en el Dojo (Plan → Tu cuenta).'))); return; }
     const th = t => h('th', { scope: 'col' }, t);
     const tabla = h('table', { class: 'tabla-ficha' },
-      h('caption', { class: 'sr-only' }, `Avance de los aprendices de la ficha ${st.ficha}`),
+      h('caption', { class: 'sr-only' }, `Avance de los aprendices de la ficha ${st.numero}`),
       h('thead', null, h('tr', null, th('Aprendiz'), th('Niveles'), th('Racha'), th('Último día'), th('Temas'), th('Exámenes'), th('Inglés'), th('Habla'))),
       h('tbody', null, ...l.map((x, i) => {
         const c = x.companeros || {}, s = x.instructor || {};
@@ -287,7 +349,7 @@ raiz.VistaFicha = function (ctx) {
   /* ── Instructor: el avance de un aprendiz ── */
   function pintaAprendiz(el) {
     const x = st.aprendices[st.detalle], c = x.companeros || {}, s = x.instructor || {};
-    el.append(U.cabezaVista({ migas: [['Tus fichas', aFichas], ['Ficha ' + st.ficha, aFicha]], titulo: x.nombre, marca: avatar(x.nombre, s.foto, 56),
+    el.append(U.cabezaVista({ migas: [['Tus fichas', aFichas], ['Ficha ' + st.numero, aFicha]], titulo: x.nombre, marca: avatar(x.nombre, s.foto, 56),
       desc: x.actualizado ? 'Datos de su última vez en el Dojo: ' + fecha(String(x.actualizado).slice(0, 10)) : 'Todavía no ha entrado con la versión nueva del Dojo.' }));
     const dato = (n, t) => h('div', { class: 'dato-perfil' }, h('b', { class: 'num' }, n), h('span', null, t));
     const herr = Array.isArray(c.herramientas) ? c.herramientas : [];
@@ -304,6 +366,12 @@ raiz.VistaFicha = function (ctx) {
       herr.length || (Array.isArray(c.insignias) && c.insignias.length) ? h('section', { class: 'tarjeta' }, h('h2', null, 'Herramientas e insignias'),
         h('ul', { class: 'lista' }, ...herr.map(t => h('li', null, h('b', null, nombreLang(t.id)), `: ${+t.completados || 0} ejercicios`, t.acreditada ? ' · insignia conseguida' : '')),
           ...(c.insignias || []).filter(i => !herr.some(t => t.id === i)).map(i => h('li', null, h('b', null, nombreLang(i)), ': insignia conseguida')))) : null);
+    const ks = 'sacar:' + x.id, ficha = st.ficha;
+    el.append(h('section', { class: 'tarjeta' }, h('h2', null, '¿No es de esta ficha?'),
+      h('p', { class: 'tenue' }, 'Si entró con un código que no era para él, sácalo de la ficha y cambia el código.'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn plano' + (armado(ks) ? ' peligro-suave' : ''), type: 'button', id: 'sacar-de-ficha',
+        onclick: () => dosVeces(ks, async () => { if (await accion(() => cuenta.sacaDeFicha(ficha, x.id))) { aviso(`${x.nombre} ya no está en la ficha ${st.numero}.`); st.detalle = null; st.fichas = null; cargaAprendices(ficha); } }) },
+        armado(ks) ? 'Toca otra vez para sacarlo' : 'Sacar de la ficha'))));
   }
 
   /* ── La lista para Excel: UTF-8 con BOM, separador «;» y sin correos ── */
@@ -318,8 +386,8 @@ raiz.VistaFicha = function (ctx) {
     return '﻿' + filas.map(f => f.map(celda).join(';')).join('\r\n') + '\r\n';
   }
   function descargaLista() {
-    const nombre = `ficha-${st.ficha}-${N.hoyClave()}.csv`;
-    const url = URL.createObjectURL(new Blob([csv(st.ficha, st.aprendices || [])], { type: 'text/csv;charset=utf-8' }));
+    const nombre = `ficha-${st.numero}-${N.hoyClave()}.csv`;
+    const url = URL.createObjectURL(new Blob([csv(st.numero, st.aprendices || [])], { type: 'text/csv;charset=utf-8' }));
     const a = h('a', { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     aviso('Lista descargada: ábrela con Excel.');
   }
@@ -338,42 +406,45 @@ raiz.VistaFicha = function (ctx) {
     else if (st.ficha) pintaFicha(col);
     else pintaFichas(col);
   }
-  /* Al entrar en la sección: datos frescos */
-  function entra() { st.error = ''; if (st.rol === 'aprendiz') st.companeros = null; else if (st.rol === 'instructor' && !st.ficha) st.fichas = null; }
-  const titulo = () => st.rol === 'instructor' ? 'Tus fichas' : 'Compañeros de tu ficha';
+  /* Al entrar en la sección: datos frescos (y si el aprendiz sigue en su ficha: el instructor pudo sacarlo) */
+  function entra() { st.error = ''; if (st.rol === 'aprendiz') { st.companeros = null; revisa(); } else if (st.rol === 'instructor' && !st.ficha) st.fichas = null; }
+  const titulo = () => st.rol === 'instructor' ? 'Tus fichas' : st.miFicha ? 'Compañeros de tu ficha' : 'Entra en tu ficha';
 
   /* ── En «Tu cuenta» (Plan): ir a la ficha y canjear el código de instructor ── */
   function enCuenta() {
     if (!hay() || !st.rol) return null;
-    const boton = h('button', { class: 'btn primario', type: 'button', id: 'abrir-ficha', onclick: () => ctx.ir('ficha') }, st.rol === 'instructor' ? 'Abrir el panel del instructor' : 'Ver a tus compañeros de ficha');
+    const boton = h('button', { class: 'btn primario', type: 'button', id: 'abrir-ficha', onclick: () => ctx.ir('ficha') },
+      st.rol === 'instructor' ? 'Abrir el panel del instructor' : st.miFicha ? 'Ver a tus compañeros de ficha' : 'Entrar en tu ficha con su código');
     if (st.rol === 'instructor') return h('div', { class: 'pila' }, h('p', null, 'Tu cuenta es de ', h('b', null, 'instructor'), ': ves el avance de los aprendices de tus fichas.'), h('div', { class: 'fila' }, boton));
     const campo = h('input', { class: 'campo', id: 'codigo-instructor', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 20, placeholder: 'ABCD-1234-EF56' });
     const error = h('p', { class: 'error-campo', role: 'alert', hidden: true }), enviar = h('button', { class: 'btn', type: 'submit' }, 'Usar el código');
     const form = h('form', { class: 'pila', novalidate: true, onsubmit: async e => {
       e.preventDefault(); error.hidden = true; enviar.disabled = true;
       try {
-        if (await cuenta.canjeaCodigo(campo.value)) { st.rol = 'instructor'; st.fichas = null; aviso('Listo: tu cuenta ya es de instructor.', 5000); ctx.ir('ficha'); return; }
+        const g = st.gen, vale = await cuenta.canjeaCodigo(campo.value); if (g !== st.gen) return;
+        if (vale) { st.rol = 'instructor'; st.miFicha = ''; st.fichas = null; aviso('Listo: tu cuenta ya es de instructor.', 5000); ctx.ir('ficha'); return; }
         error.textContent = 'Ese código no vale o ya se usó. Pídele uno nuevo a quien administra el Dojo.'; error.hidden = false;
       } catch (x) { error.textContent = (x && x.message) || 'No se pudo usar el código.'; error.hidden = false; }
       finally { enviar.disabled = false; }
     } }, h('label', { class: 'pila', for: 'codigo-instructor' }, h('span', { class: 'etiqueta' }, 'Código de instructor'), campo), error, h('div', { class: 'fila' }, enviar));
     return h('div', { class: 'pila' }, h('div', { class: 'fila' }, boton),
       h('details', { class: 'desplegable' }, h('summary', null, '¿Eres instructor? Usa tu código'),
-        h('p', { class: 'tenue' }, 'Con el código que te dio quien administra el Dojo, tu cuenta pasa a ser de instructor y verás el avance de tu ficha. Cada código sirve una sola vez.'), form));
+        h('p', { class: 'tenue' }, 'Con el código que te dio quien administra el Dojo, tu cuenta pasa a ser de instructor: creas tus fichas y ves el avance de sus aprendices. Cada código sirve una sola vez. No es el código de la ficha.'), form));
   }
   /* En el perfil: el enlace a la ficha */
   function enPerfil() {
     if (!hay() || !st.rol) return null;
     return h('section', { class: 'tarjeta' }, h('h2', null, st.rol === 'instructor' ? 'Tus fichas' : 'Tu ficha'),
-      h('p', { class: 'tenue' }, st.rol === 'instructor' ? 'El avance de los aprendices de tus fichas.' : 'Mira cómo van tus compañeros de ficha. Ellos ven lo mismo de ti: tu nombre, tus niveles, tus insignias, Inglés y Habla.'),
-      h('div', { class: 'fila' }, h('button', { class: 'btn', type: 'button', onclick: () => ctx.ir('ficha') }, st.rol === 'instructor' ? 'Abrir el panel del instructor' : 'Ver a tus compañeros')));
+      h('p', { class: 'tenue' }, st.rol === 'instructor' ? 'El avance de los aprendices de tus fichas.' : st.miFicha ? 'Mira cómo van tus compañeros de ficha. Ellos ven lo mismo de ti: tu nombre, tus niveles, tus insignias, Inglés y Habla.'
+        : 'Entra en tu ficha con el código que te da tu instructor: verás a tus compañeros y él verá tu avance.'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn', type: 'button', onclick: () => ctx.ir('ficha') }, st.rol === 'instructor' ? 'Abrir el panel del instructor' : st.miFicha ? 'Ver a tus compañeros' : 'Entrar en tu ficha')));
   }
   /* Historial (atrás del móvil): la ficha y el aprendiz abiertos */
-  const toma = () => ({ ficha: st.ficha, detalle: st.detalle });
+  const toma = () => ({ ficha: st.ficha, numero: st.numero, detalle: st.detalle });
   const llave = f => (f && f.ficha ? f.ficha : '') + ':' + (f && f.detalle !== null && f.detalle !== undefined ? f.detalle : '');
   function pon(f) {
     const ficha = f && f.ficha ? f.ficha : null;
-    if (ficha !== st.ficha) { st.ficha = ficha; st.aprendices = null; if (ficha) cargaAprendices(ficha); }
+    if (ficha !== st.ficha) { st.ficha = ficha; st.numero = ficha ? String(f.numero || '') : ''; st.aprendices = null; if (ficha) cargaAprendices(ficha); }
     st.detalle = f && f.detalle !== null && f.detalle !== undefined ? f.detalle : null;
   }
   return { pinta, entra, titulo, revisa, publica, olvida, enCuenta, enPerfil, toma, llave, pon, csv, resumen, estado: st };

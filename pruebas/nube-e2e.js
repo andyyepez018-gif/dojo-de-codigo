@@ -8,16 +8,21 @@ let bien = 0, mal = 0; const ok = (n, c, d) => { if (c) { bien++; console.log(' 
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 async function espera(p, fn, arg, ms = 15000) { const fin = Date.now() + ms; while (Date.now() < fin) { if (await p.evaluate(fn, arg)) return true; await pausa(150); } return false; }
 
-/* El SQL del panel del instructor (supabase/esquema.sql) sobre el Supabase de mentira: roles, resúmenes, fichas de
-   cada instructor y códigos de un solo uso, con las mismas reglas de acceso que las funciones de la base de datos.
+/* El SQL del panel del instructor (supabase/esquema.sql) sobre el Supabase de mentira: roles, resúmenes, fichas con
+   su código, quién está en cada una y códigos de instructor de un solo uso, con las mismas reglas de acceso que las
+   funciones de la base de datos (la prueba de verdad del SQL está en supabase/prueba-panel.sql).
    Con panel.sinPanel = true responde como Supabase antes de que Andy ejecute ese SQL (no existen ni las tablas ni las
    funciones). */
+const FUNCIONES_PANEL = ['mi_panel', 'companeros_de_mi_ficha', 'mis_fichas', 'aprendices_de_ficha', 'canjear_codigo_instructor', 'crear_ficha', 'unirme_a_ficha',
+  'salir_de_mi_ficha', 'nuevo_codigo_ficha', 'sacar_de_ficha', 'dejar_ficha'];
 async function panelFalso(c, sb, panel) {
   sb.panel = sb.panel || panel; const P = sb.panel;
-  for (const k of ['roles', 'resumenes', 'fichas']) P[k] = P[k] || new Map(); P.codigos = P.codigos || new Map();
+  for (const k of ['roles', 'resumenes', 'fichas', 'miembros', 'codigos']) P[k] = P[k] || new Map(); P.subidas = P.subidas || [];
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type, prefer', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' };
   const json = (route, status, body) => route.fulfill({ status, headers: Object.assign({ 'Content-Type': 'application/json' }, cors), body: body === undefined ? '' : JSON.stringify(body) });
-  await c.route(/\/rest\/v1\/(rpc\/(mi_rol|companeros_de_mi_ficha|mis_fichas|aprendices_de_ficha|canjear_codigo_instructor)|resumenes|fichas_instructor)/, async route => {
+  const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', codigoNuevo = () => Array.from({ length: 8 }, () => LETRAS[Math.floor(Math.random() * 32)]).join('');
+  const conGuion = k => k.slice(0, 4) + '-' + k.slice(4);
+  await c.route(new RegExp('/rest/v1/(rpc/(' + FUNCIONES_PANEL.join('|') + ')|resumenes)'), async route => {
     const req = route.request(), u = new globalThis.URL(req.url()), ruta = u.pathname, metodo = req.method();
     if (metodo === 'OPTIONS' || sb.caerRed) return route.fallback();
     const yo = sb.tokens.get((req.headers().authorization || '').replace(/^Bearer /, '')) || null;
@@ -26,33 +31,48 @@ async function panelFalso(c, sb, panel) {
     if (P.sinPanel) return ruta.includes('/rpc/') ? json(route, 404, { code: 'PGRST202', message: 'Could not find the function ' + ruta.split('/').pop() + ' without parameters in the schema cache' })
       : json(route, 404, { code: 'PGRST205', message: "Could not find the table 'public." + ruta.split('/').pop() + "' in the schema cache" });
     const cuerpo = req.postData() ? JSON.parse(req.postData()) : {};
-    const rol = id => P.roles.get(id) || 'aprendiz', ficha = id => String(sb.usuarios.get(id).meta.ficha || ''), nombre = id => sb.usuarios.get(id).meta.nombre;
-    const fichasDe = id => P.fichas.get(id) || (P.fichas.set(id, new Set()), P.fichas.get(id));
-    const aprendices = f => [...sb.usuarios.keys()].filter(id => ficha(id) === f && rol(id) === 'aprendiz').sort((a, b) => nombre(a).localeCompare(nombre(b)));
+    const rol = id => P.roles.get(id) || 'aprendiz', nombre = id => sb.usuarios.get(id).meta.nombre;
+    const instruyo = f => rol(yo) === 'instructor' && P.fichas.has(f) && P.fichas.get(f).instructores.has(yo);
+    const aprendices = f => [...P.miembros.keys()].filter(id => P.miembros.get(id) === f && sb.usuarios.get(id) && rol(id) === 'aprendiz').sort((a, b) => nombre(a).localeCompare(nombre(b)));
+    const limpio = x => String(x || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const error = (status, mensaje) => json(route, status, { code: 'P0001', message: mensaje });
     const fin = ruta.split('/').pop();
-    if (fin === 'mi_rol') return json(route, 200, rol(yo));
-    if (fin === 'companeros_de_mi_ficha') return json(route, 200, aprendices(ficha(yo)).filter(id => id !== yo).map(id => ({ nombre: nombre(id), resumen: (P.resumenes.get(id) || {}).companeros || {} })));
-    if (fin === 'mis_fichas') return json(route, 200, rol(yo) !== 'instructor' ? [] : [...fichasDe(yo)].sort().map(f => ({ ficha: f, aprendices: aprendices(f).length })));
+    if (fin === 'mi_panel') return json(route, 200, { rol: rol(yo), ficha: P.miembros.has(yo) ? P.fichas.get(P.miembros.get(yo)).numero : null });
+    if (fin === 'companeros_de_mi_ficha') return json(route, 200, rol(yo) !== 'aprendiz' || !P.miembros.has(yo) ? [] : aprendices(P.miembros.get(yo)).filter(id => id !== yo).map(id => ({ nombre: nombre(id), resumen: (P.resumenes.get(id) || {}).companeros || {} })));
+    if (fin === 'mis_fichas') return json(route, 200, rol(yo) !== 'instructor' ? [] : [...P.fichas.entries()].filter(([, f]) => f.instructores.has(yo)).sort((a, b) => a[1].numero.localeCompare(b[1].numero))
+      .map(([id, f]) => ({ id, numero: f.numero, codigo: conGuion(f.codigo), aprendices: aprendices(id).length })));
     if (fin === 'aprendices_de_ficha') {
-      const f = String(cuerpo.numero || ''); if (rol(yo) !== 'instructor' || !fichasDe(yo).has(f)) return json(route, 200, []);
-      return json(route, 200, aprendices(f).map(id => { const r = P.resumenes.get(id) || {}; return { nombre: nombre(id), companeros: r.companeros || {}, instructor: r.instructor || {}, actualizado: r.actualizado || null }; }));
+      const f = String(cuerpo.cual || ''); if (!instruyo(f)) return json(route, 200, []);
+      return json(route, 200, aprendices(f).map(id => { const r = P.resumenes.get(id) || {}; return { id, nombre: nombre(id), companeros: r.companeros || {}, instructor: r.instructor || {}, actualizado: r.actualizado || null }; }));
     }
     if (fin === 'canjear_codigo_instructor') {
       if (rol(yo) === 'instructor') return json(route, 200, true);
-      const k = String(cuerpo.clave || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+      const k = limpio(cuerpo.clave);
       if (!P.codigos.has(k) || P.codigos.get(k)) return json(route, 200, false);
-      P.codigos.set(k, yo); P.roles.set(yo, 'instructor'); fichasDe(yo).add(ficha(yo)); return json(route, 200, true);
+      P.codigos.set(k, yo); P.roles.set(yo, 'instructor'); P.miembros.delete(yo); return json(route, 200, true);
+    }
+    if (fin === 'crear_ficha') {
+      if (rol(yo) !== 'instructor') return error(400, 'Solo los instructores crean fichas.');
+      if (!/^[0-9]{4,10}$/.test(String(cuerpo.num || ''))) return error(400, 'La ficha son solo números (entre 4 y 10 cifras).');
+      const id = require('crypto').randomUUID(); P.fichas.set(id, { numero: cuerpo.num, codigo: codigoNuevo(), instructores: new Set([yo]) }); return json(route, 200, id);
+    }
+    if (fin === 'unirme_a_ficha') {
+      const e = [...P.fichas.entries()].find(([, f]) => f.codigo === limpio(cuerpo.clave)); if (!e) return json(route, 200, null);
+      if (rol(yo) === 'instructor') e[1].instructores.add(yo); else P.miembros.set(yo, e[0]);
+      return json(route, 200, e[1].numero);
+    }
+    if (fin === 'salir_de_mi_ficha') { P.miembros.delete(yo); return json(route, 204); }
+    if (fin === 'nuevo_codigo_ficha') { if (!instruyo(cuerpo.cual)) return error(400, 'No es una de tus fichas.'); const f = P.fichas.get(cuerpo.cual); f.codigo = codigoNuevo(); return json(route, 200, conGuion(f.codigo)); }
+    if (fin === 'sacar_de_ficha') { if (!instruyo(cuerpo.cual)) return error(400, 'No es una de tus fichas.'); if (P.miembros.get(cuerpo.quien) === cuerpo.cual) P.miembros.delete(cuerpo.quien); return json(route, 204); }
+    if (fin === 'dejar_ficha') {
+      const f = P.fichas.get(cuerpo.cual); if (f && f.instructores.delete(yo) && !f.instructores.size) { P.fichas.delete(cuerpo.cual); for (const [a, x] of P.miembros) if (x === cuerpo.cual) P.miembros.delete(a); }
+      return json(route, 204);
     }
     if (fin === 'resumenes' && metodo === 'POST') {
+      P.subidas.push({ yo, cuerpo });
       if (cuerpo.id !== yo) return json(route, 403, { code: '42501', message: 'new row violates row-level security policy' });
       P.resumenes.set(yo, cuerpo); return json(route, 201);
     }
-    if (fin === 'fichas_instructor' && metodo === 'POST') {
-      if (cuerpo.instructor !== yo || rol(yo) !== 'instructor') return json(route, 403, { code: '42501', message: 'new row violates row-level security policy' });
-      if (!/^[0-9]{4,10}$/.test(cuerpo.ficha)) return json(route, 400, { code: '23514', message: 'check constraint' });
-      fichasDe(yo).add(cuerpo.ficha); return json(route, 201);
-    }
-    if (fin === 'fichas_instructor' && metodo === 'DELETE') { fichasDe(yo).delete((u.searchParams.get('ficha') || '').replace(/^eq\./, '')); return json(route, 204); }
     return route.fallback();
   });
 }
@@ -137,16 +157,17 @@ async function sinFallosAxe(p, nombre) {
   ok('el perfil no enseña la tarjeta de la ficha', await S.p.locator('#v-perfil h2', { hasText: /^Tu ficha$/ }).count() === 0);
   await S.p.goto(URL + '#ficha'); await S.p.waitForSelector('#v-ficha h1');
   ok('y #ficha solo dice que aún no está', /todavía|aparece cuando/i.test(await S.p.locator('#v-ficha').innerText()) && await S.p.locator('#v-ficha table, .lista-companeros').count() === 0);
-  ok('tras el primer intento, no se insiste en subir el resumen', S.sb.llamadas.filter(x => x.startsWith('POST /rest/v1/resumenes')).length <= 1, S.sb.llamadas.filter(x => /resumenes|rpc\/mi_rol/.test(x)));
+  ok('tras el primer intento, no se insiste en subir el resumen', S.sb.llamadas.filter(x => x.startsWith('POST /rest/v1/resumenes')).length <= 1, S.sb.llamadas.filter(x => /resumenes|rpc\/mi_panel/.test(x)));
 
-  console.log('7. Con el SQL del panel: compañeros de la ficha, código de instructor, panel y lista para Excel');
+  console.log('7. Con el SQL del panel: código de la ficha, compañeros, código de instructor, panel y lista para Excel');
   const conPanel = { conPanel: true };
   const Ana = await aparato(null, conPanel), sp = Ana.sb;
   await registra(Ana.p, 'Ana Torres', 'ana2@correo.com');
   const Beto = await aparato(sp, conPanel); await registra(Beto.p, 'Beto Díaz', 'beto@correo.com');
-  const Carla = await aparato(sp, conPanel); await registra(Carla.p, 'Carla Ruiz', 'carla2@correo.com', '1111111');
+  /* Carla escribe el mismo número de ficha al registrarse, pero no tiene el código: no debe ver ni ser vista */
+  const Carla = await aparato(sp, conPanel); await registra(Carla.p, 'Carla Ruiz', 'carla2@correo.com');
   const idDe = correo => [...sp.usuarios.values()].find(x => x.email === correo).id;
-  await espera(Ana.p, () => true); for (let k = 0; k < 40 && !sp.panel.resumenes.has(idDe('ana2@correo.com')); k++) await pausa(150);
+  for (let k = 0; k < 40 && !sp.panel.resumenes.has(idDe('ana2@correo.com')); k++) await pausa(150);
   const rAna = sp.panel.resumenes.get(idDe('ana2@correo.com'));
   ok('la app de Ana publica su resumen al guardar', !!rAna && rAna.companeros && Array.isArray(rAna.companeros.lenguajes) && rAna.instructor && 'racha' in rAna.instructor && 'ultimoDia' in rAna.instructor, rAna);
   ok('el resumen no lleva su correo ni sus proyectos', rAna && !JSON.stringify(rAna).includes('@') && !/proyecto/i.test(JSON.stringify(rAna)));
@@ -155,18 +176,15 @@ async function sinFallosAxe(p, nombre) {
     instructor: { foto: '', racha: 4, ultimoDia: await Ana.p.evaluate(() => Nucleo.hoyClave()), diasPracticados: 9, temas: { dominados: 3, total: 10 }, examenes: { aprobados: 1, intentos: 2 } }, actualizado: new Date().toISOString() });
 
   await Ana.p.goto(URL + '#plan'); await Ana.p.waitForSelector('#abrir-ficha', { timeout: 10000 }).catch(() => {});
-  ok('en «Tu cuenta» aparece «Ver a tus compañeros de ficha»', await Ana.p.locator('#tu-cuenta #abrir-ficha', { hasText: 'compañeros' }).count() === 1);
+  ok('en «Tu cuenta» aparece «Entrar en tu ficha con su código»', await Ana.p.locator('#tu-cuenta #abrir-ficha', { hasText: 'Entrar en tu ficha' }).count() === 1);
   await Ana.p.locator('#codigo-instructor').evaluate(e => e.closest('details').open = true);
   await Ana.p.fill('#codigo-instructor', 'AAAA-BBBB-CCCC'); await Ana.p.locator('#tu-cuenta button[type=submit]', { hasText: 'Usar el código' }).click();
-  ok('un código que no existe no la hace instructora', await espera(Ana.p, () => /no vale o ya se usó/.test(document.querySelector('#tu-cuenta .error-campo')?.innerText || '')) && !sp.panel.roles.get(idDe('ana2@correo.com')));
-  await Ana.p.locator('#abrir-ficha').click(); await Ana.p.waitForSelector('.lista-companeros, #v-ficha .tarjeta');
-  const textoAna = await Ana.p.locator('#v-ficha').innerText();
-  ok('Ana ve a Beto (su ficha), sin ella misma ni Carla (otra ficha)', /Beto Díaz/.test(textoAna) && !/Ana Torres/.test(textoAna) && !/Carla/.test(textoAna), textoAna);
-  ok('con su nivel, Inglés y Habla, sin ranking ni lo que es solo del instructor', /Python: nivel 3/.test(textoAna) && /Inglés: 2\/14/.test(textoAna) && !/racha|examen/i.test(textoAna), textoAna);
-  ok('el título dice dónde está', /Compañeros de tu ficha/.test(await Ana.p.title()));
-  await sinFallosAxe(Ana.p, 'compañeros de la ficha');
-  await Ana.p.goto(URL + '#perfil'); await Ana.p.waitForSelector('#perfil-nombre-visible');
-  ok('el perfil enlaza a la ficha', await Ana.p.locator('#v-perfil button', { hasText: 'Ver a tus compañeros' }).count() === 1);
+  ok('un código de instructor que no existe no la hace instructora', await espera(Ana.p, () => /no vale o ya se usó/.test(document.querySelector('#tu-cuenta .error-campo')?.innerText || '')) && !sp.panel.roles.get(idDe('ana2@correo.com')));
+  await Ana.p.locator('#abrir-ficha').click(); await Ana.p.waitForSelector('#codigo-ficha');
+  const sinCodigo = await Ana.p.locator('#v-ficha').innerText();
+  ok('escribir el número de la ficha al registrarse no basta: pide el código y no enseña a nadie', /Entra en tu ficha/.test(sinCodigo) && !/Beto|Carla/.test(sinCodigo) && await Ana.p.locator('.lista-companeros').count() === 0, sinCodigo);
+  ok('el título dice dónde está', /Entra en tu ficha/.test(await Ana.p.title()));
+  await sinFallosAxe(Ana.p, 'entrar en la ficha');
 
   const Profe = await aparato(sp, conPanel); await registra(Profe.p, 'Profe Luis', 'luis@correo.com');
   sp.panel.codigos.set('9F3A12B7C0DE', null);
@@ -175,42 +193,106 @@ async function sinFallosAxe(p, nombre) {
   await Profe.p.fill('#codigo-instructor', '9f3a-12b7-c0de'); await Profe.p.locator('#tu-cuenta button[type=submit]', { hasText: 'Usar el código' }).click();
   ok('con el código bueno pasa a instructor y abre su panel', await espera(Profe.p, () => location.hash === '#ficha' && /Tus fichas/.test(document.querySelector('#v-ficha h1')?.innerText || '')) && sp.panel.roles.get(idDe('luis@correo.com')) === 'instructor');
   ok('el código queda gastado', sp.panel.codigos.get('9F3A12B7C0DE') === idDe('luis@correo.com'));
-  await Profe.p.waitForSelector('.abrir-ficha');
-  ok('su ficha sale con 2 aprendices (él no cuenta)', /Ficha 2834567[\s\S]*2 aprendices/.test(await Profe.p.locator('.lista-fichas').innerText()));
+  await Profe.p.waitForSelector('#nueva-ficha');
+  ok('sin fichas todavía: no ve a nadie solo por haber escrito el número', await Profe.p.locator('.abrir-ficha').count() === 0 && /Todavía no tienes fichas/.test(await Profe.p.locator('#v-ficha').innerText()));
+  ok('el número de su ficha ya viene escrito para crearla', await Profe.p.inputValue('#nueva-ficha') === '2834567');
+  await Profe.p.locator('#v-ficha form', { has: Profe.p.locator('#nueva-ficha') }).getByRole('button', { name: 'Crear la ficha' }).click();
+  await Profe.p.waitForSelector('.codigo-ficha');
+  const codigo = (await Profe.p.locator('.lista-fichas li', { hasText: '2834567' }).locator('.codigo-ficha b').innerText()).trim();
+  ok('al crear la ficha, el Dojo le da su código (8 letras y números) y aún no tiene aprendices', /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(codigo) && /0 aprendices/.test(await Profe.p.locator('.lista-fichas').innerText()), codigo);
   await sinFallosAxe(Profe.p, 'tus fichas');
+
+  await Ana.p.fill('#codigo-ficha', '2834567'); await Ana.p.getByRole('button', { name: 'Entrar en la ficha' }).click();
+  ok('el número de la ficha no sirve de código', await espera(Ana.p, () => /8 letras y números/.test(document.querySelector('#v-ficha .error-campo')?.innerText || '')));
+  await Ana.p.fill('#codigo-ficha', 'ZZZZ-ZZZZ'); await Ana.p.getByRole('button', { name: 'Entrar en la ficha' }).click();
+  ok('un código que no es de ninguna ficha se explica', await espera(Ana.p, () => /no es de ninguna ficha/.test(document.querySelector('#v-ficha .error-campo')?.innerText || '')));
+  await Ana.p.fill('#codigo-ficha', codigo.toLowerCase()); await Ana.p.getByRole('button', { name: 'Entrar en la ficha' }).click();
+  ok('con el código bueno (en minúsculas también) entra en la ficha', await espera(Ana.p, () => /Compañeros de tu ficha/.test(document.querySelector('#v-ficha h1')?.innerText || '')) && sp.panel.miembros.has(idDe('ana2@correo.com')));
+  /* Beto entra también con el código (desde su aparato) */
+  await Beto.p.goto(URL + '#ficha'); await Beto.p.waitForSelector('#codigo-ficha'); await Beto.p.fill('#codigo-ficha', codigo); await Beto.p.getByRole('button', { name: 'Entrar en la ficha' }).click();
+  await espera(Beto.p, () => /Compañeros de tu ficha/.test(document.querySelector('#v-ficha h1')?.innerText || ''));
+  await Ana.p.goto(URL + '#plan'); await Ana.p.waitForSelector('#abrir-ficha');
+  ok('ya dentro, «Tu cuenta» dice «Ver a tus compañeros de ficha»', /compañeros/.test(await Ana.p.locator('#abrir-ficha').innerText()));
+  await Ana.p.locator('#abrir-ficha').click(); await Ana.p.waitForSelector('.lista-companeros');
+  const textoAna = await Ana.p.locator('#v-ficha').innerText();
+  ok('Ana ve a Beto (entró con el código), sin ella misma ni Carla (solo escribió el número)', /Beto Díaz/.test(textoAna) && !/Ana Torres/.test(textoAna) && !/Carla/.test(textoAna), textoAna);
+  ok('con su nivel, Inglés y Habla, sin ranking ni lo que es solo del instructor', /Python: nivel 3/.test(textoAna) && /Inglés: 2\/14/.test(textoAna) && !/racha|examen/i.test(textoAna), textoAna);
+  ok('el título dice dónde está', /Compañeros de tu ficha/.test(await Ana.p.title()));
+  await sinFallosAxe(Ana.p, 'compañeros de la ficha');
+  await Carla.p.goto(URL + '#ficha'); await Carla.p.waitForSelector('#codigo-ficha');
+  ok('Carla, sin el código, no ve a Ana ni a Beto', !/Ana|Beto/.test(await Carla.p.locator('#v-ficha').innerText()));
+  await Ana.p.goto(URL + '#perfil'); await Ana.p.waitForSelector('#perfil-nombre-visible');
+  ok('el perfil enlaza a la ficha', await Ana.p.locator('#v-perfil button', { hasText: 'Ver a tus compañeros' }).count() === 1);
+
+  await Profe.p.goto(URL + '#plan'); await Profe.p.goto(URL + '#ficha'); await Profe.p.waitForSelector('.abrir-ficha');
+  ok('su ficha sale con 2 aprendices (ni él ni Carla cuentan)', await espera(Profe.p, () => /Ficha 2834567[\s\S]*2 aprendices/.test(document.querySelector('.lista-fichas')?.innerText || '')), await Profe.p.locator('.lista-fichas').innerText());
   await Profe.p.locator('.abrir-ficha', { hasText: '2834567' }).click(); await Profe.p.waitForSelector('.tabla-ficha');
   const filas = await Profe.p.locator('.tabla-ficha tbody tr').allInnerTexts();
-  ok('la tabla trae a Ana y a Beto, en orden alfabético', filas.length === 2 && /Ana Torres/.test(filas[0]) && /Beto Díaz/.test(filas[1]), filas);
+  ok('la tabla trae a Ana y a Beto, en orden alfabético, y no a Carla', filas.length === 2 && /Ana Torres/.test(filas[0]) && /Beto Díaz/.test(filas[1]), filas);
   ok('con niveles, racha, último día, temas y exámenes', /Python 3/.test(filas[1]) && /\b4\b/.test(filas[1]) && /Hoy/.test(filas[1]) && /3\/10/.test(filas[1]), filas[1]);
   ok('sin correos', !/@/.test(await Profe.p.locator('#v-ficha').innerText()));
   await sinFallosAxe(Profe.p, 'tabla de la ficha');
   const [descarga] = await Promise.all([Profe.p.waitForEvent('download'), Profe.p.locator('#descargar-lista').click()]);
   const archivo = require('fs').readFileSync(await descarga.path(), 'utf8');
-  ok('«Descargar lista» baja un CSV para Excel: BOM, «;» y una fila por aprendiz', archivo.charCodeAt(0) === 0xFEFF && archivo.split('\r\n').filter(Boolean).length === 3 && /^\ufeffFicha;Aprendiz;/.test(archivo) && /2834567;Beto Díaz;Python 3;4;/.test(archivo), archivo.slice(0, 300));
+  ok('«Descargar lista» baja un CSV para Excel: BOM, «;» y una fila por aprendiz', archivo.charCodeAt(0) === 0xFEFF && archivo.split('\r\n').filter(Boolean).length === 3 && /^﻿Ficha;Aprendiz;/.test(archivo) && /2834567;Beto Díaz;Python 3;4;/.test(archivo), archivo.slice(0, 300));
   ok('el CSV no trae correos', !archivo.includes('@'));
   ok('se llama con la ficha y la fecha', /^ficha-2834567-\d{4}-\d{2}-\d{2}\.csv$/.test(descarga.suggestedFilename()), descarga.suggestedFilename());
-  await Profe.p.locator('.nombre-aprendiz', { hasText: 'Beto Díaz' }).click(); await Profe.p.waitForSelector('#v-ficha h2');
+  await Profe.p.locator('.nombre-aprendiz', { hasText: 'Beto Díaz' }).click(); await Profe.p.waitForSelector('#sacar-de-ficha');
   const det = await Profe.p.locator('#v-ficha').innerText();
   ok('el avance de Beto: niveles, constancia, temas, exámenes, Inglés y Habla', ['Niveles por lenguaje', 'Constancia', 'Temas y exámenes', 'Inglés y Habla', 'Python: nivel 3'].every(t => det.includes(t)), det);
   await sinFallosAxe(Profe.p, 'avance de un aprendiz');
   await Profe.p.goBack(); await Profe.p.waitForSelector('.tabla-ficha');
   ok('atrás vuelve a la tabla de la ficha', await Profe.p.locator('.tabla-ficha').count() === 1);
+  await Profe.p.locator('.nombre-aprendiz', { hasText: 'Beto Díaz' }).click(); await Profe.p.waitForSelector('#sacar-de-ficha');
+  await Profe.p.click('#sacar-de-ficha'); await Profe.p.click('#sacar-de-ficha');
+  ok('«Sacar de la ficha» (dos toques) lo saca y vuelve a la tabla', await espera(Profe.p, () => { const t = document.querySelector('.tabla-ficha'); return !!t && !/Beto/.test(t.innerText) && /Ana Torres/.test(t.innerText); }) && !sp.panel.miembros.has(idDe('beto@correo.com')));
+  await Beto.p.goto(URL + '#plan'); await Beto.p.goto(URL + '#ficha'); await Beto.p.waitForSelector('#codigo-ficha');
+  ok('Beto, fuera de la ficha, ya no ve a Ana', !/Ana/.test(await Beto.p.locator('#v-ficha').innerText()));
+
   await Profe.p.locator('#v-ficha .migas button', { hasText: 'Tus fichas' }).click(); await Profe.p.waitForSelector('#nueva-ficha');
-  await Profe.p.fill('#nueva-ficha', '12a'); await Profe.p.locator('#v-ficha button[type=submit]').click();
-  ok('una ficha mal escrita se explica', /solo números/.test(await Profe.p.locator('#v-ficha .error-campo').innerText()));
-  await Profe.p.fill('#nueva-ficha', '1111111'); await Profe.p.locator('#v-ficha button[type=submit]').click();
+  await Profe.p.fill('#nueva-ficha', '12a'); await Profe.p.getByRole('button', { name: 'Crear la ficha' }).click();
+  ok('una ficha mal escrita se explica', /solo números/.test(await Profe.p.locator('#v-ficha .error-campo').first().innerText()));
+  await Profe.p.fill('#nueva-ficha', '1111111'); await Profe.p.getByRole('button', { name: 'Crear la ficha' }).click();
   await espera(Profe.p, () => /1111111/.test(document.querySelector('.lista-fichas')?.innerText || ''));
-  await Profe.p.locator('.abrir-ficha', { hasText: '1111111' }).click(); await Profe.p.waitForSelector('.tabla-ficha');
-  ok('añade otra ficha y ve a Carla', /Carla Ruiz/.test(await Profe.p.locator('.tabla-ficha').innerText()));
-  await Profe.p.locator('#v-ficha .migas button', { hasText: 'Tus fichas' }).click(); await Profe.p.waitForSelector('.lista-fichas');
-  const quitar = Profe.p.locator('.lista-fichas li', { hasText: '1111111' }).getByRole('button', { name: /ficha 1111111/ });
-  await quitar.click(); await quitar.click();
-  ok('quitar una ficha pide tocar dos veces y la quita', await espera(Profe.p, () => !/1111111/.test(document.querySelector('.lista-fichas')?.innerText || '')) && !sp.panel.fichas.get(idDe('luis@correo.com')).has('1111111'));
-  await Ana.p.goto(URL + '#ficha'); await Ana.p.waitForSelector('.lista-companeros');
+  const fila2 = Profe.p.locator('.lista-fichas li', { hasText: '1111111' }), codigo2 = (await fila2.locator('.codigo-ficha b').innerText()).trim();
+  ok('cada ficha tiene su propio código', /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(codigo2) && codigo2 !== codigo, [codigo, codigo2]);
+  const cambiar = fila2.getByRole('button', { name: /código de la ficha 1111111/ }); await cambiar.click(); await cambiar.click();
+  ok('«Cambiar el código» (dos toques) da otro', await espera(Profe.p, c => { const li = [...document.querySelectorAll('.lista-fichas li')].find(x => /1111111/.test(x.innerText)); const b = li && li.querySelector('.codigo-ficha b'); return !!b && /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(b.innerText.trim()) && b.innerText.trim() !== c; }, codigo2));
+  await Carla.p.fill('#codigo-ficha', codigo2); await Carla.p.getByRole('button', { name: 'Entrar en la ficha' }).click();
+  ok('el código viejo ya no sirve', await espera(Carla.p, () => /no es de ninguna ficha/.test(document.querySelector('#v-ficha .error-campo')?.innerText || '')));
+  const dejar = Profe.p.locator('.lista-fichas li', { hasText: '1111111' }).getByRole('button', { name: /dejar la ficha 1111111/i });
+  await dejar.click(); await dejar.click();
+  ok('«Dejar la ficha» pide tocar dos veces y la quita', await espera(Profe.p, () => !/1111111/.test(document.querySelector('.lista-fichas')?.innerText || '')) && ![...sp.panel.fichas.values()].some(f => f.numero === '1111111'));
+  await Ana.p.goto(URL + '#ficha'); await Ana.p.waitForSelector('.lista-companeros, #salir-ficha');
   ok('el instructor no sale entre los compañeros de Ana', !/Profe/.test(await Ana.p.locator('#v-ficha').innerText()));
+
+  console.log('8. Cambiar de cuenta con el resumen a medio subir no lo sube en la cuenta nueva');
+  /* La foto de Ana tarda en reducirse: mientras, Ana sale y entra Dani en el mismo aparato */
+  await Ana.p.evaluate(() => {
+    const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'), Original = window.Image;
+    window.__soltarFoto = null;
+    window.Image = function () {
+      const img = new Original();
+      Object.defineProperty(img, 'src', { set(v) { if (String(v).startsWith('data:image/jpeg') && !window.__soltarFoto) window.__soltarFoto = () => desc.set.call(img, v); else desc.set.call(img, v); }, get() { return desc.get.call(img); } });
+      return img;
+    };
+  });
+  await Ana.p.goto(URL + '#perfil'); await Ana.p.waitForSelector('.cambiar-foto');
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/P8Fu7N9hAAAAAElFTkSuQmCC', 'base64');
+  const [elige] = await Promise.all([Ana.p.waitForEvent('filechooser'), Ana.p.locator('.cambiar-foto').click()]);
+  await elige.setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png });
+  ok('la subida del resumen de Ana queda esperando la foto', await espera(Ana.p, () => typeof window.__soltarFoto === 'function', null, 5000));
   await Ana.p.goto(URL + '#plan'); await Ana.p.locator('#tu-cuenta').getByRole('button', { name: 'Cerrar sesión' }).click(); await Ana.p.waitForSelector('#acceso');
-  await registra(Ana.p, 'Dani Gil', 'dani@correo.com', '5555555'); await Ana.p.goto(URL + '#ficha'); await Ana.p.waitForSelector('#v-ficha .tarjeta');
-  ok('al cambiar de cuenta en el aparato no quedan los compañeros de la anterior', !/Beto/.test(await Ana.p.locator('#v-ficha').innerText()));
+  await Ana.p.getByRole('tab', { name: 'Crear cuenta' }).click();
+  for (const [k, v] of Object.entries({ nombre: 'Dani Gil', correo: 'dani@correo.com', ficha: '5555555', clave: 'clave1234', clave2: 'clave1234' })) await Ana.p.fill('#acceso-' + k, v);
+  await Ana.p.check('#acceso-acepta'); await Ana.p.click('#acceso-crear'); await Ana.p.waitForSelector('#acceso', { state: 'detached' });
+  const antes = sp.panel.subidas.length;
+  await Ana.p.evaluate(() => window.__soltarFoto()); await pausa(1500);
+  const dani = idDe('dani@correo.com'), deDani = sp.panel.subidas.slice(antes).filter(x => x.yo === dani);
+  ok('al llegar la foto de Ana, no se sube nada suyo con la sesión de Dani', deDani.every(x => !(x.cuerpo.instructor && x.cuerpo.instructor.foto)) && !(sp.panel.resumenes.get(dani) && sp.panel.resumenes.get(dani).instructor.foto), sp.panel.subidas.slice(antes).map(x => ({ yo: x.yo, id: x.cuerpo.id, foto: !!(x.cuerpo.instructor || {}).foto })));
+  ok('ni se intenta subir con el id de Ana', !sp.panel.subidas.slice(antes).some(x => x.cuerpo.id === idDe('ana2@correo.com')));
+  await Ana.p.goto(URL + '#ficha'); await Ana.p.waitForSelector('#v-ficha .tarjeta');
+  ok('y no quedan los compañeros de Ana: Dani tiene que entrar con el código', !/Beto/.test(await Ana.p.locator('#v-ficha').innerText()) && await Ana.p.locator('#codigo-ficha').count() === 1);
 
   ok('sin errores de JavaScript', errores.length === 0, errores);
   console.log(`\n${bien} bien, ${mal} mal`); await b.close(); process.exit(mal ? 1 : 0);
