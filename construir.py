@@ -11,7 +11,7 @@ import hashlib, json, re, shutil, subprocess, sys, pathlib
 
 raiz = pathlib.Path(__file__).parent
 docs = raiz / 'docs'
-SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'web.js', 'avanzado.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'diagnostico-python.js', 'python-lab.js', 'trabajador-python.js', 'editor-lab.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-avanzado.js', 'vista-estudio-web.js', 'vista-estudio.js', 'examen-extra.js', 'vista-perfil.js', 'vista-examen.js', 'app.js']
+SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'web.js', 'avanzado.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'diagnostico-python.js', 'python-lab.js', 'trabajador-python.js', 'editor-lab.js', 'lienzo-lab.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-avanzado.js', 'vista-estudio-web.js', 'vista-estudio.js', 'examen-extra.js', 'vista-perfil.js', 'vista-examen.js', 'app.js']
 PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'web', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo', 'ide', 'ejecutor-web', 'avanzado', 'niveles',
            'compat-cpp', 'compat-pseint', 'compat-motor-py', 'compat-web', 'python-lab', 'retos-cpython']
 
@@ -77,7 +77,7 @@ publicados = ['./'] + sorted(str(p.relative_to(docs)).replace('\\', '/') for p i
 DIFERIDOS = ('php/', 'python/', 'vendor/')
 archivos = [a for a in publicados if not a.startswith(DIFERIDOS)]
 diferidos = [a for a in publicados if a.startswith(DIFERIDOS)
-             and a.endswith(('.mjs', '.wasm', '.js', '.zip', '.json'))]
+             and a.endswith(('.mjs', '.wasm', '.js', '.zip', '.json', '.py'))]
 # La huella no depende del sistema: en Windows los textos llegan con CRLF y en Linux (CI) con LF
 def bytes_para_huella(a):
     datos = (docs / a).read_bytes()

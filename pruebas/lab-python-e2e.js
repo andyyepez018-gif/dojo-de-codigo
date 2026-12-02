@@ -119,7 +119,26 @@ const calc = fs.readFileSync(path.join(__dirname, 'programas', 'calculadora_cien
   ok('el pegado cambia los espacios duros por espacios normales', await valor() === 'def f():\n    return 5\nprint(f())\n', await valor());
   await p.locator('#btn-ejecutar').click(); await espera(/5[\s\S]*fin del programa/);
 
-  ok('sin errores en la página', errores.length === 0, errores);
+  console.log('6b. Dibujar con turtle');
+  await pega('import turtle\nt = turtle.Turtle()\nt.speed(0)\nt.color("blue", "orange")\nt.begin_fill()\nfor i in range(36):\n    t.forward(150)\n    t.left(170)\nt.end_fill()\nturtle.done()\nprint("listo")\n');
+  await p.locator('#btn-ejecutar').click(); await espera(/listo[\s\S]*fin del programa/);
+  await pausa(800);
+  const pintado = await p.evaluate(() => { const c = document.querySelector('#panel-lienzo canvas'); if (!c) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) n++; return n; });
+  ok('turtle dibuja en el lienzo del laboratorio', pintado > 2000, pintado);
+  ok('la consola no muestra los datos del dibujo', !/\["linea"/.test(await consola()));
+  await foto('lab-py-04-turtle');
+
+  console.log('7. Sin internet (después de la primera vez)');
+  await p.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.ready);
+  await p.reload(); await p.waitForSelector('#v-lab, .portada', { timeout: 30000 });
+  await ctx.setOffline(true);
+  await p.reload(); await p.goto(URL + '#lab'); await p.waitForSelector('.editor-lab.con-cm', { timeout: 30000 });
+  await pega('import math, json\nprint(json.dumps({"raiz": math.sqrt(16)}))\n');
+  await p.locator('#btn-ejecutar').click(); await espera(/\{"raiz": 4\.0\}[\s\S]*fin del programa/, 90000);
+  ok('Python completo funciona sin internet', true);
+  await ctx.setOffline(false);
+
+  ok('sin errores en la página', errores.filter(e => !/ERR_INTERNET_DISCONNECTED|Failed to fetch|net::/.test(e)).length === 0, errores);
   await b.close();
   console.log(`${bien} bien, ${mal} mal`);
   process.exit(mal ? 1 : 0);

@@ -3,7 +3,7 @@
    Mensajes que envía: listo (avisos), pausa (salida parcial), pide, fin, error; con los eventos de la consola. */
 importScripts('motor.js');
 let ej = null, conTraza = false;
-const err = e => ({ message: e.message, linea: e.linea, pista: e.pista });
+const err = e => ({ message: e.message, linea: e.linea, pista: e.pista, tipo: e.tipo });
 function sigue(entrada) {
   let r = ej.avanzar(entrada);
   const t0 = Date.now();

@@ -1184,6 +1184,7 @@ function pintaEventos(caja, eventos) {
   caja.textContent = '';
   for (const ev of eventos) {
     if (ev.t === 'borrar') { caja.textContent = ''; continue; }   // Borrar Pantalla
+    if (ev.t === 'dib') continue;   // los dibujos de turtle van al lienzo
     if (ev.t === 'out') caja.append(textoAnsi(ev.s));
     else if (ev.t === 'err') caja.append(textoAnsi(ev.s, 'salida-err'));
     else caja.append(h('span', { class: 'in' }, ev.s.endsWith('\n') ? ev.s : ev.s + '\n'));
@@ -1191,6 +1192,8 @@ function pintaEventos(caja, eventos) {
 }
 /* Un error explicado: de quién es, qué pasó, una pista y, aparte, el mensaje original de Python. */
 function cajaError(er) {
+  /* Errores del intérprete del Dojo (PSeInt, C++): su tipo dice si es un límite del laboratorio */
+  if (!er.deQuien && er.tipo) er = Object.assign({}, er, { deQuien: er.tipo === 'limitacion' || er.tipo === 'interno' ? 'laboratorio' : 'alumno' });
   const delLab = er.deQuien === 'laboratorio';
   return h('div', { class: 'err caja-error' + (delLab ? ' del-lab' : ''), role: 'alert' },
     er.deQuien ? h('span', { class: 'insignia ' + (delLab ? 'ai' : 'mal'), style: 'margin-bottom:6px' }, delLab ? 'Límite del laboratorio: tu código puede estar bien' : er.tipo === 'sintaxis' ? 'Error de sintaxis' : er.tipo === 'entrada' ? 'Faltan datos' : er.tipo === 'recursos' ? 'El programa se pasó de recursos' : er.tipo === 'modulo-inexistente' ? 'Módulo que no existe' : 'Error al ejecutar') : null,
@@ -1199,6 +1202,25 @@ function cajaError(er) {
     er.original && er.original !== er.message ? h('details', { class: 'original' }, h('summary', null, 'Mensaje original de Python'), h('pre', { class: 'mono' }, er.detalle || er.original)) : null);
 }
 const usaCPython = () => lab.lang === 'py' && !!PL;
+/* Lienzo de turtle: aparece encima de la consola cuando el programa dibuja */
+let lienzo = null, dibLeido = '';
+function reiniciaLienzo() { dibLeido = ''; const panel = $('#panel-lienzo'); if (panel) panel.remove(); lienzo = null; }
+function dibujos(eventos) {
+  if (!window.LienzoLab) return;
+  const texto = eventos.filter(e => e.t === 'dib').map(e => e.s).join('');
+  if (!texto || texto === dibLeido) return;
+  const nuevo = texto.startsWith(dibLeido) ? texto.slice(dibLeido.length) : (reiniciaLienzo(), texto);
+  const fin = nuevo.lastIndexOf('\n'); if (fin < 0) return;
+  dibLeido += nuevo.slice(0, fin + 1);
+  const ops = nuevo.slice(0, fin).split('\n').map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+  if (!lienzo) {
+    lienzo = window.LienzoLab.crear();
+    const guardar = h('button', { class: 'btn plano icono-lab', title: 'Guardar el dibujo como imagen PNG', onclick: () => { const a = h('a', { href: lienzo.png(), download: (lienzo.titulo || 'dibujo').replace(/[^\w-]+/g, '_') + '.png' }); document.body.append(a); a.click(); a.remove(); } }, 'Guardar imagen');
+    const panel = h('section', { class: 'panel-lienzo', id: 'panel-lienzo', 'aria-label': 'Dibujo de turtle' }, h('div', { class: 'cab-consola' }, h('span', { class: 'etiqueta' }, 'Dibujo (turtle)'), h('span', { class: 'herramientas-lab' }, guardar)), lienzo.el);
+    const cab = document.querySelector('#lab-caja .lab-salida .cab-consola'); if (cab) cab.before(panel);
+  }
+  lienzo.agrega(ops);
+}
 function pintaAvisos() {
   const caja = $('#avisos-lab'); if (!caja) return; caja.textContent = '';
   for (const a of avisosRun) caja.append(h('div', { class: 'aviso-codigo', role: 'note' }, h('b', null, `Aviso, línea ${a.linea}: `), a.texto));
@@ -1214,13 +1236,14 @@ function ejecutar(conMotorDojo) {
   editor.marca(0); caja.textContent = ''; caja.append(h('span', { class: 'fin' }, 'Ejecutando…'));
   consolaALaVista(caja);
   entradasRun = []; ultimoFallo = null; let eventos = [];
-  const pinta = () => pintaEventos(caja, eventos);
+  reiniciaLienzo();
+  const pinta = () => { pintaEventos(caja, eventos); dibujos(eventos); };
   const real = usaCPython() && conMotorDojo !== true;
   const t0 = Date.now(); let lento = null;
   estadoConsola('Ejecutando…', 'corre');
   const callbacks = {
     modo: inf => estadoConsola(`Python ${inf.version} (CPython) · ejecutando…`, 'corre'),
-    cargando: () => { estadoConsola('Preparando Python…', 'corre'); caja.textContent = ''; caja.append(h('span', { class: 'fin' }, 'Preparando Python 3 completo… La primera vez descarga unos 6 MB y tarda unos segundos; después funciona sin internet.')); },
+    cargando: () => { estadoConsola('Preparando Python…', 'corre'); caja.textContent = ''; caja.append(h('span', { class: 'fin' }, 'Preparando Python 3 completo… Tarda unos segundos al abrir la app (la primera vez, además, descarga unos 6 MB; después funciona sin internet).')); },
     avisos: a => { avisosRun = a; pintaAvisos(); },
     salida: ev => { eventos = ev; pinta(); },
     pide: () => {
@@ -1237,8 +1260,10 @@ function ejecutar(conMotorDojo) {
         const c = $('#consola'); if (c) c.prepend(h('div', { class: 'aviso-codigo', role: 'note' }, h('b', null, 'Python completo no se pudo cargar. '), 'Se usa el intérprete del Dojo, que entiende solo una parte de Python. Si algo válido no funciona, es un límite suyo, no tu error. ', er.pista || ''));
         return;
       }
-      estadoConsola(er.deQuien === 'laboratorio' ? 'Límite del laboratorio' : 'Terminó con un error', er.deQuien === 'laboratorio' ? 'aviso' : 'mal');
-      pinta(); ultimoFallo = { tipo: 'error', linea: er.linea, mensaje: er.message, pista: er.pista, contexto: real && DP ? DP.paraTutor(er) : null, delLab: er.deQuien === 'laboratorio' };
+      const delLab = er.deQuien === 'laboratorio' || er.tipo === 'limitacion' || er.tipo === 'interno';
+      estadoConsola(delLab ? 'Límite del laboratorio' : 'Terminó con un error', delLab ? 'aviso' : 'mal');
+      pinta(); ultimoFallo = { tipo: 'error', linea: er.linea, mensaje: er.message, pista: er.pista, delLab: er.deQuien === 'laboratorio' || er.tipo === 'limitacion' || er.tipo === 'interno',
+        contexto: real && DP ? DP.paraTutor(er) : (er.tipo === 'limitacion' || er.tipo === 'interno') ? `El intérprete del Dojo (no el alumno) no pudo con la línea ${er.linea}: ${er.message} IMPORTANTE: es un límite del laboratorio; no digas que el código está mal escrito.` : null };
       if (er.linea) { if (editor.marcaError) editor.marcaError(er); else editor.marca(er.linea); }
       caja.append(cajaError(er));
       terminaRun();
@@ -1403,7 +1428,8 @@ PINTA.lab = function () {
       extra: h('details', { class: 'que-entiende' }, h('summary', null, 'Qué entiende'),
         lab.lang === 'py' && PL
           ? h('div', { class: 'tenue' }, h('p', null, h('b', null, 'Python 3 completo (CPython). '), 'Todo el lenguaje y su biblioteca estándar: import de math, random, ast, operator, json, re, datetime…, comillas triples, *args, lambdas, clases, generadores, decoradores, excepciones y más. input() pide los datos en la consola.'),
-              h('p', null, h('b', null, 'Lo que no hay en el navegador: '), 'ventanas de escritorio (tkinter, turtle), procesos, red y bibliotecas externas que se instalan con pip (numpy, pygame…). Si usas algo de eso, el laboratorio te dirá que es un límite suyo, no un error tuyo.'),
+              h('p', null, h('b', null, 'Dibujar: '), 'import turtle funciona aquí: los trazos salen en un lienzo encima de la consola y lo puedes guardar como imagen.'),
+              h('p', null, h('b', null, 'Lo que no hay en el navegador: '), 'ventanas de escritorio (tkinter), procesos, red y bibliotecas externas que se instalan con pip (numpy, pygame…). Si usas algo de eso, el laboratorio te dirá que es un límite suyo, no un error tuyo.'),
               h('p', null, 'La primera vez descarga Python (unos 6 MB); después funciona sin internet. Para varios archivos usa «Proyectos».'))
           : h('p', { class: 'tenue' }, (lab.lang === 'cpp' ? 'C++ lo ejecuta el intérprete del Dojo (en el navegador no hay un compilador real): entiende ' : 'Entiende ') + 'variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos. Si algo válido no funciona, el laboratorio lo dirá como un límite suyo.' : '') + '. Para programas de varios archivos usa «Proyectos».')) });
   if (lab.modo === 'traza' && lab.traza) { el.append(h('div', { class: 'columna' }, tabs, cab, ...vistaTraza().filter(Boolean))); return; }

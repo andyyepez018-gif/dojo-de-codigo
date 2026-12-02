@@ -423,6 +423,7 @@ raiz.VistaEstudio = function (ctx) {
       consola.append(h('div', { class: 'fin' }, '— fin del programa —'));
     };
     ed = U.editor({ id: 'estudio-editor', valor: ls.get(clave, null) || inicial, lang: st.lang, etiqueta: `Tu código en ${NL[st.lang]}`, alCambiar: v => ls.set(clave, v), alEjecutar: ejecutar });
+    if (st.lang === 'py' && raiz.PythonLab) raiz.PythonLab.precargar();   // listo antes de pulsar Ejecutar
     return h('div', { class: 'columna' }, cabecera(),
       h('section', { class: 'tarjeta lab' }, h('div', { class: 'entre' }, h('h1', null, `Laboratorio libre · ${guia().nombre}`)),
         h('p', { class: 'tenue' }, 'Prueba lo que quieras: cambia los ejemplos, inventa programas, equivócate. Aquí no hay puntos.' + (st.lang === 'cpp' ? ' En C++ puedes escribir el programa completo o solo lo de dentro de main.' : '')),

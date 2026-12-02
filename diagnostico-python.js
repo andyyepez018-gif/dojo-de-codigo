@@ -9,7 +9,7 @@
 'use strict';
 
 /* Módulos de la biblioteca estándar que no pueden funcionar dentro de un navegador */
-const NO_NAVEGADOR = new Set(['tkinter', '_tkinter', 'turtle', 'turtledemo', 'idlelib', 'curses', 'msvcrt', 'winsound', 'winreg',
+const NO_NAVEGADOR = new Set(['tkinter', '_tkinter', 'turtledemo', 'idlelib', 'curses', 'msvcrt', 'winsound', 'winreg',
   'readline', 'termios', 'tty', 'pty', 'multiprocessing', 'concurrent', 'dbm', 'venv', 'ensurepip', 'lib2to3', 'pydoc_data']);
 /* Bibliotecas externas conocidas (se instalan con pip; no son parte de Python) */
 const EXTERNAS = new Set(['numpy', 'pandas', 'matplotlib', 'scipy', 'requests', 'pygame', 'flask', 'django', 'sympy', 'PIL', 'pillow',
@@ -85,7 +85,7 @@ function explica(info, opciones = {}) {
 
   if (clase === 'ModuleNotFoundError' || clase === 'ImportError') {
     const mod = String(info.modulo || (/'([^']+)'/.exec(msj) || [])[1] || '').split('.')[0];
-    if (NO_NAVEGADOR.has(mod)) return da('modulo-no-disponible', 'laboratorio', `${comillas(mod)} es parte de Python, pero no puede funcionar dentro de un navegador.`, mod === 'tkinter' || mod === 'turtle' ? 'Las ventanas de escritorio no existen en el navegador. Tu código puede estar bien: pruébalo en tu PC con Python instalado.' : 'Tu código puede estar bien: es un límite del laboratorio. Pruébalo en tu PC con Python instalado.');
+    if (NO_NAVEGADOR.has(mod)) return da('modulo-no-disponible', 'laboratorio', `${comillas(mod)} es parte de Python, pero no puede funcionar dentro de un navegador.`, mod === 'tkinter' ? 'Las ventanas de escritorio no existen en el navegador. Para dibujar aquí usa  import turtle  (sí funciona en el laboratorio). Tu código puede estar bien: pruébalo en tu PC con Python instalado.' : 'Tu código puede estar bien: es un límite del laboratorio. Pruébalo en tu PC con Python instalado.');
     if (EXTERNAS.has(mod) || /included in the Pyodide distribution/.test(msj)) return da('modulo-externo', 'laboratorio', `${comillas(mod)} es una biblioteca externa: no viene con Python, se instala con pip.`, 'El laboratorio todavía no instala bibliotecas externas. Tu código puede estar bien; en tu PC: pip install ' + mod + '.');
     if (/removed from the Python standard library in the Pyodide/.test(msj)) return da('modulo-no-disponible', 'laboratorio', `${comillas(mod)} es parte de Python, pero no está disponible en el navegador.`, 'Es un límite del laboratorio, no de tu código.');
     if (clase === 'ImportError' && /cannot import name '(\w+)'/.test(msj)) { const n = /cannot import name '(\w+)'/.exec(msj)[1]; return da('ejecucion', 'alumno', `El módulo ${comillas(mod)} no tiene nada llamado ${comillas(n)}.`, 'Revisa el nombre (mayúsculas incluidas).'); }

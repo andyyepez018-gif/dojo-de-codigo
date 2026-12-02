@@ -106,6 +106,16 @@ function enVivo(codigo, datos) {
   const det = await new Promise(resolve => { const c = PL.ejecutar('while True:\n    pass\n', { salida() {}, pide() {}, fin: () => resolve('fin'), error: () => resolve('error'), detenido: () => resolve('detenido') }); setTimeout(() => c.detener(), 1500); });
   ok(det === 'detenido', 'detener');
 
+  // 6b. turtle en el navegador: misma geometría que el turtle de Python
+  const tortuga = await PL.ejecutarConDatos('import turtle\nt = turtle.Turtle()\nturtle.bgcolor("black")\nt.color("red", "yellow")\nt.begin_fill()\nfor i in range(5):\n    t.forward(100)\n    t.right(144)\nt.end_fill()\nt.penup(); t.goto(0, -50); t.pendown()\nt.circle(30)\nt.write("Hola", align="center")\nturtle.done()\nx, y = t.position()\nprint(round(x), round(y), t.heading())\n', []);
+  const ops = tortuga.eventos.filter(e => e.t === 'dib').map(e => e.s).join('').trim().split('\n').map(l => JSON.parse(l));
+  ok(!tortuga.error && texto(tortuga.eventos) === '0 -50 0.0\n', 'turtle: posición y rumbo como en CPython ' + JSON.stringify(tortuga.error || texto(tortuga.eventos)));
+  ok(ops.filter(o => o[0] === 'linea').length >= 5 + 10 && ops.some(o => o[0] === 'relleno' && o[3] === 'yellow') && ops.some(o => o[0] === 'fondo' && o[1] === 'black') && ops.some(o => o[0] === 'texto' && o[4] === 'Hola'), 'turtle: estrella rellena, fondo, círculo y texto');
+  const t255 = await PL.ejecutarConDatos('import turtle\nturtle.colormode(255)\nturtle.pencolor(255, 128, 0)\nturtle.forward(10)\n', []);
+  ok(!t255.error && /#ff8000/.test(t255.eventos.filter(e => e.t === 'dib').map(e => e.s).join('')), 'turtle: colores RGB con colormode(255)');
+  const tk = await PL.ejecutarConDatos('import tkinter\n', []);
+  ok(tk.error && /import turtle/.test(tk.error.pista), 'tkinter sugiere turtle');
+
   // 7. Diagnósticos sin Python (unidad)
   ok(Diag.explica({ clase: 'ErrorInterno', mensaje: 'x' }).deQuien === 'laboratorio', 'interno es del laboratorio');
   ok(/no digas que el código está mal/.test(Diag.paraTutor(Diag.explica({ clase: 'ModuleNotFoundError', mensaje: "No module named 'tkinter'", modulo: 'tkinter', del_programa: true, linea: 1 }))), 'el tutor sabe que es límite del laboratorio');

@@ -291,6 +291,11 @@ def _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla
 
     salida = _Salida("out", escribir)
     errores = _Salida("err", escribir)
+    # Canal del lienzo (turtle): cada operación de dibujo viaja como una línea JSON en eventos «dib»
+    import json as _json
+    lienzo = types.ModuleType("__dojo_lienzo__")
+    lienzo.enviar = lambda op: escribir("dib", _json.dumps(op) + "\n")
+    sys.modules["__dojo_lienzo__"] = lienzo
     sys.stdout, sys.stderr = salida, errores
     sys.stdin = _Entrada(leer)
     builtins.input = entrada
@@ -378,7 +383,7 @@ def _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla
     return resultado
 `;
 
-let py = null, puedePausar = false, enviar = () => {};
+let py = null, puedePausar = false, enviar = () => {}, fetchLocalTurtle = null;
 let esperaEntrada = null;          // resolver de la línea que espera input() en modo vivo
 let pendientes = [], ultimoEnvio = 0, textoUtil = 0;
 
@@ -402,6 +407,7 @@ async function preparar(directorio) {
     // El runtime solo puede leer sus propios archivos locales: nada de red.
     const permitidos = new Set(['pyodide.asm.wasm', 'pyodide-lock.json', 'python_stdlib.zip'].map(n => new URL(n, directorio).href));
     const fetchLocal = raiz.fetch.bind(raiz);
+    fetchLocalTurtle = url => fetchLocal(url, { credentials: 'omit', redirect: 'error' });
     raiz.fetch = (recurso, opciones) => permitidos.has(String(recurso))
       ? fetchLocal(recurso, { ...opciones, credentials: 'omit', redirect: 'error' })
       : Promise.reject(new Error('Python del Dojo solo carga su runtime local.'));
@@ -409,6 +415,13 @@ async function preparar(directorio) {
   }
   py = await cargar({ ...(enNode ? {} : { indexURL: directorio, packageBaseUrl: directorio }), jsglobals: Object.create(null), stdout: () => {}, stderr: () => {} });
   py.FS.mkdirTree('/lab'); py.FS.chdir('/lab');
+  /* turtle para el navegador (python/dojo-turtle.py): el de Python necesita tkinter, que aquí no existe */
+  try {
+    const fuente = enNode ? require('node:fs').readFileSync(require('node:path').join(__dirname, 'python', 'dojo-turtle.py'), 'utf8')
+      : await (await fetchLocalTurtle(new URL('dojo-turtle.py', directorio).href)).text();
+    py.FS.mkdirTree('/dojo'); py.FS.writeFile('/dojo/turtle.py', fuente);
+    py.runPython('import sys\nif "/dojo" not in sys.path: sys.path.insert(0, "/dojo")');
+  } catch (e) { /* sin turtle: import turtle dará el aviso de módulo no disponible */ }
   py.runPython(ARNES, { globals: py.globals });
   // input() en vivo necesita JSPI (WebAssembly.Suspending): Chrome/Edge 137+ y Node 24. Sin JSPI se repite el programa.
   try { puedePausar = typeof WebAssembly.Suspending === 'function' && !!py.runPython('from pyodide.ffi import run_sync\nTrue'); } catch (e) { puedePausar = false; }
