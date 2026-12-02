@@ -77,6 +77,66 @@ raiz.VistaPerfil = function (ctx) {
       h('label', { class: 'pila', for: 'perfil-bio' }, h('span', { class: 'etiqueta' }, 'Sobre ti'), bio),
       h('div', { class: 'fila' }, h('button', { class: 'btn primario', type: 'submit' }, 'Guardar'), h('button', { class: 'btn', type: 'button', onclick: () => { st.editando = false; pinta(); } }, 'Cancelar')));
   }
+  /* ── Tus niveles por lenguaje (Nucleo.niveles): el nivel, los puntos y lo que falta para el siguiente ── */
+  const NV = N.niveles, CAT = NV.catalogo(), abre = ctx.abre || {};
+  const tituloTema = id => (D.temas.find(t => t.id === id) || { titulo: id }).titulo;
+  const tituloUnidad = id => { const u = I.porId && I.porId[id]; return u ? `Unidad ${u.n}: ${u.titulo}` : id; };
+  const tituloBloque = id => { const b = J.porId && J.porId[id]; return b ? b.titulo : id; };
+  const enlaces = (ids, titulo, abrir, etiqueta) => h('span', { class: 'enlaces-requisito' }, ...ids.map(id => abrir
+    ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abrir(id), 'aria-label': `${etiqueta}: ${titulo(id)}` }, titulo(id))
+    : h('span', null, titulo(id))));
+  /* Cada tema que falta lleva a practicarlo en ese lenguaje. Los grupos de la práctica avanzada (niveles 6 a 13)
+     todavía no tienen pantalla aquí: salen como texto. */
+  function temasPendientes(ids, c) {
+    return h('span', { class: 'enlaces-requisito' }, ...ids.map(id => D.temas.some(t => t.id === id) && abre.practica
+      ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.practica(c.motor, id), 'aria-label': `Practicar en ${c.nombre}: ${tituloTema(id)}` }, tituloTema(id))
+      : h('span', { class: 'tenue' }, tituloTema(id))));
+  }
+  function requisito(hecho, nombre, detalle) {
+    return h('li', { class: hecho ? 'hecho' : '' }, h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, hecho ? '✓' : '○'),
+      h('span', { class: 'pila', style: 'gap:4px;min-width:0' }, h('b', null, nombre, h('span', { class: 'sr-only' }, hecho ? ' (hecho)' : ' (falta)')), detalle));
+  }
+  function tarjetaLenguaje(id) {
+    const c = CAT.find(x => x.id === id), e = NV.estado(P.d, id); if (!c || !e) return null;
+    const lang = c.nombre, q = e.requisitos;
+    const art = h('article', { class: 'nivel-lang', 'aria-labelledby': 'nivel-' + id },
+      h('div', { class: 'entre' }, h('h3', { id: 'nivel-' + id, class: 'fila' }, U.marcaLang(c.motor), lang),
+        h('span', { class: 'insignia' }, `Nivel ${e.nivel} · ${e.nombre}`)),
+      h('p', { class: 'tenue' }, e.descripcion, ' ', h('b', { class: 'puntos-nivel' }, `${U.miles(e.puntos)} ${e.puntos === 1 ? 'punto' : 'puntos'}`), ` en ${lang}.`));
+    if (!e.siguiente) { art.append(h('p', null, `Llegaste al nivel más alto de ${lang}.`)); return art; }
+    const sig = `Nivel ${e.siguiente.nivel} · ${e.siguiente.nombre}`;
+    if (!q) {
+      art.append(h('p', { class: 'nivel-pendiente' }, h('b', null, sig), `: ${e.siguiente.descripcion} `, h('span', { class: 'tenue' }, 'Todavía no disponible: su contenido se está preparando.')));
+      return art;
+    }
+    const ent = q.entrega || { pasos: 0, total: 0 };
+    const lista = h('ul', { class: 'requisitos-nivel' },
+      requisito(!q.temas.length, q.temas.length ? `Domina en ${lang}: ${q.temas.length === 1 ? 'falta 1 tema' : `faltan ${q.temas.length} temas`}` : `Temas dominados en ${lang}`,
+        q.temas.length ? temasPendientes(q.temas, c) : null),
+      requisito(ent.total > 0 && ent.pasos >= ent.total, `Entrega del nivel: ${ent.pasos} de ${ent.total} pasos`,
+        h('small', { class: 'tenue' }, 'Se entrega en el laboratorio, paso a paso. Todavía no disponible.')),
+      requisito(!q.unidades.length, q.unidades.length ? 'Inglés: completa' : 'Inglés al día', q.unidades.length ? enlaces(q.unidades, tituloUnidad, abre.unidad, 'Abrir en Inglés') : null),
+      requisito(!q.bloques.length, q.bloques.length ? 'Habla: completa' : 'Habla al día', q.bloques.length ? enlaces(q.bloques, tituloBloque, abre.bloque, 'Abrir en Habla') : null),
+      q.repaso > 0 ? requisito(false, `Repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`} en el examen`, null) : null,
+      requisito(false, `Examen de ${lang} para el nivel ${e.siguiente.nivel}`,
+        h('small', { class: 'tenue' }, e.examenDisponible ? 'Ya tienes todo lo necesario. El examen por lenguaje todavía no está disponible.' : 'Se abre cuando tengas todo lo de arriba.')));
+    art.append(h('p', null, h('b', null, `Para el ${sig.charAt(0).toLowerCase() + sig.slice(1)}`), `: ${e.siguiente.descripcion}`), lista);
+    return art;
+  }
+  function escaleraLenguaje(id) {
+    const c = CAT.find(x => x.id === id), e = NV.estado(P.d, id); if (!c || !e) return null;
+    return h('details', { class: 'desplegable' }, h('summary', null, `Los ${c.niveles.length} niveles de ${c.nombre}`),
+      h('ol', { class: 'escalera-lenguaje' }, ...c.niveles.map(n => h('li', { class: n.nivel === e.nivel ? 'actual' : n.nivel < e.nivel ? 'hecho' : '', 'aria-current': n.nivel === e.nivel ? 'step' : null },
+        h('b', null, n.nombre), ` · ${n.descripcion}`, n.disponible ? null : h('small', { class: 'tenue' }, ' (todavía no disponible)')))));
+  }
+  function nivelesLenguaje() {
+    const ids = ((P.d.niveles || {}).lenguajes || []).filter(id => CAT.some(x => x.id === id && x.tipo === 'lenguaje'));
+    if (!ids.length) return null;
+    return h('section', { class: 'tarjeta', id: 'niveles-lenguaje', 'aria-labelledby': 'titulo-niveles' },
+      h('div', { class: 'entre' }, h('h2', { id: 'titulo-niveles' }, 'Tus niveles por lenguaje'), h('button', { type: 'button', class: 'btn chico plano', onclick: () => ir('plan') }, 'Cambiar lenguajes')),
+      h('p', { class: 'tenue' }, 'Cada lenguaje tiene sus propios niveles. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
+      ...ids.map(id => h('div', { class: 'pila' }, tarjetaLenguaje(id), escaleraLenguaje(id))));
+  }
   function pinta() {
     const el = $('#v-perfil'); if (!el) return; el.textContent = '';
     const pf = P.d.perfil || {}, rg = N.rangoActual(P.d), R = rg.rango, color = U.COLORES_RANGO[Math.min(rg.i, U.COLORES_RANGO.length - 1)];
@@ -96,7 +156,7 @@ raiz.VistaPerfil = function (ctx) {
             pf.foto ? h('button', { class: 'btn plano', type: 'button', onclick: () => { const x = Object.assign({}, P.d.perfil); delete x.foto; P.d.perfil = x; P.cambio(); ctx.alCambiar(); } }, 'Quitar la foto') : null,
             h('button', { class: 'btn plano', type: 'button', onclick: () => ir('plan') }, 'Ajustes y cuenta')))),
       st.editando ? formulario() : null);
-    el.append(h('div', { class: 'columna' }, cab,
+    el.append(h('div', { class: 'columna' }, cab, nivelesLenguaje(),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que sabe un ' + R.n), (R.sabe || []).length ? h('ul', { class: 'lista sabe' }, ...R.sabe.map(x => h('li', null, typeof x === 'string' ? x : x.texto))) : h('p', { class: 'tenue' }, R.lema)),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Tus números'), estadisticas()),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Rangos conseguidos'), historialExamenes()),

@@ -105,7 +105,7 @@ raiz.VistaEstudio = function (ctx) {
       h('div', { class: 'fila' }, h('button', { class: 'btn primario chico', onclick: () => comprueba() }, 'Comprobar'), h('button', { class: 'btn chico plano', onclick: () => { p.sol = !p.sol; pinta(); } }, p.sol ? 'Ocultar la solución' : 'Ver una solución')),
       p.res ? h('div', { class: 'respuesta ' + (p.res.ok ? 'si' : 'no') }, h('h3', null, p.res.ok ? 'Funciona' : 'Todavía no'), U.listaPruebas(p.res.resultados)) : null,
       p.sol ? bloqueCodigo(t.sol[st.lang], st.lang) : null);
-    function comprueba() { if (!p.codigo.trim()) { aviso('Escribe tu programa primero.'); return; } p.res = W.corrige(p.codigo, st.lang, t.pruebas, D); pinta(); }
+    function comprueba() { if (!p.codigo.trim()) { aviso('Escribe tu programa primero.'); return; } p.res = W.corrige(p.codigo, st.lang, t.pruebas, D); if (ctx.alPractica) ctx.alPractica(t.tema, { tipo: 'escribe', id: t.id, lang: st.lang, codigo: p.codigo }); pinta(); }
     return caja;
   }
 

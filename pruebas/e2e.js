@@ -717,6 +717,132 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('«Es mío»: el progreso de antes pasa a su cuenta', sb2.progreso.get(andrea.id) && sb2.progreso.get(andrea.id).datos.puntos === 120);
     await c.close(); }
 
+  console.log('20. Niveles por lenguaje: el perfil, los enlaces y la práctica que cuenta para cada lenguaje');
+  {
+    const base = Nm.normaliza(null, Dm, Im, Jm); base.bienvenida = true; Nm.niveles.selecciona(base, { lenguajes: ['python', 'js'], herramientas: [] }); base.ajustes.lang = 'py';   // los retos, solo en Python
+    const u1 = Im.unidades[0], b1 = Jm.bloques[0];
+    base.ingles.unidades[u1.id] = { ultimos: Array(10).fill(1), intentos: 10, aciertos: 10, conversa: 1 };   // Inglés de la unidad 1 ya dominado
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, base));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const tx = await p.locator('#niveles-lenguaje').innerText();
+    ok('el perfil enseña cada lenguaje elegido con su nivel actual y el siguiente', /Python/.test(tx) && /JavaScript/.test(tx) && /Nivel 1 · Aprendiz/.test(tx) && /nivel 2 · Iniciado/i.test(tx), tx.slice(0, 300));
+    ok('con su logo', await p.locator('#niveles-lenguaje .nivel-lang .marca-lenguaje').count() === 2);
+    ok('lo que falta: temas, entrega, Inglés, Habla y examen', /faltan 3 temas/.test(tx) && /Entrega del nivel: 0 de 4 pasos/.test(tx) && /Habla: completa/.test(tx) && /Examen de Python para el nivel 2/.test(tx), tx);
+    ok('al abrir el perfil se acredita el Inglés ya dominado (25 puntos de Python)', /25 puntos en Python/.test(tx) && /Inglés al día/.test(tx), tx);
+    ok('y se guarda en el progreso', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return (d.niveles.rutas.python.pagos['2'] || []).length === 1; }));
+    ok('JavaScript (con el contenido de los niveles 2 a 5) enseña lo que le falta', /JavaScript[\s\S]*Para el nivel 2 · Iniciado[\s\S]*faltan 3 temas/.test(tx), tx);
+    await p.locator('#niveles-lenguaje summary', { hasText: 'Los 13 niveles de Python' }).click();
+    await p.locator('#niveles-lenguaje summary', { hasText: 'Los 13 niveles de JavaScript' }).click();
+    const escaleras = p.locator('#niveles-lenguaje .escalera-lenguaje');
+    ok('la escalera del lenguaje: 13 niveles, el actual marcado y los que aún no tienen contenido (JavaScript llega al 5; Python, al 13)', await escaleras.first().locator('li').count() === 13
+      && await p.locator('#niveles-lenguaje .escalera-lenguaje li[aria-current="step"]').first().innerText().then(t => /Aprendiz/.test(t))
+      && !/todavía no disponible/.test(await escaleras.first().innerText()) && (await escaleras.nth(1).innerText()).split('todavía no disponible').length - 1 === 8);
+    await p.getByRole('button', { name: 'Practicar en Python: Variables' }).click(); await p.waitForSelector('.reto');
+    const cabPy = await p.locator('.reto-cab').innerText();
+    ok('el enlace de un tema lleva a practicarlo en ese lenguaje', /#retos$/.test(p.url()) && /Variables/.test(cabPy) && /Python/.test(cabPy) && /tu nivel de Python/.test(await p.locator('.foco-nivel').innerText()), cabPy);
+    await p.goBack(); await p.waitForSelector('#niveles-lenguaje');
+    ok('atrás vuelve al perfil', /#perfil$/.test(p.url()));
+    await p.getByRole('button', { name: 'Practicar en JavaScript: Variables' }).click(); await p.waitForSelector('.reto');
+    const cabJs = await p.locator('.reto-cab').innerText();
+    ok('y el de JavaScript, a retos de JavaScript de ese tema', /Variables/.test(cabJs) && /JavaScript/.test(cabJs) && await p.locator('.opcion').count() >= 2, cabJs);
+    const deJs = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return ((((d.niveles.rutas.js || {}).temas) || {}).variables || []); });
+    await p.locator('.opcion').first().click(); await p.waitForSelector('.respuesta'); await pausa(200);
+    ok('un reto de JavaScript no ofrece el laboratorio (no corre JavaScript)', await p.getByRole('button', { name: 'Abrir en el laboratorio' }).count() === 0 && await p.getByRole('button', { name: 'Ver paso a paso' }).count() === 0);
+    ok('responderlo deja la muestra en el nivel de JavaScript, con semilla válida', (await deJs()).length === 1 && Number.isInteger((await deJs())[0].semilla) && (await deJs())[0].semilla > 0, await deJs());
+    await p.locator('#siguiente').click(); await p.waitForSelector('.reto');
+    ok('la práctica sigue en el mismo lenguaje y tema', /JavaScript/.test(await p.locator('.reto-cab').innerText()) && /Variables/.test(await p.locator('.reto-cab').innerText()));
+    await p.getByRole('button', { name: 'Volver a la mezcla' }).click(); await p.waitForSelector('.reto');
+    ok('«Volver a la mezcla» quita la práctica fija (y los retos vuelven a Python)', await p.locator('.foco-nivel').count() === 0 && /Python/.test(await p.locator('.reto-cab').innerText()));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Abrir en Habla: ' + b1.titulo }).first().click(); await pausa(300);
+    ok('el enlace de Habla abre su bloque', /#habla$/.test(p.url()) && (await p.locator('#v-habla').innerText()).includes(b1.titulo) && await p.locator('#v-habla .tema').count() === 0);
+    // La práctica de retos cuenta para el nivel de Python
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    const muestras = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return Object.values((d.niveles.rutas.python || {}).temas || {}).flat(); });
+    for (let i = 0; i < 12 && !(await muestras()).length; i++) { await responderReto(p); await p.waitForSelector('.respuesta'); await pausa(100); if ((await muestras()).length) break; await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
+    const m = await muestras();
+    ok('responder retos de Python deja muestras en el nivel de Python (con la plantilla y la semilla del reto)', m.length > 0 && m.every(x => (x.tipo === 'reto' && Number.isInteger(x.semilla) && x.semilla > 0 && Dm.porId[x.id]) || (x.tipo === 'escribe' && typeof x.id === 'string')), m);
+    ok('y no cuenta para JavaScript (no lo corrió)', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return Object.keys(((d.niveles.rutas.js || {}).temas) || {}).join() === 'variables'; }));
+    await c.close();
+    // Solo JavaScript: los retos son de JavaScript y cuentan para su nivel
+    const soloJs = Nm.normaliza(null, Dm, Im, Jm); soloJs.bienvenida = true; Nm.niveles.selecciona(soloJs, { lenguajes: ['js'], herramientas: [] });
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, soloJs));
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    const vistos = new Set();
+    for (let i = 0; i < 4; i++) { vistos.add(await p.locator('.reto .insignia.ai').innerText()); await p.locator('.opcion').first().click(); await p.waitForSelector('.respuesta'); await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
+    ok('con solo JavaScript elegido, los retos son de JavaScript', [...vistos].join() === 'JavaScript', [...vistos]);
+    ok('y dejan muestras en su nivel', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).flat().length >= 4));
+    await c.close();
+    // Con solo JavaScript, un reto fallado vuelve «Otra vez» unos retos después
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, soloJs));
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    let fallado = false, otraVez = false;
+    for (let i = 0; i < 30 && !otraVez; i++) {
+      if (fallado && /Otra vez/.test(await p.locator('.reto-cab').innerText())) { otraVez = true; break; }
+      await responderReto(p); await p.waitForSelector('.respuesta', { timeout: 30000 });
+      if (await p.locator('.respuesta.no').count()) fallado = true;
+      await p.locator('#siguiente').click(); await p.waitForSelector('.reto');
+    }
+    ok('con solo JavaScript, un reto fallado vuelve «Otra vez» unos retos después', fallado && otraVez);
+    await c.close();
+    // Con solo JavaScript, un tema elegido en «Qué practicar» manda también en sus retos
+    const temaJs = Dm.temas.find(t => t.id === 'operaciones');
+    const soloJsTema = Nm.normaliza(null, Dm, Im, Jm); soloJsTema.bienvenida = true; Nm.niveles.selecciona(soloJsTema, { lenguajes: ['js'], herramientas: [] }); soloJsTema.ajustes.tema = temaJs.id;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, soloJsTema));
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    const cabs = [];
+    for (let i = 0; i < 4; i++) { cabs.push(await p.locator('.reto-cab').innerText()); await p.locator('.opcion').first().click(); await p.waitForSelector('.respuesta'); await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
+    ok('con solo JavaScript, el tema elegido en «Qué practicar» se respeta', cabs.every(t => t.includes(temaJs.titulo) && /JavaScript/.test(t)), cabs);
+    ok('y sus muestras van a ese tema del nivel', await p.evaluate(id => Object.keys(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).join() === id, temaJs.id));
+    // Desde «Practicar en …» del perfil, cambiar «Qué practicar» deja la práctica fija y sigue el tema elegido
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Practicar en JavaScript: Variables' }).click(); await p.waitForSelector('.foco-nivel');
+    await p.selectOption('#tema-retos', temaJs.id); await p.waitForSelector('.reto'); await pausa(200);
+    ok('cambiar «Qué practicar» quita la práctica fija y manda el tema elegido', await p.locator('.foco-nivel').count() === 0 && (await p.locator('.reto-cab').innerText()).includes(temaJs.titulo), await p.locator('.reto-cab').innerText());
+    await c.close();
+    // Escribir para el nivel (JavaScript y PHP): si del tema solo falta el programa escrito, la práctica lo pide.
+    // Se corrige ejecutándolo (asíncrono), cuenta para el día y la muestra sigue tras recargar.
+    for (const [ruta, nombre] of [['js', 'JavaScript'], ['php', 'PHP']]) {
+      const d0 = Nm.normaliza(null, Dm, Im, Jm); d0.bienvenida = true; Nm.niveles.selecciona(d0, { lenguajes: [ruta], herramientas: [] });
+      const tpls = Dm.plantillasNivel(ruta).filter(t => t.tema === 'variables');
+      for (let k = 0; k < 6; k++) Nm.niveles.registraPractica(d0, ruta, 'variables', { tipo: 'reto', id: tpls[k % tpls.length].id, lang: ruta, semilla: 1000 + k, formato: 'salida', ok: true });
+      const reservada = Wm.tareas.find(t => t.tema === 'variables' && t.sol[ruta]);
+      ok(`${nombre} · preparado: en Variables solo falta el programa escrito`, d0.niveles.rutas[ruta].temas.variables.length === 6 && Nm.niveles.estado(d0, ruta).requisitos.temas.includes('variables'));
+      ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d0));
+      await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+      await p.getByRole('button', { name: `Practicar en ${nombre}: Variables` }).click(); await p.waitForSelector('.reto');
+      const enunciado = await p.locator('.reto .enunciado').innerText().catch(() => '');
+      const tarea = Wm.tareas.find(t => t.enunciado === enunciado);
+      ok(`${nombre} · la práctica del tema pide escribir el programa en ${nombre}`, !!tarea && tarea.tema === 'variables' && new RegExp('Escríbelo en ' + nombre).test(await p.locator('.reto h2').innerText()), enunciado);
+      ok(`${nombre} · nunca ofrece la tarea reservada para el examen`, !!tarea && tarea.id !== reservada.id, tarea && tarea.id);
+      await p.fill('#hoja-escribe', tarea.sol[ruta]); await p.locator('#v-retos').getByRole('button', { name: 'Comprobar' }).click();
+      await p.waitForSelector('.respuesta', { timeout: 120000 });
+      ok(`${nombre} · lo escrito se corrige ejecutándolo y funciona`, /Funciona: lo escribiste tú/.test(await p.locator('.respuesta').innerText()) && await p.getByRole('button', { name: 'Abrir lo mío en el laboratorio' }).count() === 0, await p.locator('.respuesta').innerText());
+      const escritas = () => p.evaluate(r => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return (d.niveles.rutas[r].temas.variables || []).filter(x => x.tipo === 'escribe'); }, ruta);
+      for (let i = 0; i < 100 && !(await escritas()).length; i++) await pausa(100);
+      await p.reload(); await p.waitForSelector('.reto');
+      const tras = await escritas();
+      ok(`${nombre} · tras recargar, la muestra escrita aprobada sigue en su nivel`, tras.length === 1 && tras[0].ok === true && tras[0].id === tarea.id, tras);
+      ok(`${nombre} · y la respuesta contó para el día`, await p.evaluate(k => (JSON.parse(localStorage.getItem('dojo-progreso')).dias[k] || {}).retos === 1, Nm.hoyClave()));
+      await c.close();
+    }
+    // En el nivel más alto con contenido (JavaScript 5, progreso real del núcleo), el siguiente sale como «todavía no disponible»
+    const js5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-js-nivel5.json'), 'utf8')); js5.bienvenida = true;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, js5));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const t5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'JavaScript' }).innerText();
+    ok('un nivel sin contenido sale como «todavía no disponible»', /Nivel 5/.test(t5) && /Nivel 6 · [^\n]+[\s\S]*Todavía no disponible/.test(t5), t5);
+    await c.close();
+    // Python 5 (con C3, el nivel 6 tiene contenido): enseña lo que falta para el 6; los grupos avanzados van sin enlace hasta N3
+    const n5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')); n5.bienvenida = true;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, n5));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const tp5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('Python 5 enseña lo que falta para el nivel 6, con sus grupos avanzados sin enlace', /Nivel 5/.test(tp5) && /Para el nivel 6/.test(tp5) && /faltan \d+ temas/.test(tp5) && !/Todavía no disponible: su contenido/.test(tp5)
+      && await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).getByRole('button', { name: /^Practicar en Python/ }).count() === 0, tp5);
+    await c.close();
+  }
+
   console.log('10. Móvil (claro y oscuro): nada se sale de la pantalla');
   for (const esquema of ['light', 'dark']) {
     ({ c, p } = await nueva(b, { ...devices['iPhone 13'], colorScheme: esquema }, { v: 2, bienvenida: true }));
