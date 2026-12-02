@@ -847,6 +847,21 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 .dato-perfil { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--hundido); }
 .dato-perfil b { font: 700 22px/1.1 var(--f-titulo); }
 .dato-perfil span { font-size: 13.5px; }
+.foco-nivel { justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--ai-suave); color: var(--tinta); }
+/* Tus niveles por lenguaje (perfil) */
+.nivel-lang { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie); }
+.nivel-lang h3 { gap: 8px; align-items: center; font-size: 17px; }
+.puntos-nivel { color: var(--tinta); white-space: nowrap; }
+.requisitos-nivel { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.requisitos-nivel li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.marca-requisito { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--hundido); color: var(--tinta-2); }
+.requisitos-nivel li.hecho .marca-requisito { background: var(--bien-suave); color: var(--bien); }
+.enlaces-requisito { display: flex; flex-wrap: wrap; gap: 6px; }
+.enlaces-requisito .btn { min-height: 36px; }
+.nivel-pendiente { padding: 10px 12px; border-radius: 10px; background: var(--hundido); }
+.escalera-lenguaje { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 4px; font-size: 14px; color: var(--tinta-2); }
+.escalera-lenguaje li.actual { color: var(--tinta); }
+.escalera-lenguaje li.actual::marker { color: var(--ai); font-weight: 700; }
 .logros-perfil { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .logros-perfil li { display: flex; gap: 12px; align-items: center; }
 .logros-perfil li > span { display: grid; }

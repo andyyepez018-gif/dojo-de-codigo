@@ -114,7 +114,7 @@ const proyectosWeb = {
       [[[1], 'suspendido'], [[4], 'suspendido'], [[5], 'aprobado'], [[9], 'aprobado']],
       leeNumeroJS + 'console.log(n >= 5 ? "aprobado" : "suspendido");',
       leeNumeroPHP + 'echo $n >= 5 ? "aprobado" : "suspendido";'),
-    pasoWeb('Lee una nota entera. Si la entrada no es un entero de 0 a 10, muestra «nota no válida». En los demás casos, muestra «aprobado» desde 5 y «suspendido» por debajo.',
+    pasoWeb('Lee una nota entera de 0 a 10. Acepta ceros iniciales (por ejemplo, «05» vale 5). Si la entrada no representa un entero del intervalo, muestra «nota no válida». En los demás casos, muestra «aprobado» desde 5 y «suspendido» por debajo.',
       [[[4], 'suspendido'], [[5], 'aprobado'], [[10], 'aprobado'], [[11], 'nota no válida'], [[-1], 'nota no válida'],
         [['abc'], 'nota no válida'], [['5.5'], 'nota no válida'], [[''], 'nota no válida'], [['05'], 'aprobado']],
       'const entrada = prompt().trim();\nconst nota = Number(entrada);\nif (!/^[+-]?\\d+$/.test(entrada) || nota < 0 || nota > 10) console.log("nota no válida");\nelse console.log(nota >= 5 ? "aprobado" : "suspendido");',
