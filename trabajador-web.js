@@ -19,9 +19,11 @@ const inicio = `{
 
 const fuente = (codigo, entradas) => inicio +
   '  const cola = ' + JSON.stringify(entradas).replace(/[\u2028\u2029]/g, c => c === '\u2028' ? '\\u2028' : '\\u2029') + ';\n' +
-  '  globalThis.prompt = () => cola.length ? cola.shift() : null;\n' +
-  '  (function () {\n' + codigo + '\n  })();\n' +
-  "  avisar({ tipo: 'fin' });\n}";
+  '  globalThis.readline = globalThis.prompt = () => cola.length ? cola.shift() : null;\n' +
+  '  (async function () {\n' + codigo + '\n  })().then(\n' +
+  "    () => avisar({ tipo: 'fin' }),\n" +
+  "    error => avisar({ tipo: 'error', valor: { mensaje: String(error), stack: String(error?.stack || '') } })\n" +
+  '  );\n}';
 const lineas = inicio.split('\n').length + 2;
 
 const VERSION_PHP = '8.4';
@@ -87,7 +89,7 @@ function erroresPHP(stderr, ejercicio) {
     if (!texto) continue;
     const diagnostico = /^(?:PHP )?(Parse error|Fatal error|Warning|Notice|Deprecated):\s*(.*)$/.exec(texto);
     if (!diagnostico) {
-      if (!/^(?:Stack trace:|#\d+\s|thrown in )/.test(texto)) avisos.push({ mensaje: texto });
+      if (!/^(?:Stack trace:|#\d+\s|thrown in )/.test(texto)) avisos.push({ mensaje: texto, tipo: 'ejecucion' });
       continue;
     }
     const [, tipo, detalle] = diagnostico;
@@ -105,9 +107,10 @@ function erroresPHP(stderr, ejercicio) {
     if (/Failed opening|Failed to open stream/i.test(detalle)) pista += ' Comprueba la ruta y los archivos del proyecto.';
     const mensaje = pista + ' ' + texto.replaceAll('/proyecto/', '');
     const archivo = ubicacion?.[1].slice('/proyecto/'.length);
+    const categoria = tipo === 'Parse error' ? 'sintaxis' : /Allowed memory size.*exhausted/i.test(detalle) ? 'recursos' : 'ejecucion';
     avisos.push(ubicacion ? {
-      ...(ejercicio && archivo === '.dojo-entrada.php' ? {} : { archivo }), linea: Number(ubicacion[2]), mensaje
-    } : { mensaje });
+      ...(ejercicio && archivo === '.dojo-entrada.php' ? {} : { archivo }), linea: Number(ubicacion[2]), mensaje, tipo: categoria
+    } : { mensaje, tipo: categoria });
   }
   return avisos;
 }
@@ -180,7 +183,7 @@ async function ejecutarPHP({ codigo, entradas, archivos, entrada, get, post }, a
   salida.vaciar();
   diagnosticos.vaciar();
   const errores = erroresPHP(stderr, entrada === undefined);
-  if (estado && !errores.length) errores.push({ mensaje: 'PHP terminó con el código ' + estado + '.' });
+  if (estado && !errores.length) errores.push({ mensaje: 'PHP terminó con el código ' + estado + '.', tipo: 'ejecucion' });
   avisar({ tipo: 'fin', valor: errores });
 }
 
@@ -331,11 +334,26 @@ if (typeof module !== 'undefined' && module.exports) {
       vm.runInContext(fuente(workerData.codigo, workerData.entradas), contexto, { filename: 'alumno.js' });
     } catch (error) {
       const linea = Number(/alumno\.js:(\d+)/.exec(error?.stack)?.[1]) - lineas;
-      fallo = { tipo: 'error', valor: { mensaje: String(error), linea } };
+      fallo = { tipo: 'error', valor: { mensaje: String(error), linea, fase: 'sintaxis' } };
     }
-    const mensajes = JSON.parse(vm.runInContext('JSON.stringify(mensajes)', contexto));
-    for (const mensaje of mensajes) parentPort.postMessage(mensaje);
     if (fallo) parentPort.postMessage(fallo);
+    else {
+      const publicar = () => {
+        const mensajes = JSON.parse(vm.runInContext('JSON.stringify(mensajes.splice(0))', contexto));
+        for (const mensaje of mensajes) {
+          if (mensaje.tipo === 'error') {
+            mensaje.valor.linea = Number(/alumno\.js:(\d+)/.exec(mensaje.valor.stack)?.[1]) - lineas;
+            mensaje.valor.fase = 'ejecucion';
+          }
+          parentPort.postMessage(mensaje);
+        }
+        return mensajes.some(m => m.tipo === 'fin' || m.tipo === 'error');
+      };
+      setImmediate(() => {
+        if (publicar()) return;
+        const reloj = setInterval(() => { if (publicar()) clearInterval(reloj); }, 10);
+      });
+    }
   }
 } else if (raiz.dojoDirectorioPHP) {
   raiz.onmessage = ({ data }) => atenderPHP(data, mensaje => raiz.postMessage(mensaje));

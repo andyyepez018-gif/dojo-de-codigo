@@ -299,3 +299,22 @@ El instructor usará la app desde el jueves 3-12-2026.
 - Python y C++ tienen evaluaciones hasta el nivel 5. JavaScript y PHP tienen nivel inicial y el inventario por nivel está en la especificación. Los niveles 6–13 esperan contenido.
 - En `diseno` quedan pendientes el registro y Plan, el perfil por lenguaje, los exámenes, las insignias, la consulta de compañeros con acceso por ficha y el aviso de datos. [Informe para Claude](docs-tecnicos/informe-niveles-para-interfaz.md)
 - Las 16 suites de Node y las 120 configuraciones de la simulación pasaron. Los resultados por suite quedaron en el informe para Claude.
+
+### Registro de Codex · Auditoría de lenguajes (lab-auditoria)
+
+- El motor distingue errores del programa, limitaciones del Dojo, topes de recursos y
+  fallos internos. Se verificaron las líneas de diagnóstico en tres lenguajes.
+- C++ acepta getline con cin >> ws. Los 14 programas de referencia compilaron con
+  MSVC como C++17 y dieron la salida prevista. El motor identifica las capacidades
+  que aún faltan en los casos de herencia, virtual, plantillas, sobrecarga, macros,
+  excepciones y variantes de la biblioteca estándar.
+- PSeInt acepta Leer y Escribir con datos separados por espacios y Para con Desde.
+  Python paso a paso admite comillas triples, cadenas raw, desempaquetado, imports
+  con alias de partes de math y random, y map/filter que consumen los datos al pedirlos.
+  Las salidas de 8 programas coincidieron con las de CPython 3.14.7.
+- JavaScript espera promesas, acepta readline y conserva las ubicaciones de los
+  diagnósticos. PHP distingue fallos del laboratorio. La vista previa envía errores
+  de los scripts clásicos a la consola con su ubicación.
+- Quedan pendientes los módulos JavaScript entre archivos y la verificación en
+  Chromium. Las cuatro suites se registraron en construir.py. Los resultados y
+  el alcance están en [la auditoría técnica](docs-tecnicos/auditoria-lenguajes.md).

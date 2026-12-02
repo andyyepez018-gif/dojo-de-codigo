@@ -23,6 +23,9 @@ const ARRANQUE = String.raw`
         hilo.onmessage = ({data}) => {
           if (data?.tipo === 'fin' || (data?.tipo === 'salida' && typeof data.valor === 'string')) {
             enviar(data.tipo, data.valor);
+          } else if (data?.tipo === 'error' && typeof data.valor?.mensaje === 'string') {
+            const linea = Number(/blob:[^\s)]+?:(\d+):\d+/.exec(data.valor.stack)?.[1]);
+            enviar('error', { mensaje: data.valor.mensaje, linea, fase: 'ejecucion' });
           }
         };
         hilo.onerror = error => {
@@ -30,7 +33,7 @@ const ARRANQUE = String.raw`
           enviar('error', { mensaje: error.message, linea: error.lineno });
         };
       } catch (error) {
-        enviar('error', { mensaje: String(error) });
+        enviar('error', { mensaje: String(error), fase: 'interno' });
       }
     });
     addEventListener('pagehide', cerrar, { once: true });
@@ -44,13 +47,29 @@ const ARRANQUE = String.raw`
       enviar('consola', { nivel, texto: valores.map(String).join(' ') });
     };
   }
+  const ubicaciones = new Map();
+  const reportar = (mensaje, url, linea) => {
+    const sitio = ubicaciones.get(url);
+    const ubicacion = sitio && linea > 0 ? sitio.archivo + ':' + (sitio.linea + linea - 1) + ' · ' : '';
+    enviar('consola', { nivel: 'error', texto: ubicacion + mensaje });
+  };
+  addEventListener('error', error => {
+    if (error.message) reportar(error.message, error.filename, error.lineno);
+  });
+  addEventListener('unhandledrejection', error => {
+    const marco = /(blob:[^\s)]+?):(\d+):\d+/.exec(error.reason?.stack || '');
+    reportar(String(error.reason), marco?.[1], Number(marco?.[2]));
+  });
   addEventListener('DOMContentLoaded', async () => {
-    for (const codigo of datos.scripts) {
+    for (const aviso of datos.avisos) reportar(aviso);
+    for (const [i, codigo] of datos.scripts.entries()) {
       const url = URL.createObjectURL(new Blob([codigo], { type: 'text/javascript' }));
+      ubicaciones.set(url, datos.ubicaciones[i]);
       await new Promise(resolve => {
         const script = document.createElement('script');
         script.src = url;
-        script.onload = script.onerror = resolve;
+        script.onload = resolve;
+        script.onerror = () => { reportar('No se pudo cargar el script de la vista previa.', url, 1); resolve(); };
         document.head.append(script);
       });
       URL.revokeObjectURL(url);
@@ -109,18 +128,25 @@ const inicio = (datos, permisos = '') =>
   permisos + '">' +
   '<script data-dojo="' + escapar(JSON.stringify(datos)) + '">' + ARRANQUE + '</script>';
 
-function errorJS(mensaje, linea) {
+function errorJS(mensaje, linea, fase, archivo) {
   let texto = String(mensaje).replace(/^Uncaught\s+/, '');
-  if (/ReferenceError:.*is not defined/.test(texto)) {
+  let tipo = fase || (/^SyntaxError:/.test(texto) ? 'sintaxis' : 'ejecucion');
+  if ((tipo === 'sintaxis' && /Cannot use import statement outside a module|Unexpected token ['"]export['"]|import\.meta outside a module/i.test(texto)) ||
+      (tipo === 'ejecucion' && /TypeError:.*dynamic import callback|TypeError: Failed to fetch dynamically imported module/i.test(texto))) {
+    tipo = 'limitacion';
+    texto = 'El Dojo ejecuta scripts clásicos. Los módulos JavaScript todavía están fuera de este modo.';
+  } else if (tipo === 'interno') {
+    texto = 'El Dojo no pudo preparar JavaScript. ' + texto;
+  } else if (/ReferenceError:.*is not defined/.test(texto)) {
     texto = 'Nombre no definido. Comprueba cómo lo escribiste y si lo declaraste antes. ' + texto;
   } else if (/TypeError:.*is not a function/.test(texto)) {
     texto = 'El valor que intentas llamar no es una función. ' + texto;
-  } else if (/SyntaxError:/.test(texto)) {
+  } else if (tipo === 'sintaxis') {
     texto = 'Error de sintaxis. Revisa los signos y las palabras de esa línea. ' + texto;
   } else if (/TypeError:/.test(texto)) {
     texto = 'La operación no es válida para ese valor. ' + texto;
   }
-  return linea > 0 ? { linea, mensaje: texto } : { mensaje: texto };
+  return { ...(linea > 0 ? { linea } : {}), ...(archivo ? { archivo } : {}), mensaje: texto, tipo };
 }
 
 function ejecutar(opciones) {
@@ -138,13 +164,19 @@ function ejecutar(opciones) {
 function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, get = {}, post = {},
   limiteMs = 5000, alProgreso }, soloPreparar = false, inicioMs = Date.now()) {
   const motor = Object.hasOwn(motores, lang) ? motores[lang] : undefined;
-  const errorCarga = motor && ('No se pudo preparar ' + motor.nombre + '. La primera vez necesitas conexión a internet.');
+  const errorCarga = motor && (lang === 'php' ? 'El Dojo no pudo preparar PHP.' :
+    'No se pudo preparar ' + motor.nombre + '. La primera vez necesitas conexión a internet.');
   const entradaProyecto = motor && typeof entrada === 'string' && Object.hasOwn(archivos, entrada)
     ? entrada : undefined;
+  const archivoJS = lang === 'js' && typeof entrada === 'string' && Object.hasOwn(archivos, entrada)
+    ? String(archivos[entrada]) : undefined;
+  const codigoJS = lang === 'js' ? String(codigo ?? archivoJS ?? '') : undefined;
+  const entradaJS = archivoJS !== undefined && archivoJS === codigoJS ? entrada : undefined;
   return new Promise(resolve => {
     let salida = '';
     let cerrar = () => {};
     let terminado = false;
+    let jsIniciado = typeof module !== 'undefined' && !!module.exports;
     const fin = (errores = [], cortado = false) => {
       if (terminado) return;
       terminado = true;
@@ -157,7 +189,10 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
       }
       resolve(resultado);
     };
-    const cortar = () => fin([{ mensaje: 'Se agotó el tiempo de ejecución.' }], true);
+    const cortar = () => {
+      if (lang === 'js' && !jsIniciado) return fin([{ mensaje: 'El Dojo no pudo iniciar el Worker de JavaScript.', tipo: 'interno' }]);
+      return fin([{ mensaje: 'Se agotó el tiempo de ejecución.', ...(lang !== 'python' ? { tipo: 'recursos' } : {}) }], true);
+    };
     let reloj = motor ? undefined : setTimeout(cortar, limiteMs);
     if (lang !== 'js' && !motor) {
       fin([{ mensaje: 'Lenguaje desconocido.' }]);
@@ -166,7 +201,7 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
     const recibir = ({ tipo, valor }) => {
       if (tipo === 'salida') salida = (salida + valor).slice(0, 65536);
       if (tipo === 'fin') fin();
-      if (tipo === 'error') fin([errorJS(valor.mensaje, valor.linea)]);
+      if (tipo === 'error') fin([errorJS(valor.mensaje, valor.linea, valor.fase, entradaJS)]);
     };
     try {
       if (motor) {
@@ -196,7 +231,7 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
           } else recibir(data);
         };
         const fallo = error => fin([{ mensaje: (preparando ? errorCarga : 'No se pudo ejecutar ' + motor.nombre + '.') +
-          ' ' + (error.message || error) }]);
+          ' ' + (error.message || error), ...(lang === 'php' ? { tipo: 'interno' } : {}) }]);
         const falloMensaje = () => fallo('No se pudo leer la respuesta del hilo.');
         const falloSalida = () => fallo('El hilo terminó sin devolver un resultado.');
         const esNode = typeof hilo.on === 'function';
@@ -238,12 +273,12 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
       if (typeof module !== 'undefined' && module.exports) {
         const { Worker } = require('node:worker_threads');
         const hilo = new Worker(require.resolve('./trabajador-web.js'), {
-          workerData: { codigo: String(codigo), entradas: entradas.map(String) }
+          workerData: { codigo: codigoJS, entradas: entradas.map(String) }
         });
         cerrar = () => { void hilo.terminate(); };
         hilo.on('message', recibir);
-        hilo.on('error', error => fin([{ mensaje: error.message }]));
-        hilo.on('exit', () => fin([{ mensaje: 'El hilo terminó sin devolver un resultado.' }]));
+        hilo.on('error', error => fin([{ mensaje: error.message, tipo: 'interno' }]));
+        hilo.on('exit', () => fin([{ mensaje: 'El hilo terminó sin devolver un resultado.', tipo: 'interno' }]));
         return;
       }
       const canal = crypto.randomUUID();
@@ -261,6 +296,7 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
         if (evento.data.tipo === 'cerrado') return retirar();
         if (terminado) return;
         if (evento.data.tipo === 'listo') {
+          jsIniciado = true;
           iframe.contentWindow.postMessage({ canal, fuente }, '*');
           return;
         }
@@ -269,7 +305,7 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
         }
         recibir(evento.data);
       };
-      const fuente = raiz.TrabajadorWeb.fuente(String(codigo), entradas.map(String));
+      const fuente = raiz.TrabajadorWeb.fuente(codigoJS, entradas.map(String));
       cerrar = () => {
         if (!iframe.contentWindow) return retirar();
         iframe.contentWindow.postMessage({ canal, cerrar: true }, '*');
@@ -279,12 +315,12 @@ function ejecutarInterno({ lang, codigo, entradas = [], archivos = {}, entrada, 
       iframe.srcdoc = inicio({ canal, modo: 'js' }, "script-src " + permisoArranque() + "; worker-src blob:");
       document.body.append(iframe);
     } catch (error) {
-      fin([{ mensaje: motor ? errorCarga + ' ' + error.message : error.message }]);
+      fin([{ mensaje: motor ? errorCarga + ' ' + error.message : error.message, ...(lang !== 'python' ? { tipo: 'interno' } : {}) }]);
     }
   });
 }
 
-function archivoLocal(desde, enlace, archivos) {
+function rutaLocal(desde, enlace) {
   if (!enlace || /^(?:[\w+.-]+:|\/|\\)/.test(enlace)) return undefined;
   const partes = desde.split('/').slice(0, -1);
   for (const parte of enlace.split(/[?#]/, 1)[0].split('/')) {
@@ -293,8 +329,11 @@ function archivoLocal(desde, enlace, archivos) {
       partes.pop();
     } else if (parte && parte !== '.') partes.push(parte);
   }
-  const ruta = partes.join('/');
-  return Object.hasOwn(archivos, ruta) ? String(archivos[ruta]) : undefined;
+  return partes.join('/');
+}
+function archivoLocal(desde, enlace, archivos) {
+  const ruta = rutaLocal(desde, enlace);
+  return ruta !== undefined && Object.hasOwn(archivos, ruta) ? String(archivos[ruta]) : undefined;
 }
 
 function atributo(etiqueta, nombre) {
@@ -305,7 +344,7 @@ function atributo(etiqueta, nombre) {
 }
 
 function vistaPrevia({ archivos, entrada = 'index.html' }) {
-  const scripts = [];
+  const scripts = [], ubicaciones = [], avisos = [];
   const html = Object.hasOwn(archivos, entrada) ? String(archivos[entrada]) : '';
   const etiquetas = /<!--[\s\S]*?(?:-->|$)|<([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi;
   let cuerpo = '';
@@ -325,25 +364,38 @@ function vistaPrevia({ archivos, entrada = 'index.html' }) {
         const src = atributo(atributos, 'src');
         if (!clase || clase === 'text/javascript' || clase === 'application/javascript') {
           const codigo = src === undefined ? contenido : archivoLocal(entrada, src, archivos);
-          if (codigo !== undefined) scripts.push(codigo);
+          if (codigo !== undefined) {
+            scripts.push(codigo);
+            ubicaciones.push(src === undefined
+              ? { archivo: entrada, linea: html.slice(0, token.index + etiqueta.length).split(/\r\n?|\n/).length }
+              : { archivo: rutaLocal(entrada, src), linea: 1 });
+          }
+        } else if (clase === 'module') {
+          avisos.push('La vista previa del Dojo todavía no admite módulos JavaScript.');
+        } else if (['application/json', 'application/ld+json', 'text/plain'].includes(clase)) {
+          cuerpo += html.slice(token.index, etiquetas.lastIndex);
         }
       } else cuerpo += html.slice(token.index, etiquetas.lastIndex);
     } else if (nombre === 'link') {
       const rel = atributo(atributos, 'rel')?.toLowerCase().split(/\s+/);
       const css = rel?.includes('stylesheet') && archivoLocal(entrada, atributo(atributos, 'href'), archivos);
-      if (css !== false && css !== undefined) cuerpo += '<style>' + css.replace(/<(?=\/style\b)/gi, '\\3c ') + '</style>';
+      if (css !== false && css !== undefined) {
+        const media = atributo(atributos, 'media');
+        cuerpo += '<style' + (media ? ' media="' + escapar(media) + '"' : '') + '>' +
+          css.replace(/<(?=\/style\b)/gi, '\\3c ') + '</style>';
+      }
     } else if (nombre !== 'base' && !(nombre === 'meta' && atributo(atributos, 'http-equiv') !== undefined)) {
       cuerpo += etiqueta;
     }
     pos = etiquetas.lastIndex;
   }
   cuerpo += html.slice(pos);
-  return inicio({ modo: 'vista', canal: 'dojo-vista-previa', scripts }, "script-src blob: " + permisoArranque() + "; style-src 'unsafe-inline'; img-src data:") + cuerpo;
+  return inicio({ modo: 'vista', canal: 'dojo-vista-previa', scripts, ubicaciones, avisos }, "script-src blob: " + permisoArranque() + "; style-src 'unsafe-inline'; img-src data:") + cuerpo;
 }
 
 // La CSP interior de la vista también debe permitir el arranque fijo.
 function permisoArranque() {
-  return "'sha256-mwtsY+XfjHf39cgOb9e5mgmz8Qf7Yxtk/DmrIMRa00k='";
+  return "'sha256-YSHdtqdEzOk0Sg8iYPrn+jVa9ch8Pi53xi63WnxMduo='";
 }
 
 const EjecutorWeb = { ejecutar, vistaPrevia, precargaPHP: () => precargar('php'),
