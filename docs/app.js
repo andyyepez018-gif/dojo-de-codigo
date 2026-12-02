@@ -672,7 +672,10 @@ function practicaNivel(tema, muestra) {
    cada paso amplía el programa anterior. Con JavaScript y PHP la corrección es asíncrona. */
 const entrega = { id: ls.get('entrega-ruta', null), res: null, comprobando: false };
 function abrirEntrega(id) { entrega.id = id; entrega.res = null; entrega.comprobando = false; ls.set('entrega-ruta', id); ir('entrega'); }
-const claveEntrega = (id, c) => `entrega-${id}-${c.id}`;
+/* El borrador es de quien lo escribe: en un aparato compartido, otra cuenta no recibe el programa de la anterior.
+   Un paso con su propio programa inicial (las reparaciones de los niveles avanzados) tiene su borrador aparte. */
+const duenoEntrega = () => { const s = conCuentas && C.sesion(); return s ? s.user.id : 'local'; };
+const claveEntrega = (id, c, act) => `entrega-${duenoEntrega()}-${id}-${c.id}` + (act && act.inicio ? `-${act.id}` : '');
 function pruebasEntrega(resultados) {
   const rs = Array.isArray(resultados) ? resultados : [];
   if (rs.length && rs.every(x => x && Array.isArray(x.entradas))) return listaPruebas(rs);
@@ -712,7 +715,8 @@ PINTA.entrega = () => {
     return;
   }
   const c = NV.consigna(P.d, id), total = c ? c.pasos.length : 0, hechos = Math.min(e.requisitos.entrega.pasos, total);
-  const lang = cat.motor, k = claveEntrega(id, c);
+  const act = (c.actividades || [])[hechos] || null, propio = !!(act && act.inicio);
+  const lang = cat.motor, k = claveEntrega(id, c, act);
   const pasos = h('ol', { class: 'pasos-entrega' }, ...c.pasos.map((t, i) => h('li', { class: i < hechos ? 'hecho' : i === hechos ? 'actual' : '', 'aria-current': i === hechos ? 'step' : null },
     h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, i < hechos ? '✓' : String(i + 1)),
     h('span', null, h('b', null, `Paso ${i + 1}`), h('span', { class: 'sr-only' }, i < hechos ? ' (aprobado)' : i === hechos ? ' (el que toca)' : ' (después)'), ': ', t))));
@@ -727,12 +731,12 @@ PINTA.entrega = () => {
     el.append(col); return;
   }
   const res = entrega.res && entrega.res.paso === hechos - (entrega.res.ok ? 1 : 0) ? entrega.res : null;
-  let codigo = ls.get(k, '');
+  let codigo = ls.get(k, null); if (codigo === null) codigo = propio ? act.inicio : '';
   const hoja = U.hojaPapel({ id: 'hoja-entrega', etiqueta: `Tu programa en ${cat.nombre}, paso ${hechos + 1}`, valor: codigo, lang, filas: 14, bloqueada: entrega.comprobando,
     alCambiar: v => { codigo = v; ls.set(k, v); }, alComprobar: () => compruebaEntrega(codigo) });
   col.append(h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-paso-entrega' },
     h('h2', { id: 't-paso-entrega' }, `Paso ${hechos + 1} de ${total}`), h('p', { class: 'enunciado' }, c.pasos[hechos]),
-    h('p', { class: 'tenue', style: 'font-size:13px' }, (hechos ? 'Parte de tu programa del paso anterior: ya está en el editor. ' : '') + 'Se guarda solo mientras escribes.' + (PISTA_HOJA[lang] || '')),
+    h('p', { class: 'tenue', style: 'font-size:13px' }, (propio ? 'Este paso trae su propio programa: ya está en el editor para que lo repares o lo completes. ' : hechos ? 'Parte de tu programa del paso anterior: ya está en el editor. ' : '') + 'Se guarda solo mientras escribes.' + (PISTA_HOJA[lang] || '')),
     hoja,
     h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'comprobar-entrega', disabled: entrega.comprobando || null, 'aria-busy': entrega.comprobando ? 'true' : null, onclick: () => compruebaEntrega(codigo) },
       entrega.comprobando ? 'Comprobando…' : `Comprobar el paso ${hechos + 1}`), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));

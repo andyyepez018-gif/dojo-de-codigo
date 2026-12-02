@@ -870,6 +870,23 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await c.close();
   }
 
+  {
+    // Nivel 9 (reparar): cada paso trae su propio programa inicial, que sale en el editor y tiene su borrador aparte
+    const Am = require('../avanzado.js'), proy9 = Am.planNivel(9).proyecto;
+    const n8 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel8.json'), 'utf8')); n8.bienvenida = true;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, n8));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Empezar la entrega de Python' }).click(); await p.waitForSelector('#hoja-entrega');
+    const valorHoja = () => p.locator('#hoja-entrega').inputValue();
+    ok('un paso de reparación empieza con su propio programa en el editor', (await valorHoja()) === proy9.pasos[0].inicio.py && /trae su propio programa/.test(await p.locator('#v-entrega').innerText()));
+    await p.locator('#comprobar-entrega').click(); await p.waitForSelector('#resultado-entrega');
+    ok('sin repararlo, el paso no pasa', await p.locator('#resultado-entrega.no').count() === 1);
+    await p.fill('#hoja-entrega', proy9.pasos[0].sol.py); await p.locator('#comprobar-entrega').click();
+    await p.waitForSelector('.pasos-entrega li:nth-child(1).hecho', { timeout: 60000 });
+    ok('el paso siguiente trae su propio programa, no el del paso anterior', (await valorHoja()) === proy9.pasos[1].inicio.py, (await valorHoja()).slice(0, 200));
+    await c.close();
+  }
+
   console.log('10. Móvil (claro y oscuro): nada se sale de la pantalla');
   for (const esquema of ['light', 'dark']) {
     ({ c, p } = await nueva(b, { ...devices['iPhone 13'], colorScheme: esquema }, { v: 2, bienvenida: true }));
