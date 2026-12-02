@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
 globalThis.Motor = require('../motor.js');
 const D = require('../contenido.js'), E = require('../escribir.js');
-const W = require('../web.js');
+const W = require('../web.js'), A = require('../avanzado.js');
 const I = require('../ingles.js'), J = require('../habla.js'), N = require('../nucleo.js');
 const L = N.niveles;
 
@@ -25,6 +25,87 @@ function dominio(d, id) {
     }
     assert(!L.estado(d, id).requisitos.temas.includes(tema), id + ' · ' + tema);
   }
+}
+
+function pruebaRutaAvanzada(datos, id) {
+  let d = structuredClone(datos);
+  const lang = L.catalogo().find(x => x.id === id).motor;
+  const hoy = N.hoyClave(), antes = N.sumaDias(hoy, -14);
+  for (let nivel = 6; nivel <= 13; nivel++) {
+    const { proyecto, grupos } = A.planNivel(nivel);
+    assert.equal(L.estado(d, id).siguiente.nivel, nivel);
+    assert.equal(L.planExamen(d, id, 17), null);
+    assert.deepEqual(L.practicaAvanzada(d, id).map(g => g.id), grupos.map(g => g.id));
+    for (const grupo of grupos) {
+      for (const tarea of grupo.tareas) {
+        const muestra = { tipo: 'tarea-avanzada', id: tarea.id, lang, codigo: '' };
+        assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: false, puntos: 0 });
+        muestra.codigo = tarea.sol[lang];
+        assert(L.registraPractica(d, id, grupo.id, muestra).ok, tarea.id + ' ' + lang);
+        assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: true, puntos: 0 });
+      }
+      for (const item of grupo.preguntas) {
+        const semilla = 17, { correcta, opciones } = L.preguntaAvanzada(id, nivel, item.id, semilla);
+        const muestra = { tipo: 'lectura-avanzada', id: item.id, lang, semilla, opcion: (correcta + 1) % opciones.length };
+        assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: false, puntos: 0 });
+        muestra.opcion = correcta;
+        assert(L.registraPractica(d, id, grupo.id, muestra).ok);
+      }
+    }
+    assert.equal(L.consigna(d, id).titulo, proyecto.titulo);
+    for (const [i, paso] of proyecto.pasos.entries()) {
+      assert(L.consigna(d, id).actividades[i].id);
+      if (paso.inicio && nivel === 9) assert.equal(L.entrega(d, id, i, paso.inicio[lang]).ok, false);
+      const resultado = L.entrega(d, id, i, paso.sol[lang]);
+      assert(resultado.ok, JSON.stringify({ nivel, id, i, error: resultado.resultados.find(r => !r.ok)?.error?.message }));
+      assert.equal(L.entrega(d, id, i, paso.sol[lang]), null);
+    }
+    if (nivel === 13) {
+      assert.equal(L.planExamen(d, id, 17), null);
+      const ruta = d.niveles.rutas[id];
+      const familias = D.plantillas.filter(x => D.langsDe(x).includes(lang)).slice(0, 10);
+      familias.forEach((x, i) => {
+        ruta.vistoCodigo[x.id] = i === 0 ? N.sumaDias(hoy, -13) : antes;
+        L.registraPractica(d, id, x.tema, { tipo: 'reto', id: x.id, lang, semilla: 43, ok: i !== 1 });
+      });
+      assert.deepEqual(L.estado(d, id).requisitos.retencion.codigo, { total: 9, bien: 8, cumple: false });
+      ruta.vistoCodigo[familias[0].id] = antes;
+      L.registraPractica(d, id, familias[0].tema, { tipo: 'reto', id: familias[0].id, lang, semilla: 47, ok: true });
+      assert.deepEqual(L.estado(d, id).requisitos.retencion.codigo, { total: 10, bien: 9, cumple: true });
+      const retencion = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, { anterior: antes, dia: hoy, ok: true }]));
+      d.retencion.ingles = retencion;
+      assert.equal(L.planExamen(d, id, 17), null);
+      d.retencion.habla = retencion;
+      const identificador = familias[2].id;
+      const original = ruta.retencionCodigo[identificador];
+      ruta.retencionCodigo[identificador] = { anterior: N.sumaDias(hoy, -105), dia: N.sumaDias(hoy, -91), ok: true };
+      assert.equal(L.planExamen(d, id, 17), null);
+      ruta.retencionCodigo[identificador] = original;
+    }
+    const plan = L.planExamen(d, id, 17);
+    assert(plan, id + ' nivel ' + nivel);
+    assert(N.duracionExamen(plan.preguntas) <= 60);
+    for (const [i, q] of plan.preguntas.entries()) {
+      if (q.area === 'ingles' || q.area === 'habla') continue;
+      assert.equal(q.spec.lang, lang);
+      if (q.spec.avanzada && q.area === 'lectura') assert(L.preguntaAvanzada(id, q.spec.nivel, q.spec.id, q.spec.seed));
+      if (q.area === 'escribe-av' || q.area === 'algoritmo') {
+        const tarea = q.area === 'escribe-av' ? A.tareas.find(x => x.id === q.spec.tarea) : A.algoritmos.find(x => x.id === q.spec.id);
+        assert(L.corrigeEscrituraAvanzada(d, plan, i, tarea.sol[lang]).ok);
+      }
+    }
+    const respuestas = plan.preguntas.map(() => true);
+    respuestas[0] = false;
+    assert.equal(L.registraExamen(d, plan, respuestas).aprobado, false);
+    assert.equal(L.planExamen(d, id, 18), null);
+    assert.deepEqual(L.repaso(d, id, 0, true), plan.preguntas[0]);
+    respuestas[0] = true;
+    assert.equal(L.registraExamen(d, plan, respuestas).nivel, nivel);
+    d.niveles = L.normaliza(d.niveles);
+    assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
+  }
+  assert.equal(L.estado(d, id).requisitos, null);
+  assert.equal(L.estado(d, id).siguiente, null);
 }
 
 async function prueba() {
@@ -124,7 +205,7 @@ async function prueba() {
       assert.equal(L.registraExamen(d, plan, resultados), null);
       assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
     }
-    assert.equal(L.estado(d, id).requisitos, null);
+    pruebaRutaAvanzada(d, id);
   }
 
   assert.equal(await L.acreditaInsignia(d, 'html', 'entrega-html', () => false), false);

@@ -1030,6 +1030,225 @@ const comentariosRevision = [
   ({ id: `revision-examen-${lang}-${id}`, lang, codigo, pregunta, opciones, correcta, explica, ...(caso && { caso }) }));
 const revisionExamen = [...entradasRevision, ...comentariosRevision];
 
+// Banco de ascensos por lenguaje. Los rangos generales conservan sus propios proyectos.
+const pasoNivel = (id, enunciado, pruebas, sol, extras) => ({ id, enunciado, pruebas, sol, ...extras });
+const aplicacionNivel = {
+  id: 'resumen-medidas',
+  titulo: 'Informe de mediciones',
+  pasos: [
+    pasoNivel('entrada-medidas', 'Lee cuántas mediciones habrá y luego un dato por línea. Acepta solo líneas con uno o más dígitos del 0 al 9. Muestra cuántos son válidos y cuántos se rechazaron, separados por un espacio.',
+      [caso([0], '0 0'), caso([1, 0], '1 0'), caso([4, 4, -1, 'x', 2], '2 2'), caso([3, '3 4', '', '04'], '1 2')],
+      { py: 'def valido(s):\n    if not s:\n        return False\n    for c in s:\n        if c not in "0123456789":\n            return False\n    return True\nv = 0\nn = int(input())\nfor _ in range(n):\n    if valido(input()):\n        v += 1\nprint(v, n-v)',
+        cpp: cpp('int n,v=0;string s;cin>>n;getline(cin,s);for(int i=0;i<n;i++){getline(cin,s);if(valido(s))v++;}cout<<v<<" "<<n-v;',
+          'bool valido(string s){if(s.length()==0)return false;for(int i=0;i<s.length();i++)if(s[i]<\'0\'||s[i]>\'9\')return false;return true;}') }),
+    pasoNivel('regla-medidas', 'Lee n y una lista de n enteros válidos separados por espacios. Calcula la cantidad y la suma con una función. Muestra ambos valores separados por un espacio.',
+      [listaCaso([], '0 0'), listaCaso([0], '1 0'), listaCaso([4, 2, 9, 4], '4 19')],
+      { py: leerPy + 'def resumen(a):\n    return len(a), sum(a)\ncantidad, total = resumen(a)\nprint(cantidad, total)',
+        cpp: cpp(leerCpp + 'cout<<a.size()<<" "<<total(a);', 'int total(const vector<int>& a){int s=0;for(int x:a)s+=x;return s;}') }),
+    pasoNivel('informe-medidas', 'Integra entrada, validación e informe. Lee n y luego n datos (cada uno contiene como máximo cinco caracteres). Acepta solo dígitos de 0 a 9. Muestra tres líneas con «Válidas: », «Rechazadas: » y «Suma: » seguidas de sus valores.',
+      [caso([0], 'Válidas: 0\nRechazadas: 0\nSuma: 0'), caso([2, 'x', '-1'], 'Válidas: 0\nRechazadas: 2\nSuma: 0'),
+        caso([5, '-1', '003', '2a', 10, 0], 'Válidas: 3\nRechazadas: 2\nSuma: 13'),
+        caso([3, '3 4', '', '04'], 'Válidas: 1\nRechazadas: 2\nSuma: 4')],
+      { py: 'def medir(s):\n    if not s:\n        return -1\n    for c in s:\n        if c not in "0123456789":\n            return -1\n    return int(s)\ndef informe(a, r):\n    print("Válidas:", len(a))\n    print("Rechazadas:", r)\n    print("Suma:", sum(a))\nn = int(input())\na = []\nfor _ in range(n):\n    m = medir(input())\n    if m >= 0:\n        a.append(m)\ninforme(a, n-len(a))',
+        cpp: cpp('int n,validas=0,suma=0;string s;cin>>n;getline(cin,s);for(int i=0;i<n;i++){getline(cin,s);int m=medir(s);if(m>=0){validas++;suma+=m;}}informe(validas,n-validas,suma);',
+          'int medir(string s){if(s.length()==0)return -1;int v=0;for(int i=0;i<s.length();i++){if(s[i]<\'0\'||s[i]>\'9\')return -1;v=v*10+s[i]-\'0\';}return v;}\nvoid informe(int a,int r,int s){cout<<"Válidas: "<<a<<endl<<"Rechazadas: "<<r<<endl<<"Suma: "<<s;}') })
+  ]
+};
+
+const reparacionesNivel = [
+  pasoNivel('repara-umbral', 'Repara el conteo de valores mayores o iguales a 5. Los valores se leen como una lista de n enteros separados por espacios. Muestra el conteo.',
+    [listaCaso([], 0), listaCaso([1, 4, 6, 8], 2), listaCaso([5, 5, 6, 4], 3)],
+    { py: leerPy + 'print(sum(1 for x in a if x >= 5))',
+      cpp: cpp(leerCpp + 'int cantidad=0;for(int x:a)if(x>=5)cantidad++;cout<<cantidad;') },
+    { mutacion: ['>= 5', '> 5', '>=5', '>5'] }),
+  pasoNivel('repara-maximo', 'Repara el cálculo del máximo. Lee n y después n enteros separados por espacios. Muestra el máximo, o 0 si la lista está vacía.',
+    [listaCaso([], 0), listaCaso([0, 6, 2], 6), listaCaso([-4, -7, -2], -2)],
+    { py: leerPy + 'm = a[0] if a else 0\nfor x in a:\n    if x > m:\n        m = x\nprint(m)',
+      cpp: cpp(leerCpp + 'int m=n?a[0]:0;for(int x:a)if(x>m)m=x;cout<<m;') },
+    { mutacion: ['a[0] if a else 0', '0', 'n?a[0]:0', '0'] })
+];
+for (const paso of reparacionesNivel) {
+  const [py, bugPy, cc, bugCc] = paso.mutacion;
+  paso.inicio = { py: paso.sol.py.replace(py, bugPy), cpp: paso.sol.cpp.replace(cc, bugCc) };
+  delete paso.mutacion;
+}
+
+function suiteNivel(id, enunciado, funciones, pruebas) {
+  const envoltorio = {
+    py: 'print("pasa" if prueba() else "falla")',
+    cpp: 'int main(){cout<<(prueba()?"pasa":"falla");}'
+  };
+  const sol = {
+    py: 'def prueba():\n    return ' + pruebas.map(([llamada, esperado]) => llamada + ' == ' + esperado).join(' and '),
+    cpp: 'bool prueba(){return ' + pruebas.map(([llamada, esperado]) => llamada + ' == ' + esperado).join(' && ') + ';}'
+  };
+  return pasoNivel(id, enunciado + ' Escribe solo la función prueba sin parámetros. Debe devolver verdadero si todas tus comprobaciones se cumplen. No leas entradas ni imprimas.',
+    [], sol, { suite: { funciones, envoltorio } });
+}
+const suitesNivel = [
+  suiteNivel('prueba-recorte', 'Comprueba recorta(n). Devuelve 0 debajo de 0, el propio n entre 0 y 100, y 100 por encima.',
+    {
+      py: ['def recorta(n): return max(0, min(100, n))', 'def recorta(n): return min(100, n)', 'def recorta(n): return max(0, n)', 'def recorta(n): return 0'],
+      cpp: ['int recorta(int n){return n<0?0:(n>100?100:n);}', 'int recorta(int n){return n>100?100:n;}', 'int recorta(int n){return n<0?0:n;}', 'int recorta(int n){return 0;}']
+    }, [['recorta(-1)', 0], ['recorta(0)', 0], ['recorta(20)', 20], ['recorta(100)', 100], ['recorta(101)', 100]]),
+  suiteNivel('prueba-intervalo', 'Comprueba hayCupo(n, capacidad). Devuelve 1 cuando n es no negativo y estrictamente menor que la capacidad. En otro caso devuelve 0.',
+    {
+      py: ['def hayCupo(n,c): return int(0 <= n < c)', 'def hayCupo(n,c): return int(0 <= n <= c)',
+        'def hayCupo(n,c): return int(n < c)', 'def hayCupo(n,c): return int(0 < n < c)'],
+      cpp: ['int hayCupo(int n,int c){return 0<=n&&n<c;}', 'int hayCupo(int n,int c){return 0<=n&&n<=c;}',
+        'int hayCupo(int n,int c){return n<c;}', 'int hayCupo(int n,int c){return 0<n&&n<c;}']
+    }, [['hayCupo(0, 2)', 1], ['hayCupo(2, 2)', 0], ['hayCupo(-1, 2)', 0], ['hayCupo(0, 0)', 0]])
+];
+
+function delegacionNivel(id, titulo, publica, auxiliar, regla, expresiones, casos) {
+  const nombres = publica.map(n => n + '(n)').join(' y ');
+  const llamadaPy = publica.map(n => 'print(' + n + '(int(input())))').join('\n');
+  const llamadaCc = 'int main(){int n;cin>>n;cout<<' + publica[0] + '(n)<<endl;cin>>n;cout<<' + publica[1] + '(n);}';
+  const py = 'def ' + auxiliar + '(n):\n    return ' + expresiones.py + '\n' +
+    publica.map(n => 'def ' + n + '(n):\n    return ' + auxiliar + '(n)').join('\n');
+  const cc = 'int ' + auxiliar + '(int n){return ' + expresiones.cpp + ';}\n' +
+    publica.map(n => 'int ' + n + '(int n){return ' + auxiliar + '(n);}').join('\n');
+  const inicio = {
+    py: publica.map(n => 'def ' + n + '(n):\n    return ' + expresiones.py).join('\n'),
+    cpp: publica.map(n => 'int ' + n + '(int n){return ' + expresiones.cpp + ';}').join('\n')
+  };
+  return pasoNivel(id, titulo + '. Conserva las funciones ' + nombres + '. ' + regla +
+    ' Extrae la regla a ' + auxiliar + '(n) y haz que ambas funciones solo devuelvan su resultado. Escribe las definiciones, sin programa principal.',
+    casos.map(([entradas, salida]) => caso(entradas, salida)), { py, cpp: cc },
+    { inicio, llamadas: { py: llamadaPy, cpp: llamadaCc }, delegacion: { publica, auxiliar } });
+}
+const refactorNivel = [
+  delegacionNivel('refactor-recargo', 'Unifica el recargo', ['importeCaja', 'importeWeb'], 'conRecargo',
+    'Si n supera 100, suma 10. Para los demás valores conserva n.', { py: 'n + 10 if n > 100 else n', cpp: 'n>100?n+10:n' },
+    [[[100, 101], '100\n111'], [[1000, 0], '1010\n0'], [[-8, 130], '-8\n140']]),
+  delegacionNivel('refactor-cupo', 'Unifica los límites de cupo', ['cupoCurso', 'cupoTaller'], 'cupoPermitido',
+    'Limita n al intervalo cerrado de 0 a 30.', { py: '0 if n < 0 else (30 if n > 30 else n)', cpp: 'n<0?0:(n>30?30:n)' },
+    [[[30, 31], '30\n30'], [[-1, 17], '0\n17'], [[4, -10], '4\n0']])
+];
+
+function disenoNivel(id, titulo, regla, funciones, fuente, lecturas, ejemplos) {
+  const { unidad, flujo, py, cc } = funciones;
+  const verUnidad = {
+    py: 'print(' + unidad + '(int(input())))',
+    cpp: 'int main(){int n;cin>>n;cout<<' + unidad + '(n);}'
+  };
+  const verFlujo = {
+    py: 'n = int(input())\nm = int(input())\nprint(' + flujo + '(n, m))',
+    cpp: 'int main(){int n,m;cin>>n>>m;cout<<' + flujo + '(n,m);}'
+  };
+  return [
+    pasoNivel(id + '-unidad', titulo + '. Define solo ' + unidad + ' con un parámetro entero n. ' + regla,
+      lecturas.map(([entrada, salida]) => caso([entrada], salida)), { py, cpp: cc }, { llamadas: verUnidad }),
+    pasoNivel(id + '-flujo', 'Integra ' + unidad + ' con ' + flujo + '(n, m). ' + fuente.instruccion +
+      ' Escribe ambas funciones y deja la lectura y la salida al programa que te llama.',
+      ejemplos.map(([entradas, salida]) => caso(entradas, salida)), { py: py + '\n' + fuente.py, cpp: cc + '\n' + fuente.cpp },
+      { llamadas: verFlujo, unitarias: { llamadas: verUnidad, pruebas: lecturas.map(([entrada, salida]) => caso([entrada], salida)) } })
+  ];
+}
+const disenoRuta = [
+  ...disenoNivel('diseno-envios', 'Sistema de envíos', 'Devuelve el precio de la banda de peso: menos de 1 devuelve 0, de 1 a 10 devuelve 5 y de 11 a 30 devuelve 9. Por encima de 30 devuelve 0.',
+    { unidad: 'tarifa', flujo: 'cotiza', py: 'def tarifa(n):\n    if n < 1 or n > 30:\n        return 0\n    return 5 if n <= 10 else 9',
+      cc: 'int tarifa(int n){if(n<1||n>30)return 0;return n<=10?5:9;}' },
+    { instruccion: 'Si alguno de los dos paquetes se rechaza, devuelve -1. En otro caso devuelve la suma de las dos tarifas.',
+      py: 'def cotiza(n, m):\n    a,b = tarifa(n),tarifa(m)\n    return -1 if a == 0 or b == 0 else a+b',
+      cpp: 'int cotiza(int n,int m){int a=tarifa(n),b=tarifa(m);return a==0||b==0?-1:a+b;}' },
+    [[0, 0], [1, 5], [10, 5], [11, 9], [30, 9], [31, 0]], [[[2, 6], 10], [[11, 10], 14], [[21, 25], 18], [[0, 10], -1], [[1, 31], -1]]),
+  ...disenoNivel('diseno-prestamos', 'Sistema de préstamos', 'Devuelve los días permitidos según membresía: 0 devuelve 7 días, 1 devuelve 14. Otro valor devuelve 0.',
+    { unidad: 'plazo', flujo: 'fechaDevolucion', py: 'def plazo(n):\n    return 7 if n == 0 else (14 if n == 1 else 0)',
+      cc: 'int plazo(int n){return n==0?7:(n==1?14:0);}' },
+    { instruccion: 'Recibe el tipo de membresía n y el día inicial m. Devuelve el día inicial más el plazo. Devuelve -1 si el tipo no existe o el día es negativo.',
+      py: 'def fechaDevolucion(n, m):\n    d = plazo(n)\n    return -1 if m < 0 or d == 0 else m+d',
+      cpp: 'int fechaDevolucion(int n,int m){int d=plazo(n);return m<0||d==0?-1:m+d;}' },
+    [[-1, 0], [0, 7], [1, 14], [2, 0]], [[[0, 0], 7], [[1, 10], 24], [[2, 10], -1], [[0, -1], -1]])
+];
+
+const casosNiveles = [
+  [6, 'validacion-limite', 'Al contar valores válidos del 0 al 10, ¿qué par distingue una comparación inclusiva bien hecha de otra que rechaza el 10?', '9 y 10', '3 y 5', '11 y 12'],
+  [7, 'busqueda-costo', 'Una lista de un millón de elementos ya está ordenada y quieres saber si contiene un valor. ¿Qué alternativa evita recorrer toda la lista?', 'Búsqueda binaria', 'Búsqueda lineal', 'Ordenar de nuevo'],
+  [7, 'recursion-base', 'Una función recursiva procesa la lista desde el índice i. ¿Cuál es el caso base que también cubre la lista vacía?', 'i == longitud', 'i == longitud - 1', 'i > longitud'],
+  [8, 'contrato', '¿Dónde se debe convertir una línea de entrada a entero antes de llamar a una función que recibe números?', 'En la capa de entrada', 'Dentro de la salida a pantalla', 'Después de imprimir el informe'],
+  [8, 'integracion-error', '¿Qué prueba distingue si la validación y la suma están correctamente conectadas?', 'Con datos válidos e inválidos juntos, solo se suman los válidos', 'Con cero datos, se imprime algo', 'Se comprueba el nombre de cada función'],
+  [9, 'revision-umbral', 'La condición usa x > 5 y el contrato acepta x >= 5. ¿Con qué entrada se reproduce la diferencia?', '5', '6', '4'],
+  [9, 'revision-maximo', 'El máximo se inicializa en 0 y la lista siempre contiene al menos un dato. ¿Qué entrada reproduce el error?', '[-4, -7, -2]', '[0, 7, -2]', '[7, 4, 2]'],
+  [10, 'mutante-igual', 'Una implementación incorrecta acepta n igual a capacidad. ¿Qué comprobación la detecta?', 'hayCupo(2, 2) devuelve 0', 'hayCupo(1, 2) devuelve 1', 'hayCupo(3, 2) devuelve 0'],
+  [10, 'mutante-negativo', 'Una versión incorrecta de recorta devuelve el negativo sin cambiarlo. ¿Qué par entrada/salida la distingue?', '-1 → 0', '0 → 0', '101 → 100'],
+  [11, 'regresion-recargo', 'Si el recargo aplica solo cuando n supera 100, ¿qué prueba detecta que una función pública cambió el límite al refactorizar?', 'importeWeb(100) devuelve 100', 'importeWeb(101) devuelve 111', 'importeWeb(0) devuelve 0'],
+  [11, 'regresion-cupo', 'Si el cupo se limita a 30, ¿qué prueba reproduce el fallo de una función que devuelve la entrada directamente?', 'cupoCurso(31) devuelve 30', 'cupoCurso(20) devuelve 20', 'cupoCurso(30) devuelve 30'],
+  [13, 'ventana-distinta', '¿Qué información permite mover el inicio de una ventana hasta después del duplicado sin volver a recorrerla?', 'El último índice de cada valor', 'El valor más pequeño de la ventana', 'La suma total de la entrada'],
+  [13, 'prefijos', 'Al contar subarreglos con suma k, el prefijo actual vale s. ¿Qué prefijos anteriores pueden iniciar un subarreglo válido?', 'Los que valen s − k', 'Los que valen k − s', 'Solo los que valen cero']
+];
+const decisionesNivel = casosNiveles.map(([nivel, id, pregunta, correcta, ...distractores]) =>
+  ({ nivel, id, pregunta, opciones: [correcta, ...distractores], correcta: 0 }));
+
+const proyectosNiveles = {
+  6: { id: 'modela-inventario', titulo: 'Consultas de inventario', pasos: tareas.filter(t => ['diccionarios-3', 'excepciones-3'].includes(t.id)) },
+  7: { id: 'demuestra-algoritmos', titulo: 'Búsqueda, orden y recursión',
+    pasos: [...tareas.filter(t => ['recursion-3', 'algoritmos-clasicos-3'].includes(t.id)), algoritmos.find(t => t.id === 'mezcla')] },
+  8: aplicacionNivel,
+  9: { id: 'depura-programas', titulo: 'Repara dos programas', pasos: reparacionesNivel },
+  10: { id: 'pruebas-de-contrato', titulo: 'Pruebas que detectan defectos', pasos: suitesNivel },
+  11: { id: 'refactoriza-programas', titulo: 'Dos refactorizaciones verificables', pasos: refactorNivel },
+  12: { id: 'disena-sistemas', titulo: 'Contratos para dos sistemas', pasos: disenoRuta },
+  13: { id: 'eficiencia', titulo: 'Cuatro problemas de eficiencia',
+    pasos: ['pareja-objetivo', 'subarreglos-suma', 'ventana-distinta', 'subsecuencia-creciente']
+      .map((id, i) => ({ ...algoritmos.find(t => t.id === id), presupuesto: [{ py: 35000, cpp: 50000 }, { py: 18000, cpp: 25000 },
+        { py: 45000, cpp: 36000 }, { py: 160000, cpp: 200000 }][i] })) }
+};
+
+function planNivel(nivel) {
+  if (!proyectosNiveles[nivel]) return null;
+  const grupos = nivel === 6 || nivel === 7 ? porCompetencia(nivel).map(({ id, titulo }) => ({
+    id, titulo, tareas: tareas.filter(t => t.competencia === id).slice(0, 2),
+    preguntas: [lectura.find(t => t.competencia === id)]
+  })) : [];
+  const preguntas = nivel === 12 ? ['diseno-modular', 'modelado', 'interfaces', 'decisiones']
+    .flatMap(id => cuestionario.filter(q => q.competencia === id).slice(0, 2))
+    : decisionesNivel.filter(q => q.nivel === nivel);
+  if (preguntas.length) grupos.push({ id: 'decisiones-' + nivel, titulo: 'Justifica tus decisiones', tareas: [], preguntas });
+  return { proyecto: proyectosNiveles[nivel], grupos };
+}
+
+function preguntaNivel(nivel, id, lang, semilla, motor) {
+  const item = planNivel(nivel)?.grupos.flatMap(g => g.preguntas).find(q => q.id === id);
+  if (!item || !ambos.includes(lang)) return null;
+  if (item.generar) return pregunta(item.id, lang, semilla, motor);
+  const r = azar(semilla);
+  const opciones = item.opciones.slice();
+  for (let i = opciones.length - 1; i > 0; i--) {
+    const j = r(i + 1);
+    [opciones[i], opciones[j]] = [opciones[j], opciones[i]];
+  }
+  return { ...item, opciones, correcta: opciones.indexOf(item.opciones[item.correcta]),
+    explica: item.explica || item.opciones[item.correcta] };
+}
+
+function corrigeNivel(paso, codigo, lang, motor, semilla) {
+  const ejecuta = (programa, pruebas) => pruebas.map(({ entradas, salida: esperado }) => {
+    const r = motor.correr(programa, lang, entradas, { limite: paso.presupuesto?.[lang] });
+    const salida = r.salida.trimEnd();
+    return { entradas, esperado, salida, error: r.error, ok: !r.error && salida === esperado };
+  });
+  if (!codigo.trim()) return { ok: false, resultados: [] };
+  const cc = lang === 'cpp' ? '#include <iostream>\nusing namespace std;\n' : '';
+  if (paso.suite) {
+    const resultados = paso.suite.funciones[lang].map((implementacion, i) => ejecuta(
+      [cc, implementacion, codigo, paso.suite.envoltorio[lang]].join('\n'),
+      [{ entradas: [], salida: i === 0 ? 'pasa' : 'falla' }])[0]);
+    return { ok: resultados.every(r => r.ok), resultados };
+  }
+  const fuente = llamadas => llamadas ? [cc, codigo, llamadas[lang]].join('\n') : codigo;
+  const pruebas = semilla && paso.generaPruebas ? paso.generaPruebas(semilla) : paso.pruebas;
+  const resultados = ejecuta(fuente(paso.llamadas), pruebas);
+  if (paso.unitarias) resultados.push(...ejecuta(fuente(paso.unitarias.llamadas), paso.unitarias.pruebas));
+  const estructura = !paso.delegacion || paso.delegacion.publica.every(nombre => {
+    const llama = 'return\\s+' + paso.delegacion.auxiliar + '\\s*\\(\\s*n\\s*\\)';
+    const firma = lang === 'py' ? '^def\\s+' + nombre + '\\s*\\(\\s*n\\s*\\)\\s*:\\s*' + llama + '[ \\t]*(?:\\r?\\n(?![ \\t]+[^\\s#])|$)'
+      : '\\bint\\s+' + nombre + '\\s*\\(\\s*int\\s+n\\s*\\)\\s*\\{\\s*' + llama + '\\s*;\\s*\\}';
+    return new RegExp(firma, 'm').test(codigo);
+  });
+  return { ok: estructura && resultados.every(r => r.ok), resultados, estructura };
+}
+
 function porCompetencia(rango) {
   return competencias.filter(c=>c.rango===rango);
 }
@@ -1044,7 +1263,7 @@ function itemsDeRango(rango) {
 
 const Avanzado = { competencias, tareas, lectura, pregunta, mantenimiento, revision, revisionExamen, corrigeMantenimiento,
   escribirPruebas, corrigePruebas, refactorizacion, compruebaEstructura, corrigeRefactor,
-  diseno, corrigeDiseno, cuestionario, algoritmos, integracion, porCompetencia, itemsDeRango };
+  diseno, corrigeDiseno, cuestionario, algoritmos, integracion, porCompetencia, itemsDeRango, planNivel, preguntaNivel, corrigeNivel };
 if (typeof module !== 'undefined' && module.exports) module.exports = Avanzado;
 else raiz.Avanzado = Avanzado;
 })(typeof window !== 'undefined' ? window : globalThis);
