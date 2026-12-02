@@ -744,6 +744,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('y el de JavaScript, a retos de JavaScript de ese tema', /Variables/.test(cabJs) && /JavaScript/.test(cabJs) && await p.locator('.opcion').count() >= 2, cabJs);
     const deJs = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return ((((d.niveles.rutas.js || {}).temas) || {}).variables || []); });
     await p.locator('.opcion').first().click(); await p.waitForSelector('.respuesta'); await pausa(200);
+    ok('un reto de JavaScript no ofrece el laboratorio (no corre JavaScript)', await p.getByRole('button', { name: 'Abrir en el laboratorio' }).count() === 0 && await p.getByRole('button', { name: 'Ver paso a paso' }).count() === 0);
     ok('responderlo deja la muestra en el nivel de JavaScript, con semilla válida', (await deJs()).length === 1 && Number.isInteger((await deJs())[0].semilla) && (await deJs())[0].semilla > 0, await deJs());
     await p.locator('#siguiente').click(); await p.waitForSelector('.reto');
     ok('la práctica sigue en el mismo lenguaje y tema', /JavaScript/.test(await p.locator('.reto-cab').innerText()) && /Variables/.test(await p.locator('.reto-cab').innerText()));
@@ -778,6 +779,11 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     for (let i = 0; i < 4; i++) { cabs.push(await p.locator('.reto-cab').innerText()); await p.locator('.opcion').first().click(); await p.waitForSelector('.respuesta'); await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
     ok('con solo JavaScript, el tema elegido en «Qué practicar» se respeta', cabs.every(t => t.includes(temaJs.titulo) && /JavaScript/.test(t)), cabs);
     ok('y sus muestras van a ese tema del nivel', await p.evaluate(id => Object.keys(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).join() === id, temaJs.id));
+    // Desde «Practicar en …» del perfil, cambiar «Qué practicar» deja la práctica fija y sigue el tema elegido
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Practicar en JavaScript: Variables' }).click(); await p.waitForSelector('.foco-nivel');
+    await p.selectOption('#tema-retos', temaJs.id); await p.waitForSelector('.reto'); await pausa(200);
+    ok('cambiar «Qué practicar» quita la práctica fija y manda el tema elegido', await p.locator('.foco-nivel').count() === 0 && (await p.locator('.reto-cab').innerText()).includes(temaJs.titulo), await p.locator('.reto-cab').innerText());
     await c.close();
     // Escribir para el nivel (JavaScript y PHP): si del tema solo falta el programa escrito, la práctica lo pide.
     // Se corrige ejecutándolo (asíncrono), cuenta para el día y la muestra sigue tras recargar.

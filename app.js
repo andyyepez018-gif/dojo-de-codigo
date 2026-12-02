@@ -1217,8 +1217,9 @@ function respuestaReto() {
   const codigo = r.tipo === 'error' ? r.codigoMal : r.codigo;
   caja.append(h('div', { class: 'fila' },
     h('button', { class: 'btn primario', id: 'siguiente', onclick: siguienteReto }, 'Siguiente reto'),
-    r.tipo !== 'error' ? h('button', { class: 'btn', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas, traza: true }) }, 'Ver paso a paso') : null,
-    h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas }) }, 'Abrir en el laboratorio')));
+    /* El laboratorio no corre JavaScript ni PHP: sin paso a paso ni «Abrir en el laboratorio» para ellos */
+    r.tipo !== 'error' && !RETOS_WEB.includes(r.lang) ? h('button', { class: 'btn', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas, traza: true }) }, 'Ver paso a paso') : null,
+    RETOS_WEB.includes(r.lang) ? null : h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas }) }, 'Abrir en el laboratorio')));
   caja.append(botonTutor('Explícamelo mejor', () => `${REGLAS_TUTOR}\n\nExplica en 3 a 5 frases cortas ${r.tipo === 'error' ? 'dónde está el error de este programa y por qué es un error' : 'por qué este programa muestra exactamente lo que muestra'}. Ve paso a paso con los valores reales.\n\nLenguaje: ${NL[r.lang]}\nPrograma:\n${codigo}\n${r.entradas.length ? '\nEl usuario escribe: ' + r.entradas.join(', ') + '\n' : ''}\n${r.tipo === 'error' ? 'El error está en la línea ' + (r.lineaMal + 1) + ': ' + r.explicaError : 'Lo que muestra de verdad:\n' + (r.salida || '(nada)')}\n\nEl alumno ${ok ? 'acertó' : 'se equivocó'}.`));
   return caja;
 }
@@ -1227,7 +1228,7 @@ PINTA.retos = function () {
   if (!reto) nuevoReto();
   const aj = P.d.ajustes, pend = N.pendientes(P.d, D).length;
   const chipLang = (v, n) => h('button', { class: 'chip', 'aria-pressed': String(!practicaFoco && aj.lang === v), onclick: () => { aj.lang = v; practicaFoco = null; P.cambio(); if (!respondido) nuevoReto(); PINTA.retos(); } }, n);
-  const sel = h('select', { class: 'campo', id: 'tema-retos', 'aria-label': 'Qué practicar', onchange: e => { aj.tema = e.target.value; P.cambio(); nuevoReto(); PINTA.retos(); } },
+  const sel = h('select', { class: 'campo', id: 'tema-retos', 'aria-label': 'Qué practicar', onchange: e => { aj.tema = e.target.value; practicaFoco = null; P.cambio(); nuevoReto(); PINTA.retos(); } },
     h('option', { value: 'auto' }, `Tu tema actual (${temaActual().titulo})`), h('option', { value: 'repaso' }, `Solo repasos de hoy (${pend})`), h('option', { value: 'todo' }, 'Mezcla de todo lo visto'),
     ...D.temas.map((t, k) => h('option', { value: t.id }, `${k + 1}. ${t.titulo}`)));
   sel.value = aj.tema || 'auto';
@@ -1315,7 +1316,7 @@ function detalleTema(t) {
     h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que cambia entre lenguajes'), h('ul', { class: 'lista' }, ...t.diferencias.map(d => h('li', null, d)))),
     ...ejercicios,
     h('section', { class: 'tarjeta' }, h('h2', null, 'Practicar este tema'), h('p', { class: 'tenue' }, 'Retos solo de este tema, en los tres lenguajes, hasta que lo domines.'),
-      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { P.d.ajustes.tema = t.id; P.cambio(); nuevoReto(); ir('retos'); } }, 'Retos de este tema'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { P.d.ajustes.tema = t.id; practicaFoco = null; P.cambio(); nuevoReto(); ir('retos'); } }, 'Retos de este tema'),
         P.d.ajustes.tema === t.id ? h('button', { class: 'btn plano', onclick: () => { P.d.ajustes.tema = 'auto'; P.cambio(); nuevoReto(); aviso('Los retos vuelven a seguir tu tema actual.'); PINTA.ruta(); } }, 'Volver al tema automático') : null)));
 }
 
@@ -1750,7 +1751,7 @@ function practicaRequisito(x) {
   if (x.area === 'codigo') {
     const e = N.estadoTema(P.d, D, x.id), t = D.temas.find(y => y.id === x.id);
     if (e.retos && !e.ej) { const ej = t.ejercicios.find(z => !N.ejercicioHecho(P.d, z.id)) || t.ejercicios[0]; abrirLab({ ejercicio: ej.id }); return; }
-    P.d.ajustes.tema = x.id; P.cambio(); reto = null; nuevoReto(); ir('retos');
+    P.d.ajustes.tema = x.id; practicaFoco = null; P.cambio(); reto = null; nuevoReto(); ir('retos');
   } else if (x.area === 'ingles') { const e = N.estadoUnidad(P.d, I, x.id); if (e.retos && !e.conversa) VI.abrirUnidad(x.id); else VI.practicar(x.id); }
   else if (x.area === 'habla') VH.practicar(x.id);
   /* Requisitos de los rangos altos: el capítulo de la guía, los ejercicios web o la práctica avanzada */
