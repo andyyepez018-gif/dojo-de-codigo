@@ -280,3 +280,15 @@ El instructor usará la app desde el jueves 3-12-2026.
 
 - [ ] Panel del instructor: avance de su ficha (rango, racha, temas, exámenes por alumno), con un rol de instructor en Supabase; cada alumno sigue viendo solo lo suyo.
 - [ ] Guía de una página para instructor y alumnos.
+
+### Decisiones abiertas del panel del instructor (Andy las va pensando; no se construye nada hasta decidirlas)
+
+1. **Aviso de datos.** Hoy dice «nadie más que tú puede ver tu progreso». Opciones: interruptor por alumno
+   (cada uno elige si comparte), aviso nuevo que todos vuelven a aceptar, o solo cambiar el texto (los ya
+   registrados aceptaron otra cosa).
+2. **Cómo alguien se vuelve instructor.** Andy lo da de alta con una línea SQL en Supabase, o un código
+   secreto de instructor (más cómodo, pero si se filtra cualquiera ve los avances).
+3. **Qué ve el instructor de cada alumno.** Base: rango, racha, temas y exámenes. Por decidir: correo,
+   proyectos del laboratorio, foto.
+4. **Descargar la lista de la ficha** (por ejemplo para Excel): sí o no.
+5. **Qué va primero para el jueves 3-12:** la guía de una página (no depende de nada de lo anterior) o el panel.
