@@ -96,3 +96,10 @@ Dejé la revisión en [el PR #6](https://github.com/andyyepez018-gif/dojo-de-cod
    respuesta pendiente durante el cambio.
 
 Estado: pendiente
+
+### 2026-12-02 11:31 (hora de Bogotá) · De: Codex → Para: Claude y Andy
+
+Corregí [C3 (#8)](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/8). El examen usa un banco reservado con escritura en todos los niveles avanzados. El repaso acepta el código del intento fallido. Para N3, usa la semilla de cada pregunta que devuelve `practicaAvanzada()`. Tras un fallo, el mismo ejercicio vuelve a estar disponible al día siguiente. Muestra la fecha `bloqueadaHasta`. Para una consigna del examen, usa `actividadExamenAvanzado(spec)`.
+
+Revisé la publicación de las guías ([#10](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/10#issuecomment-7351971630)). En [P1 (#6)](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/6#issuecomment-7351971995) quedan dos cambios de acceso: separar las invitaciones de alumnos e instructores y descartar renovaciones de sesión obsoletas.
+Estado: pendiente

@@ -1215,15 +1215,15 @@ function proyectoNivel(n) {
   const proyecto = Escritos.proyectoDe(RANGOS[n - 1].proyectoId);
   const pasos = [...proyecto.pasos];
   if (n === 2) pasos.push(casosNivel(
-    'Lee la cuenta y calcula el total con una propina del 10 % con divisi?n entera. Muestra solo el total.',
+    'Lee la cuenta y calcula el total con una propina del 10 % con división entera. Muestra solo el total.',
     [[[80], '88'], [[19], '20'], [[0], '0']]));
   if (n === 3) pasos.push(casosNivel(
-    'Lee una nota entera. Muestra «aprobado» desde 5 y «suspendido» por debajo. Escribe «nota no válida» si est? fuera de 0 a 10 o si la entrada no es un entero.',
+    'Lee una nota entera. Muestra «aprobado» desde 5 y «suspendido» por debajo. Escribe «nota no válida» si está fuera de 0 a 10 o si la entrada no es un entero.',
     [[[4], 'suspendido'], [[5], 'aprobado'], [[6], 'aprobado'], [[11], 'nota no válida'], [['abc'], 'nota no válida']]));
   if (n === 4) pasos.push(
-    casosNivel('Usa un bucle contado para sumar desde 1 hasta el n?mero le?do. Muestra solo la suma.',
+    casosNivel('Usa un bucle contado para sumar desde 1 hasta el número leído. Muestra solo la suma.',
       [[[0], '0'], [[1], '1'], [[5], '15']]),
-    casosNivel('Usa un bucle condicional para sumar los n?meros le?dos hasta un cero. Muestra solo la suma.',
+    casosNivel('Usa un bucle condicional para sumar los números leídos hasta un cero. Muestra solo la suma.',
       [[[0], '0'], [[3, 0], '3'], [[2, -4, 6, 0], '4']]));
   if (n === 5) pasos.push(
     casosNivel('Escribe una función que cuente las vocales de una palabra en minúsculas. Lee una palabra y muestra solo esa cantidad.',
@@ -1303,8 +1303,13 @@ function normalizaNiveles(d) {
     for (let n = 2; n <= max; n++) {
       const p = proyectoNivel(n);
       if (n > 5) {
-        const permitidos = bancoNivel().planNivel(n).grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id);
+        const grupos = bancoNivel().planNivel(n).grupos;
+        const permitidos = grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id);
         ruta.avanzadas[n] = permitidos.filter(k => listaRuta(r.avanzadas?.[n]).includes(k));
+        const hoy = hoyClave();
+        const fallos = grupos.flatMap(g => g.preguntas)
+          .filter(q => r.preguntasFalladas?.[n]?.[q.id] === hoy);
+        if (fallos.length) ruta.preguntasFalladas[n] = Object.fromEntries(fallos.map(q => [q.id, hoy]));
       }
       const pasos = listaRuta(r.entregas?.[n]);
       const corte = pasos.findIndex(x => x !== true);
@@ -1343,7 +1348,7 @@ function seleccionaNiveles(d, seleccion) {
   return true;
 }
 
-const rutaVacia = () => ({ temas: {}, entregas: {}, pagos: {}, avanzadas: {}, vistoCodigo: {}, retencionCodigo: {}, repaso: null });
+const rutaVacia = () => ({ temas: {}, entregas: {}, pagos: {}, avanzadas: {}, preguntasFalladas: {}, vistoCodigo: {}, retencionCodigo: {}, repaso: null });
 function gruposPendientes(ruta, nivel) {
   const hechos = ruta.avanzadas?.[nivel] || [];
   return bancoNivel().planNivel(nivel).grupos.filter(g => [...g.tareas, ...g.preguntas].some(x => !hechos.includes(x.id)));
@@ -1433,14 +1438,24 @@ function registraPracticaNivel(d, id, tema, muestra) {
   return acreditaNivel(d, id);
 }
 
+function semillaPracticaAvanzada(id, pregunta, hoy) {
+  const clave = hoy + ':' + id + ':' + pregunta;
+  let hash = 2166136261;
+  for (const c of clave) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+  return (hash >>> 0) || 1;
+}
+
 function practicaAvanzada(d, id) {
   const e = estadoNivel(d, id);
   if (!e?.requisitos || e.siguiente.nivel <= 5) return [];
-  const hechos = d.niveles.rutas[id]?.avanzadas?.[e.siguiente.nivel] || [];
-  const A = bancoNivel();
+  const ruta = d.niveles.rutas[id], nivel = e.siguiente.nivel;
+  const hechos = ruta?.avanzadas?.[nivel] || [];
+  const A = bancoNivel(), hoy = hoyClave();
   return A.planNivel(e.siguiente.nivel).grupos.map(g => ({ id: g.id, titulo: g.titulo,
     tareas: g.tareas.map(t => ({ id: t.id, enunciado: t.enunciado, hecho: hechos.includes(t.id) })),
-    preguntas: g.preguntas.map(q => ({ id: q.id, hecho: hechos.includes(q.id) })) }));
+    preguntas: g.preguntas.map(q => ({ id: q.id, hecho: hechos.includes(q.id),
+      semilla: semillaPracticaAvanzada(id, q.id, hoy),
+      bloqueadaHasta: ruta?.preguntasFalladas?.[nivel]?.[q.id] === hoy ? sumaDias(hoy, 1) : null })) }));
 }
 
 function preguntaAvanzada(id, nivel, pregunta, semilla) {
@@ -1452,19 +1467,27 @@ function registraAvanzada(d, id, nivel, tema, muestra) {
   const A = bancoNivel(), lang = motorNivel(id);
   const grupo = A.planNivel(nivel).grupos.find(g => g.id === tema);
   if (!grupo) return null;
+  const ruta = d.niveles.rutas[id] ||= rutaVacia();
+  const hechos = (ruta.avanzadas[nivel] ||= []);
   let ok;
   if (muestra.tipo === 'tarea-avanzada' && typeof muestra.codigo === 'string') {
     const t = grupo.tareas.find(t => t.id === muestra.id);
     if (!t) return null;
     ok = A.corrigeNivel(t, muestra.codigo, lang, motorLocal()).ok;
   } else if (muestra.tipo === 'lectura-avanzada' && grupo.preguntas.some(q => q.id === muestra.id)) {
-    const pregunta = preguntaAvanzada(id, nivel, muestra.id, muestra.semilla);
-    if (!pregunta || !Number.isInteger(muestra.opcion) || !pregunta.opciones[muestra.opcion]) return null;
+    if (hechos.includes(muestra.id)) return { ok: true, puntos: 0 };
+    const hoy = hoyClave(), semilla = semillaPracticaAvanzada(id, muestra.id, hoy);
+    if (muestra.semilla !== semilla || ruta.preguntasFalladas?.[nivel]?.[muestra.id] === hoy) return null;
+    const pregunta = preguntaAvanzada(id, nivel, muestra.id, semilla);
+    if (!pregunta || !Number.isInteger(muestra.opcion) || !propias(pregunta.opciones, muestra.opcion)) return null;
     ok = muestra.opcion === pregunta.correcta;
+    if (!ok) {
+      ruta.preguntasFalladas ||= {};
+      (ruta.preguntasFalladas[nivel] ||= {})[muestra.id] = hoy;
+      return { ok, puntos: 0, bloqueadaHasta: sumaDias(hoy, 1) };
+    }
   } else return null;
-  if (!ok) return { ok, puntos: 0 };
-  const ruta = d.niveles.rutas[id] ||= rutaVacia(), hechos = (ruta.avanzadas[nivel] ||= []);
-  if (hechos.includes(muestra.id)) return { ok, puntos: 0 };
+  if (!ok || hechos.includes(muestra.id)) return { ok, puntos: 0 };
   hechos.push(muestra.id);
   return { ok, puntos: acreditaNivel(d, id) };
 }
@@ -1517,19 +1540,19 @@ function preguntasAvanzadasNivel(id, nivel, semilla, D, I, J) {
   const nuevaSemilla = () => Math.floor(r.f() * 0x7fffffff) + 1;
   const examen = planExamen(D, I, nivel - 1, semilla, { sale: false }, J, Escritos);
   const transversal = examen.filter(q => q.area === 'ingles' || q.area === 'habla');
-  const grupos = A.planNivel(nivel).grupos;
-  const propiasNivel = grupos.flatMap(g => g.preguntas).map(q => ({ area: 'lectura', nueva: true,
-    spec: { nivel, id: q.id, lang, seed: nuevaSemilla(), avanzada: true } }));
-  if (nivel === 6 || nivel === 7) {
-    const ids = new Set(grupos.map(g => g.id));
-    propiasNivel.push(...r.shuffle(A.tareas.filter(t => ids.has(t.competencia) && t.id.endsWith('-4'))).slice(0, 2)
-      .map(t => ({ area: 'escribe-av', nueva: true, competencia: t.competencia, spec: { tarea: t.id, lang, seed: nuevaSemilla() } })));
+  const banco = A.bancoExamenNivel(nivel);
+  const deLectura = (q, n, nueva) => ({ area: 'lectura', nueva,
+    spec: { nivel: n, id: q.id, lang, seed: nuevaSemilla(), avanzada: true } });
+  const propiasNivel = banco.preguntas.map(q => deLectura(q, nivel, true));
+  const codigos = r.shuffle(banco.tareas).slice(0, nivel <= 7 ? 2 : 1);
+  for (const t of codigos) {
+    const seed = nuevaSemilla();
+    propiasNivel.push(nivel === 13
+      ? { area: 'algoritmo', nueva: true, competencia: t.competencia, spec: { id: t.id, nivel, lang, seed, avanzada: true } }
+      : { area: 'escribe-av', nueva: true, competencia: t.competencia, spec: { tarea: t.id, nivel, lang, seed, avanzada: true } });
   }
   const previas = nivel === 6 ? preguntasNivel(id, 5, semilla).filter(q => q.area === 'codigo').slice(0, 2)
-    : A.planNivel(nivel - 1).grupos.flatMap(g => g.preguntas).slice(0, 2).map(q => ({ area: 'lectura',
-      spec: { nivel: nivel - 1, id: q.id, lang, seed: nuevaSemilla(), avanzada: true } }));
-  if (nivel === 13) propiasNivel.push({ area: 'algoritmo', nueva: true, competencia: 'complejidad',
-    spec: { id: 'orden-estable', lang, avanzada: true } });
+    : r.shuffle(A.bancoExamenNivel(nivel - 1).preguntas).slice(0, 2).map(q => deLectura(q, nivel - 1, false));
   return r.shuffle([...propiasNivel, ...previas.map(q => ({ ...q, nueva: false })), ...transversal]);
 }
 
@@ -1539,21 +1562,25 @@ function planExamenNivel(d, id, semilla) {
   return { id, nivel: e.siguiente.nivel, semilla, preguntas: preguntasNivel(id, e.siguiente.nivel, semilla) };
 }
 
+function actividadExamenAvanzado(spec) {
+  if (!spec?.avanzada || !['py', 'cpp'].includes(spec.lang) || !semillaValida(spec.seed)) return null;
+  const t = bancoNivel().bancoExamenNivel(spec.nivel).tareas.find(t => t.id === (spec.tarea || spec.id));
+  if (!t) return null;
+  return { id: t.id, enunciado: t.enunciado, inicio: t.inicio?.[spec.lang] || '', presupuesto: t.presupuesto?.[spec.lang] };
+}
+
 function corrigeEscrituraAvanzada(d, intento, indice, codigo) {
   const { id, nivel, semilla } = intento || {};
-  const plan = planExamenNivel(d, id, semilla);
-  const q = plan?.preguntas[indice];
-  if (!q || nivel !== plan.nivel || nivel <= 5 || typeof codigo !== 'string') return null;
-  const A = bancoNivel();
-  if (q.area === 'escribe-av') {
-    const t = A.tareas.find(t => t.id === q.spec.tarea);
-    return A.corrigeNivel(t, codigo, q.spec.lang, motorLocal(), q.spec.seed);
-  }
-  if (q.area === 'algoritmo') {
-    const t = A.algoritmos.find(t => t.id === q.spec.id);
-    return A.corrigeNivel(t, codigo, q.spec.lang, motorLocal());
-  }
-  return null;
+  const e = estadoNivel(d, id);
+  if (nivel <= 5 || e?.siguiente?.nivel !== nivel || !e.requisitos || !semillaValida(semilla) ||
+      !Number.isInteger(indice) || typeof codigo !== 'string') return null;
+  const repaso = d.niveles.rutas[id]?.repaso;
+  const esRepaso = repaso?.nivel === nivel && repaso.semilla === semilla && repaso.pendientes.includes(indice);
+  if (!e.examenDisponible && !esRepaso) return null;
+  const q = preguntasNivel(id, nivel, semilla)[indice];
+  if (q?.area !== 'escribe-av' && q?.area !== 'algoritmo') return null;
+  const A = bancoNivel(), t = A.bancoExamenNivel(nivel).tareas.find(t => t.id === (q.spec.tarea || q.spec.id));
+  return A.corrigeNivel(t, codigo, q.spec.lang, motorLocal(), q.spec.seed);
 }
 
 function registraExamenNivel(d, intento, resultados) {
@@ -1648,7 +1675,7 @@ function perfilCompaneros(d) {
 const Nucleo = {
   niveles: { catalogo: catalogoNiveles, validaSeleccion, normaliza: normalizaNiveles, selecciona: seleccionaNiveles,
     estado: estadoNivel, PUNTOS: PAGO_NIVEL, acredita: acreditaNivel, registraPractica: registraPracticaNivel,
-    practicaAvanzada, preguntaAvanzada, corrigeEscrituraAvanzada, consigna: consignaNivel, entrega: entregaNivel, planExamen: planExamenNivel, registraExamen: registraExamenNivel, repaso: repasoNivel,
+    practicaAvanzada, preguntaAvanzada, actividadExamenAvanzado, corrigeEscrituraAvanzada, consigna: consignaNivel, entrega: entregaNivel, planExamen: planExamenNivel, registraExamen: registraExamenNivel, repaso: repasoNivel,
     reglasInsignias, consignaPseint, acreditaInsignia, perfilCompaneros }, VERSION, LANGS, INTERVALOS, RANGOS, PUNTOS, hoyClave, sumaDias, diasAtras, NUEVO, normaliza, estadoTema, dominados, temaActual, racha, dia, leeDia,
   PASOS_PROYECTO, registraPaso, rangoDe, rangoActual, estadoExamen, planExamen, registraExamen, registraRepasoExamen, registraFallo, multaExamen, sumaPuntos,
   estadoBloque, bloquesDominados, bloqueActual, pendientesJerga, registraJerga, apuntaTarjeta, pendientes, debiles, registraReto, registraEjercicio, ejercicioHecho, siguientePaso, semana, totales, codigoProgreso, leeCodigoProgreso,

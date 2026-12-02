@@ -27,6 +27,51 @@ function dominio(d, id) {
   }
 }
 
+function datosPreguntaPractica(d, id, grupoId, preguntaId) {
+  const grupo = L.practicaAvanzada(d, id).find(g => g.id === grupoId);
+  const pregunta = grupo.preguntas.find(q => q.id === preguntaId);
+  const nivel = L.estado(d, id).siguiente.nivel;
+  return { ...pregunta, ...L.preguntaAvanzada(id, nivel, preguntaId, pregunta.semilla) };
+}
+
+function pruebaBloqueoPractica(d, id, grupoId, muestra, cuestion) {
+  const copia = structuredClone(d);
+  const hoy = N.hoyClave();
+  const ayer = N.sumaDias(hoy, -1);
+  const Fecha = globalThis.Date;
+  const fechaAyer = new Fecha(ayer + 'T12:00:00');
+  let anterior;
+  try {
+    globalThis.Date = class extends Fecha {
+      constructor(...args) { super(...(args.length ? args : [fechaAyer.getTime()])); }
+    };
+    anterior = datosPreguntaPractica(copia, id, grupoId, muestra.id);
+    const mal = { ...muestra, semilla: anterior.semilla, opcion: (anterior.correcta + 1) % anterior.opciones.length };
+    assert.deepEqual(L.registraPractica(copia, id, grupoId, mal), { ok: false, puntos: 0, bloqueadaHasta: hoy });
+    copia.niveles = L.normaliza(copia.niveles);
+    assert.equal(datosPreguntaPractica(copia, id, grupoId, muestra.id).bloqueadaHasta, hoy);
+    assert.equal(L.registraPractica(copia, id, grupoId, { ...mal, opcion: anterior.correcta }), null);
+    assert.equal(L.registraPractica(copia, id, grupoId, muestra), null);
+  } finally {
+    globalThis.Date = Fecha;
+  }
+  assert.notEqual(anterior.semilla, cuestion.semilla);
+  assert.equal(datosPreguntaPractica(copia, id, grupoId, muestra.id).bloqueadaHasta, null);
+  assert(L.registraPractica(copia, id, grupoId, muestra).ok);
+}
+
+function pruebaRubricasAvanzadas() {
+  const paso = A.planNivel(11).proyecto.pasos[0];
+  const { py, cpp } = paso.inicio;
+  assert(A.corrigeNivel(paso, py, 'py', Motor).resultados.every(r => r.ok));
+  assert(A.corrigeNivel(paso, cpp, 'cpp', Motor).resultados.every(r => r.ok));
+  assert.equal(A.corrigeNivel(paso, paso.sol.py + '\n' + py, 'py', Motor).ok, false);
+  assert.equal(A.corrigeNivel(paso, cpp + '\n/*' + paso.sol.cpp + '*/', 'cpp', Motor).ok, false);
+  const suite = A.planNivel(10).proyecto.pasos[0];
+  assert.equal(A.corrigeNivel(suite, 'def prueba(): return recorta(-5) == 0 and recorta(500) == 100 and recorta(50) == 50',
+    'py', Motor).ok, false);
+}
+
 function pruebaRutaAvanzada(datos, id) {
   let d = structuredClone(datos);
   const lang = L.catalogo().find(x => x.id === id).motor;
@@ -45,10 +90,10 @@ function pruebaRutaAvanzada(datos, id) {
         assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: true, puntos: 0 });
       }
       for (const item of grupo.preguntas) {
-        const semilla = 17, { correcta, opciones } = L.preguntaAvanzada(id, nivel, item.id, semilla);
-        const muestra = { tipo: 'lectura-avanzada', id: item.id, lang, semilla, opcion: (correcta + 1) % opciones.length };
-        assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: false, puntos: 0 });
-        muestra.opcion = correcta;
+        const cuestion = datosPreguntaPractica(d, id, grupo.id, item.id);
+        const { semilla, correcta } = cuestion;
+        const muestra = { tipo: 'lectura-avanzada', id: item.id, lang, semilla, opcion: correcta };
+        if (nivel === 8) pruebaBloqueoPractica(d, id, grupo.id, muestra, cuestion);
         assert(L.registraPractica(d, id, grupo.id, muestra).ok);
       }
     }
@@ -85,21 +130,32 @@ function pruebaRutaAvanzada(datos, id) {
     const plan = L.planExamen(d, id, 17);
     assert(plan, id + ' nivel ' + nivel);
     assert(N.duracionExamen(plan.preguntas) <= 60);
+    const bancoPractica = new Set(Array.from({ length: 8 }, (_, i) => A.planNivel(i + 6))
+      .flatMap(p => [...p.proyecto.pasos, ...p.grupos.flatMap(g => [...g.tareas, ...g.preguntas])]).map(x => x.id));
+    let indiceEscritura = -1;
+    let solucionEscritura;
     for (const [i, q] of plan.preguntas.entries()) {
       if (q.area === 'ingles' || q.area === 'habla') continue;
       assert.equal(q.spec.lang, lang);
+      assert(!bancoPractica.has(q.spec.id || q.spec.tarea), q.spec.id || q.spec.tarea);
       if (q.spec.avanzada && q.area === 'lectura') assert(L.preguntaAvanzada(id, q.spec.nivel, q.spec.id, q.spec.seed));
       if (q.area === 'escribe-av' || q.area === 'algoritmo') {
-        const tarea = q.area === 'escribe-av' ? A.tareas.find(x => x.id === q.spec.tarea) : A.algoritmos.find(x => x.id === q.spec.id);
+        const tarea = A.bancoExamenNivel(nivel).tareas.find(t => t.id === (q.spec.id || q.spec.tarea));
+        assert.equal(L.actividadExamenAvanzado(q.spec).id, tarea.id);
         assert(L.corrigeEscrituraAvanzada(d, plan, i, tarea.sol[lang]).ok);
+        indiceEscritura = i;
+        solucionEscritura = tarea.sol[lang];
       }
     }
+    assert(indiceEscritura >= 0, 'El examen debe corregir código en todos los niveles avanzados');
     const respuestas = plan.preguntas.map(() => true);
-    respuestas[0] = false;
+    respuestas[indiceEscritura] = false;
     assert.equal(L.registraExamen(d, plan, respuestas).aprobado, false);
     assert.equal(L.planExamen(d, id, 18), null);
-    assert.deepEqual(L.repaso(d, id, 0, true), plan.preguntas[0]);
-    respuestas[0] = true;
+    assert.equal(L.corrigeEscrituraAvanzada(d, { ...plan, semilla: 18 }, indiceEscritura, solucionEscritura), null);
+    assert(L.corrigeEscrituraAvanzada(d, plan, indiceEscritura, solucionEscritura).ok);
+    assert.deepEqual(L.repaso(d, id, indiceEscritura, true), plan.preguntas[indiceEscritura]);
+    respuestas[indiceEscritura] = true;
     assert.equal(L.registraExamen(d, plan, respuestas).nivel, nivel);
     d.niveles = L.normaliza(d.niveles);
     assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
@@ -109,6 +165,7 @@ function pruebaRutaAvanzada(datos, id) {
 }
 
 async function prueba() {
+  pruebaRubricasAvanzadas();
   assert.equal(L.catalogo().find(x => x.id === 'python').niveles.length, 13);
   assert.deepEqual(L.validaSeleccion({ lenguajes: ['ps', 'cpp', 'cpp', {}, '__proto__', 'js'], herramientas: ['pseint', 'py'] }),
     { ok: true, lenguajes: ['cpp', 'js'], herramientas: ['pseint'] });
