@@ -51,7 +51,9 @@ ejecutan en WebAssembly o en Workers y solo se descargan al usarlos. La decisió
 
 | Archivo | Qué es |
 |---|---|
-| `motor.js` | Intérprete del Dojo (PSeInt, Python y C++), con paso a paso y errores en español. |
+| `motor.js` | Intérprete del Dojo (PSeInt, C++ y el contenido propio de Python), con paso a paso y errores en español. |
+| `python-lab.js`, `trabajador-python.js`, `diagnostico-python.js` | Python real (CPython en Pyodide) del Laboratorio: `input()` en vivo, paso a paso y errores explicados. |
+| `editor-lab.js`, `lienzo-lab.js`, `python/dojo-turtle.py` | Editor CodeMirror del Laboratorio y `turtle` en el navegador. |
 | `nucleo.js` | Progreso, puntos, 13 rangos, exámenes, dominio, repaso espaciado, migraciones. |
 | `contenido.js`, `escribir.js`, `estudio.js`, `web.js`, `avanzado.js` | Contenido y bancos evaluables. |
 | `ingles.js`, `habla.js`, `voz.js` | Inglés para programar y habla de programador. |

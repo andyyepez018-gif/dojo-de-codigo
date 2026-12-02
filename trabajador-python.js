@@ -214,6 +214,17 @@ def limpiar():
     global _BASE
     if _BASE is None:
         return
+    # los archivos que creó el programa en su carpeta (/lab) no pasan al siguiente
+    import os as _os, shutil as _shutil
+    try:
+        for nombre in _os.listdir("/lab"):
+            ruta = "/lab/" + nombre
+            if _os.path.isdir(ruta) and not _os.path.islink(ruta):
+                _shutil.rmtree(ruta, ignore_errors=True)
+            else:
+                _os.remove(ruta)
+    except OSError:
+        pass
     for n in list(sys.modules):
         if n not in _BASE["modulos"]:
             del sys.modules[n]
@@ -442,10 +453,10 @@ async function correr(m) {
   py.runPython('_estado["salida"] = 0\n_estado["salida_util"] = _dojo_util');
   let r;
   try {
-    const llamada = vivo
+    const llamada = puedePausar && vivo
       ? 'from pyodide.ffi import run_sync as _rs\n_dojo_r = correr(_dojo_codigo, _dojo_entradas, lambda: _rs(_dojo_pide()), _dojo_escribir, _dojo_traza, _dojo_max, _dojo_semilla)\n_dojo_r'
       : '_dojo_r = correr(_dojo_codigo, _dojo_entradas, None, _dojo_escribir, _dojo_traza, _dojo_max, _dojo_semilla)\n_dojo_r';
-    const res = vivo ? await py.runPythonAsync(llamada) : py.runPython(llamada);
+    const res = puedePausar ? await py.runPythonAsync(llamada) : py.runPython(llamada);
     r = res.toJs({ dict_converter: Object.fromEntries, create_pyproxies: false });
     res.destroy && res.destroy();
   } catch (e) {

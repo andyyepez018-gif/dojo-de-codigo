@@ -101,6 +101,15 @@ function enVivo(codigo, datos) {
   await PL.ejecutarConDatos('import math\nmath.pi = 3\nglobal_raro = 1\n', []);
   const limpio = await PL.ejecutarConDatos('import math\nprint(math.pi > 3.14, "global_raro" in globals())\n', []);
   ok(texto(limpio.eventos) === 'True False\n', 'aislamiento entre ejecuciones: ' + texto(limpio.eventos));
+  await PL.ejecutarConDatos('with open("notas.txt", "w") as f:\n    f.write("x")\nimport builtins\nbuiltins.print = None\nimport sys\nsys.setrecursionlimit(40)\n', []);
+  const limpio2 = await PL.ejecutarConDatos('import os, sys\nprint(os.path.exists("notas.txt"), sys.getrecursionlimit())\n', []);
+  ok(texto(limpio2.eventos) === 'False 1000\n', 'archivos, builtins y límites no pasan a la siguiente ejecución: ' + texto(limpio2.eventos));
+  const asin = await PL.ejecutarConDatos('import asyncio\nasync def f():\n    await asyncio.sleep(0.01)\n    return 42\nprint(asyncio.run(f()))\n', []);
+  ok(PL.info.vivo ? texto(asin.eventos) === '42\n' : asin.error && asin.error.deQuien === 'laboratorio', 'asyncio funciona (o se explica como límite) ' + JSON.stringify(asin.error && asin.error.original));
+  const hilo = await PL.ejecutarConDatos('import threading\nthreading.Thread(target=print).start()\n', []);
+  ok(hilo.error && hilo.error.deQuien === 'laboratorio' && hilo.error.linea === 2, 'threading es límite del laboratorio ' + JSON.stringify(hilo.error));
+  const enorme = await PL.ejecutarConDatos('x = bytearray(3 * 10**9)\n', []);
+  ok(enorme.error && enorme.error.tipo === 'recursos' && enorme.error.deQuien === 'laboratorio', 'objeto demasiado grande: recursos del laboratorio');
 
   // 6. Detener un bucle infinito
   const det = await new Promise(resolve => { const c = PL.ejecutar('while True:\n    pass\n', { salida() {}, pide() {}, fin: () => resolve('fin'), error: () => resolve('error'), detenido: () => resolve('detenido') }); setTimeout(() => c.detener(), 1500); });

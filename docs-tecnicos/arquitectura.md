@@ -7,7 +7,7 @@ benchmarks de PHP, ver `ejecucion-web.md`).
 
 - PWA en JavaScript sin frameworks ni paso de compilación: unos 930 KB de código propio en 24 archivos,
   publicada como archivos estáticos en GitHub Pages y también como página dentro de Claude.
-- Intérprete propio (`motor.js`, 135 KB) de PSeInt, Python y C++ con paso a paso y errores en español.
+- Intérprete propio (`motor.js`) de PSeInt y C++ con paso a paso y errores en español (distingue error del alumno y límite del Dojo). El Python del alumno usa CPython real (`python-lab.js` + `trabajador-python.js`); ver [informe-laboratorio.md](informe-laboratorio.md).
 - Módulos de datos sin DOM probados con Node: unas 31 000 comprobaciones antes de empezar.
 - Progreso local (localStorage) o en Supabase (con RLS) para quien tiene cuenta.
 

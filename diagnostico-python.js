@@ -93,6 +93,9 @@ function explica(info, opciones = {}) {
   }
   if (clase === 'OSError' && /Errno (52|138|58)|not (implemented|supported)/i.test(msj) && !(info.del_programa && info.pila && info.pila.length && /open/.test(msj)))
     return da('limitacion', 'laboratorio', 'Esa operación del sistema (procesos, red o similar) no está disponible en el navegador.', 'Es un límite del laboratorio, no de tu código.');
+  if (clase === 'RuntimeError' && /can't start new thread/.test(msj)) return da('limitacion', 'laboratorio', 'En el navegador Python no puede crear hilos (threading).', 'Es un límite del laboratorio, no de tu código. En tu PC con Python instalado sí funciona.');
+  if (clase === 'RuntimeError' && /Cannot stack switch|stack switching/i.test(msj)) return da('limitacion', 'laboratorio', 'Esta forma de esperar (asyncio o similar) no está disponible en este navegador.', 'Es un límite del laboratorio. Prueba con Chrome o Edge actualizados, o en tu PC.');
+  if (clase === 'OverflowError' && /index-sized integer/.test(msj)) return da('recursos', 'laboratorio', 'El objeto es demasiado grande para el Python del navegador (usa memoria de 32 bits).', 'En el laboratorio caben listas y textos de hasta unos cientos de millones de elementos.');
   if (!info.del_programa && !/Error$|Exception$|Warning$/.test(clase)) return da('interno', 'laboratorio', 'Falló el laboratorio, no tu programa.', 'Detalle: ' + original.slice(0, 300));
 
   const sintaxis = /^(SyntaxError|IndentationError|TabError)$/.test(clase);
