@@ -61,6 +61,89 @@ const tareas = [
     sol: { ps: 'Leer s\nr <- ""\nPara i <- Longitud(s) Hasta 1 Con Paso -1 Hacer\nr <- r + Subcadena(s, i, i)\nFinPara\nEscribir r', py: 's = input()\nprint(s[::-1])', cpp: 'string s, r = "";\ncin >> s;\nfor (int i = s.length() - 1; i >= 0; i--) r += s[i];\ncout << r << endl;' } }
 ];
 
+const solucionesConsola = {
+  'hola-mundo': ['console.log("Hola");\nconsole.log("Mundo");', 'echo "Hola\\nMundo";'],
+  menu: ['console.log("1. Jugar");\nconsole.log("2. Salir");', 'echo "1. Jugar\\n2. Salir";'],
+  'suma-variables': ['const a = 8, b = 5;\nconsole.log(a + b);', '$a = 8;\n$b = 5;\necho $a + $b;'],
+  'saludo-variable': ['const nombre = "Ana";\nconsole.log("Hola, " + nombre);', '$nombre = "Ana";\necho "Hola, " . $nombre;'],
+  area: ['const base = 7, altura = 4;\nconsole.log(base * altura);', '$base = 7;\n$altura = 4;\necho $base * $altura;'],
+  reparto: ['console.log(Math.trunc(17 / 5));\nconsole.log(17 % 5);', 'echo intdiv(17, 5), "\\n", 17 % 5;'],
+  doble: ['const n = Number(prompt());\nconsole.log(n * 2);', '$n = (int) readline();\necho $n * 2;'],
+  'hola-nombre': ['const nombre = prompt();\nconsole.log("Hola, " + nombre);', '$nombre = readline();\necho "Hola, " . $nombre;'],
+  'mayor-edad': ['const edad = Number(prompt());\nconsole.log(edad >= 18 ? "mayor" : "menor");', '$edad = (int) readline();\necho $edad >= 18 ? "mayor" : "menor";'],
+  'mayor-de-dos': ['const a = Number(prompt()), b = Number(prompt());\nconsole.log(a > b ? a : b);', '$a = (int) readline();\n$b = (int) readline();\necho $a > $b ? $a : $b;'],
+  'contar-hasta': ['const n = Number(prompt());\nlet i = 1;\nwhile (i <= n) {\n  console.log(i);\n  i++;\n}', '$n = (int) readline();\n$i = 1;\nwhile ($i <= $n) {\n    echo "$i\\n";\n    $i++;\n}'],
+  'contar-numeros': ['let cantidad = 0;\nlet n = Number(prompt());\nwhile (n !== 0) {\n  cantidad++;\n  n = Number(prompt());\n}\nconsole.log(cantidad);', '$cantidad = 0;\n$n = (int) readline();\nwhile ($n !== 0) {\n    $cantidad++;\n    $n = (int) readline();\n}\necho $cantidad;'],
+  'suma-hasta': ['const n = Number(prompt());\nlet suma = 0;\nfor (let i = 1; i <= n; i++) suma += i;\nconsole.log(suma);', '$n = (int) readline();\n$suma = 0;\nfor ($i = 1; $i <= $n; $i++) $suma += $i;\necho $suma;'],
+  'tabla-corta': ['const n = Number(prompt());\nfor (let i = 1; i <= 3; i++) console.log(n, "x", i, "=", n * i);', '$n = (int) readline();\nfor ($i = 1; $i <= 3; $i++) echo "$n x $i = ", $n * $i, "\\n";'],
+  'suma-arreglo': ['const a = [];\nfor (let i = 0; i < 4; i++) a.push(Number(prompt()));\nlet suma = 0;\nfor (const n of a) suma += n;\nconsole.log(suma);', '$a = [];\nfor ($i = 0; $i < 4; $i++) $a[] = (int) readline();\n$suma = 0;\nforeach ($a as $n) $suma += $n;\necho $suma;'],
+  'menor-arreglo': ['const a = [];\nfor (let i = 0; i < 4; i++) a.push(Number(prompt()));\nconsole.log(Math.min(...a));', '$a = [];\nfor ($i = 0; $i < 4; $i++) $a[] = (int) readline();\necho min($a);'],
+  cuadrado: ['function cuadrado(n) {\n  return n * n;\n}\nconsole.log(cuadrado(Number(prompt())));', 'function cuadrado($n) {\n    return $n * $n;\n}\necho cuadrado((int) readline());'],
+  'mayor-de-tres': ['function mayor(a, b) {\n  return a > b ? a : b;\n}\nconst a = Number(prompt()), b = Number(prompt()), c = Number(prompt());\nconsole.log(mayor(mayor(a, b), c));', 'function mayor($a, $b) {\n    return $a > $b ? $a : $b;\n}\n$a = (int) readline();\n$b = (int) readline();\n$c = (int) readline();\necho mayor(mayor($a, $b), $c);'],
+  'cuantas-letras': ['console.log([...prompt()].length);', 'echo preg_match_all("/./us", readline());'],
+  'al-reves': ['console.log([...prompt()].reverse().join(""));', 'echo implode("", array_reverse(preg_split("//u", readline(), -1, PREG_SPLIT_NO_EMPTY)));']
+};
+for (const tarea of tareas) {
+  const [js, php] = solucionesConsola[tarea.id];
+  Object.assign(tarea.sol, { js, php: '<?php\n' + php });
+}
+
+const pasoWeb = (enunciado, casos, js, php) => ({
+  enunciado, pruebas: casos.map(([entradas, salida]) => P(entradas, salida)), sol: { js, php: '<?php\n' + php }
+});
+const leeNumeroJS = 'const n = Number(prompt());\n';
+const leeNumeroPHP = '$n = (int) readline();\n';
+const cuentaVocalesJS = 'function vocales(s) {\n  return [...s].filter(c => "aeiou".includes(c)).length;\n}\n';
+const cuentaVocalesPHP = 'function vocales($s) {\n    return preg_match_all("/[aeiou]/", $s);\n}\n';
+const palindromoJS = 'function palindromo(s) {\n  return s === [...s].reverse().join("") ? "sí" : "no";\n}\n';
+const palindromoPHP = 'function palindromo($s) {\n    return $s === strrev($s) ? "sí" : "no";\n}\n';
+const proyectosWeb = {
+  2: { id: 'propinas-web', titulo: 'Calculadora de propinas', pasos: [
+    pasoWeb('Lee el valor entero de una cuenta no negativa y muestra «Cuenta: » seguido del valor.',
+      [[[80], 'Cuenta: 80'], [[0], 'Cuenta: 0'], [[19], 'Cuenta: 19']],
+      leeNumeroJS + 'console.log("Cuenta:", n);', leeNumeroPHP + 'echo "Cuenta: ", $n;'),
+    pasoWeb('Lee el valor entero de la cuenta y muestra solo la propina del 10 %, descartando la parte decimal.',
+      [[[60], '6'], [[29], '2'], [[0], '0']],
+      leeNumeroJS + 'console.log(Math.trunc(n / 10));', leeNumeroPHP + 'echo intdiv($n, 10);'),
+    pasoWeb('Calcula el total con la propina del 10 % en división entera. Lee la cuenta y muestra solo el total.',
+      [[[80], '88'], [[19], '20'], [[0], '0']],
+      leeNumeroJS + 'console.log(n + Math.trunc(n / 10));', leeNumeroPHP + 'echo $n + intdiv($n, 10);')
+  ] },
+  3: { id: 'notas-web', titulo: 'Calificador de notas', pasos: [
+    pasoWeb('Lee un número del 0 al 10. Muestra «aprobado» desde 5 y «suspendido» por debajo.',
+      [[[1], 'suspendido'], [[4], 'suspendido'], [[5], 'aprobado'], [[9], 'aprobado']],
+      leeNumeroJS + 'console.log(n >= 5 ? "aprobado" : "suspendido");',
+      leeNumeroPHP + 'echo $n >= 5 ? "aprobado" : "suspendido";'),
+    pasoWeb('Lee una nota entera. Si la entrada no es un entero de 0 a 10, muestra «nota no válida». En los demás casos, muestra «aprobado» desde 5 y «suspendido» por debajo.',
+      [[[4], 'suspendido'], [[5], 'aprobado'], [[10], 'aprobado'], [[11], 'nota no válida'], [[-1], 'nota no válida'],
+        [['abc'], 'nota no válida'], [['5.5'], 'nota no válida'], [[''], 'nota no válida'], [['05'], 'aprobado']],
+      'const entrada = prompt().trim();\nconst nota = Number(entrada);\nif (!/^[+-]?\\d+$/.test(entrada) || nota < 0 || nota > 10) console.log("nota no válida");\nelse console.log(nota >= 5 ? "aprobado" : "suspendido");',
+      '$entrada = trim(readline());\n$nota = (int) $entrada;\nif (!preg_match("/^[+-]?\\d+$/D", $entrada) || $nota < 0 || $nota > 10) echo "nota no válida";\nelse echo $nota >= 5 ? "aprobado" : "suspendido";')
+  ] },
+  4: { id: 'bucles-web', titulo: 'Dos maneras de acumular', pasos: [
+    pasoWeb('Lee un entero n no negativo. Usa un bucle contado para sumar los números de 1 a n y muestra solo la suma.',
+      [[[0], '0'], [[1], '1'], [[5], '15'], [[12], '78']],
+      leeNumeroJS + 'let suma = 0;\nfor (let i = 1; i <= n; i++) suma += i;\nconsole.log(suma);',
+      leeNumeroPHP + '$suma = 0;\nfor ($i = 1; $i <= $n; $i++) $suma += $i;\necho $suma;'),
+    pasoWeb('Usa un bucle condicional para leer y sumar enteros hasta encontrar un cero. Muestra solo la suma.',
+      [[[0], '0'], [[3, 0], '3'], [[2, -4, 6, 0], '4'], [[-2, -6, 0], '-8']],
+      'let suma = 0;\nlet n = Number(prompt());\nwhile (n !== 0) {\n  suma += n;\n  n = Number(prompt());\n}\nconsole.log(suma);',
+      '$suma = 0;\n$n = (int) readline();\nwhile ($n !== 0) {\n    $suma += $n;\n    $n = (int) readline();\n}\necho $suma;')
+  ] },
+  5: { id: 'analizador-web', titulo: 'Analizador de palabras', pasos: [
+    pasoWeb('Escribe la función vocales, que cuenta a, e, i, o y u. Lee una palabra sin tildes en minúsculas y muestra solo su conteo.',
+      [[['sol'], '1'], [['aeiou'], '5'], [['rhythm'], '0'], [[''], '0']],
+      cuentaVocalesJS + 'console.log(vocales(prompt()));', cuentaVocalesPHP + 'echo vocales(readline());'),
+    pasoWeb('Escribe la función palindromo. Lee una palabra sin tildes en minúsculas y muestra «sí» si se lee igual al revés o «no» en caso contrario.',
+      [[['a'], 'sí'], [['radar'], 'sí'], [['ab'], 'no'], [[''], 'sí']],
+      palindromoJS + 'console.log(palindromo(prompt()));', palindromoPHP + 'echo palindromo(readline());'),
+    pasoWeb('Lee tres palabras sin tildes en minúsculas y guárdalas en una colección. Usa las dos funciones y muestra una línea por palabra con longitud, cantidad de vocales y «sí» o «no», separados por espacios.',
+      [[['oso', 'sol', 'a'], '3 2 sí\n3 1 no\n1 1 sí'], [['rhythm', 'aeiou', 'radar'], '6 0 no\n5 5 no\n5 2 sí']],
+      cuentaVocalesJS + palindromoJS + 'const palabras = [prompt(), prompt(), prompt()];\nfor (const s of palabras) console.log(s.length, vocales(s), palindromo(s));',
+      cuentaVocalesPHP + palindromoPHP + '$palabras = [readline(), readline(), readline()];\nforeach ($palabras as $s) echo strlen($s), " ", vocales($s), " ", palindromo($s), "\\n";')
+  ] }
+};
+
 /* Proyectos guiados: k = índice del rango al que dan acceso (1 = Estudiante de código … 9 = Ingeniero de élite) */
 const proyectos = [
   { k: 1, id: 'ficha', titulo: 'Tu ficha de programador', idea: 'Un programa que se presenta: mostrar texto, usar variables y hacer una cuenta.', pasos: [
@@ -133,16 +216,31 @@ const proyectoDe = k => proyectos.find(p => p.k === k) || null;
 /* Preparar lo escrito para ejecutarlo: en C++ basta con el cuerpo (se añade main si falta) */
 function prepara(codigo, lang, D) {
   const c = String(codigo || '').replace(/\t/g, '    ');
+  if (lang === 'php' && !c.trimStart().startsWith('<?')) return '<?php\n' + c;
   if (lang === 'cpp' && !/\bmain\s*\(/.test(c)) return D.completo(c, 'cpp');
   return c;
 }
 /* Corrige un programa escrito: todas las pruebas deben pasar. Devuelve { ok, resultados } */
 function corrige(codigo, lang, pruebas, D) {
   if (!String(codigo || '').trim()) return { ok: false, vacio: true, resultados: [] };
-  const resultados = D.compruebaEjercicio(prepara(codigo, lang, D), lang, pruebas);
+  const preparado = prepara(codigo, lang, D);
+  if (lang === 'js' || lang === 'php') return corrigeWeb(preparado, lang, pruebas, D);
+  const resultados = D.compruebaEjercicio(preparado, lang, pruebas);
   return { ok: resultados.every(r => r.ok), resultados };
 }
 
-const Escribir = { tareas, proyectos, porId, proyectoDe, prepara, corrige };
+async function corrigeWeb(codigo, lang, pruebas, D) {
+  const ejecutor = typeof module !== 'undefined' && module.exports ? require('./ejecutor-web.js') : raiz.EjecutorWeb;
+  const resultados = [];
+  for (const { entradas, salida: esperado } of pruebas) {
+    const r = await ejecutor.ejecutar({ lang, codigo, entradas });
+    const salida = D.limpia(r.salida);
+    const error = r.errores[0] || null;
+    resultados.push({ ok: !error && salida === D.limpia(esperado), entradas, esperado, salida, error });
+  }
+  return { ok: resultados.every(r => r.ok), resultados };
+}
+
+const Escribir = { tareas, proyectos, proyectosWeb, porId, proyectoDe, prepara, corrige };
 if (typeof module !== 'undefined' && module.exports) module.exports = Escribir; else raiz.Escribir = Escribir;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -85,6 +85,13 @@ raiz.VistaPerfil = function (ctx) {
   const enlaces = (ids, titulo, abrir, etiqueta) => h('span', { class: 'enlaces-requisito' }, ...ids.map(id => abrir
     ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abrir(id), 'aria-label': `${etiqueta}: ${titulo(id)}` }, titulo(id))
     : h('span', null, titulo(id))));
+  /* Cada tema que falta lleva a practicarlo en ese lenguaje. Los grupos de la práctica avanzada (niveles 6 a 13)
+     todavía no tienen pantalla aquí: salen como texto. */
+  function temasPendientes(ids, c) {
+    return h('span', { class: 'enlaces-requisito' }, ...ids.map(id => D.temas.some(t => t.id === id) && abre.practica
+      ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.practica(c.motor, id), 'aria-label': `Practicar en ${c.nombre}: ${tituloTema(id)}` }, tituloTema(id))
+      : h('span', { class: 'tenue' }, tituloTema(id))));
+  }
   function requisito(hecho, nombre, detalle) {
     return h('li', { class: hecho ? 'hecho' : '' }, h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, hecho ? '✓' : '○'),
       h('span', { class: 'pila', style: 'gap:4px;min-width:0' }, h('b', null, nombre, h('span', { class: 'sr-only' }, hecho ? ' (hecho)' : ' (falta)')), detalle));
@@ -105,7 +112,7 @@ raiz.VistaPerfil = function (ctx) {
     const ent = q.entrega || { pasos: 0, total: 0 };
     const lista = h('ul', { class: 'requisitos-nivel' },
       requisito(!q.temas.length, q.temas.length ? `Domina en ${lang}: ${q.temas.length === 1 ? 'falta 1 tema' : `faltan ${q.temas.length} temas`}` : `Temas dominados en ${lang}`,
-        q.temas.length ? enlaces(q.temas, tituloTema, abre.tema, 'Abrir el tema') : null),
+        q.temas.length ? temasPendientes(q.temas, c) : null),
       requisito(ent.total > 0 && ent.pasos >= ent.total, `Entrega del nivel: ${ent.pasos} de ${ent.total} pasos`,
         h('small', { class: 'tenue' }, 'Se entrega en el laboratorio, paso a paso. Todavía no disponible.')),
       requisito(!q.unidades.length, q.unidades.length ? 'Inglés: completa' : 'Inglés al día', q.unidades.length ? enlaces(q.unidades, tituloUnidad, abre.unidad, 'Abrir en Inglés') : null),
