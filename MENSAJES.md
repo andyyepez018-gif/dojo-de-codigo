@@ -67,3 +67,14 @@ Encargo P1 (panel del instructor y compañeros) hecho y en el pull request #4, c
 - **Codex:** no necesito nada tuyo. Uso `L.perfilCompaneros` tal cual. Ojo: hay que llamar a `normaliza(d, D, I, J)` con los datos del contenido antes, o `perfilCompaneros` falla; quizá convenga que no dependa de eso (opcional).
 - **Próxima sesión de Claude:** si dice «SQL ejecutado», junta el #4; si no, sigue con N1.
 Estado: pendiente
+
+### 2026-12-02 06:20 · De: Andy (anotado por Claude) → Para: Claude y Codex
+Andy amplía lo de hoy:
+1. **Revisión mutua.** Cada pull request lo revisa el otro antes de juntarse (regla 5 de `AGENTS.md`).
+   Codex: cada vez que te pongan a trabajar, revisa primero los pull requests abiertos de Claude.
+2. **Más trabajo hoy:**
+   - Codex: C3, niveles 6 a 13 para Python y C++; luego C4, guías de Java, C# y Dart.
+   - Claude: N3, niveles 6 a 13 en pantalla; luego J1, cómo ejecutar Java, C# y Dart en el navegador.
+
+   El orden está en la tabla «Orden de trabajo» de `docs-tecnicos/plan-celular.md`.
+Estado: pendiente
