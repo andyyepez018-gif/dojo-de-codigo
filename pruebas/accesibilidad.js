@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const URL = 'http://localhost:8770/';
-const VISTAS = ['hoy', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan'];
+const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan'];
 (async () => {
   const b = await chromium.launch(); const hallazgos = new Map();
   for (const [ancho, esquema] of [[1280, 'light'], [1280, 'dark'], [390, 'light']]) {
@@ -12,7 +12,9 @@ const VISTAS = ['hoy', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'pl
     await c.addInitScript(() => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); localStorage.setItem('dojo-iniciado', '1'); } catch (e) {} });
     const p = await c.newPage();
     for (const v of VISTAS) {
-      await p.goto(URL + '#' + v); await p.waitForTimeout(500);
+      await p.goto(URL + '#' + v.split('-')[0]); await p.waitForTimeout(500);
+      /* hoy-2: el paso 2 de la bienvenida (cómo funciona el Dojo) */
+      if (v === 'hoy-2' && await p.locator('.bienvenida').count()) { await p.getByRole('button', { name: 'Python' }).click(); await p.getByRole('button', { name: 'Seguir' }).click(); await p.waitForSelector('.guia-secciones'); }
       if (v === 'lab') {
         await p.locator('#v-lab .chip-proyectos').click(); await p.waitForSelector('.plantillas-ide, .cm-editor', { timeout: 15000 });
         if (await p.locator('.plantillas-ide').count()) { await p.locator('.plantilla-ide').first().click(); await p.locator('.dialogo-ide input').fill('A11y'); await p.locator('.dialogo-ide button[type=submit]').click(); await p.waitForSelector('.cm-editor'); }

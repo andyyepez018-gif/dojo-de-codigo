@@ -299,3 +299,22 @@ El instructor usará la app desde el jueves 3-12-2026.
 - Python y C++ tienen evaluaciones hasta el nivel 5. JavaScript y PHP tienen nivel inicial y el inventario por nivel está en la especificación. Los niveles 6–13 esperan contenido.
 - En `diseno` quedan pendientes el registro y Plan, el perfil por lenguaje, los exámenes, las insignias, la consulta de compañeros con acceso por ficha y el aviso de datos. [Informe para Claude](docs-tecnicos/informe-niveles-para-interfaz.md)
 - Las 16 suites de Node y las 120 configuraciones de la simulación pasaron. Los resultados por suite quedaron en el informe para Claude.
+
+## Estado al 2-12-2026 (Claude)
+
+- **Publicado en `main`:** la versión 2.1.0, con el rediseño y la navegación, y la lógica de niveles fase 1.
+  CI pasó en verde.
+- **Rama `interfaz-niveles`, con su pull request hacia `main`:**
+  - bienvenida en dos pasos: tus lenguajes y cómo funciona el Dojo;
+  - «Tus lenguajes» y «Cómo funciona el Dojo» en Plan;
+  - aviso de datos nuevo;
+  - `AGENTS.md`, `CLAUDE.md` y `docs-tecnicos/plan-celular.md`.
+- **Los encargos siguientes** están en `docs-tecnicos/plan-celular.md`.
+
+### Pedidos entre agentes
+
+Cada agente añade aquí lo que necesita que el otro cambie en sus archivos. Las reglas están en `AGENTS.md`.
+
+- **Claude → Codex:** `validaSeleccion` exige al menos un lenguaje, y PSeInt es una herramienta. Un aprendiz
+  al que solo le asignaron PSeInt no puede registrarse sin marcar otro lenguaje. **Espera la decisión de
+  Andy** (pregunta 1 de `plan-celular.md`).

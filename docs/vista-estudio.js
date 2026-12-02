@@ -465,19 +465,22 @@ raiz.VistaEstudio = function (ctx) {
     return h('div', { class: 'columna' },
       U.cabezaVista({ titulo: 'Estudio', desc: 'Una guía completa de cada lenguaje, desde cero: cada instrucción explicada, ejemplos que puedes ejecutar y cambiar, los errores típicos, una chuleta y un laboratorio libre. Aquí no se ganan ni se pierden puntos: es solo para aprender.' }),
       h('section', { class: 'grupo-vista', 'aria-labelledby': 'ge-prog' }, h('h2', { class: 'titulo-grupo-vista', id: 'ge-prog' }, 'Programación'),
-        h('div', { class: 'lenguajes-estudio' }, ...G.LANGS.map(tarjetaLenguaje))),
+        h('div', { class: 'lenguajes-estudio' }, ...primeroLosTuyos(G.LANGS).map(tarjetaLenguaje))),
       WB ? h('section', { class: 'grupo-vista', 'aria-labelledby': 'ge-web' }, h('h2', { class: 'titulo-grupo-vista', id: 'ge-web' }, 'Desarrollo web'),
-        h('div', { class: 'lenguajes-estudio web' }, ...WB.LANGS.map(tarjetaLenguaje))) : null,
+        h('div', { class: 'lenguajes-estudio web' }, ...primeroLosTuyos(WB.LANGS).map(tarjetaLenguaje))) : null,
       h('section', { class: 'grupo-vista', 'aria-labelledby': 'ge-otras' }, h('h2', { class: 'titulo-grupo-vista', id: 'ge-otras' }, 'Otras formas de estudiar'),
         accesoArmar(),
         VA ? h('button', { class: 'tarjeta acceso practica-avanzada', onclick: () => { VA.portada(); ir_('avanzado'); } }, h('b', null, 'Práctica avanzada · rangos 6 a 13'), h('span', { class: 'tenue' }, 'Demuestra lo que piden los rangos altos: tareas intermedias y avanzadas, proyectos con fallos, pruebas, refactorización, diseño y algoritmos.')) : null,
         accesoPersonales()));
   }
+  /* Los lenguajes que te asignó tu instructor van primero y llevan su marca */
+  const tuyos = () => (ctx.asignados ? ctx.asignados() : []);
+  const primeroLosTuyos = ls_ => { const t = tuyos(); return [...ls_.filter(l => t.includes(l)), ...ls_.filter(l => !t.includes(l))]; };
   function tarjetaLenguaje(l) {
     const g = GUIAS[l], n = Object.keys(lp.get('estudio-leidos-' + l, {})).length, total = g.capitulos.length;
     return h('button', { class: 'tarjeta acceso lenguaje-estudio', onclick: () => { st.lang = l; ls.set('estudio-lang', l); ir_('idioma'); } },
       /* El logo hace de título: el nombre ya va en él y en la primera frase; queda solo para el lector de pantalla */
-      h('span', { class: 'cabeza-lenguaje' }, U.marcaLang(l, 'media'), h('b', { class: 'sr-only' }, g.nombre)),
+      h('span', { class: 'cabeza-lenguaje' }, U.marcaLang(l, 'media'), h('b', { class: 'sr-only' }, g.nombre), tuyos().includes(l) ? h('span', { class: 'tag-asignado' }, 'Asignado') : null),
       h('span', { class: 'tenue' }, g.intro.split('.')[0] + '.'),
       h('span', { class: 'progreso-lenguaje' }, h('span', { class: 'barra', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round(n / total * 100)}%` })), h('span', { class: 'num tenue' }, `${n} de ${total} capítulos`)));
   }

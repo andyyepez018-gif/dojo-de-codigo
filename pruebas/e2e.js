@@ -75,8 +75,13 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.goto(URL); await p.waitForSelector('.bienvenida');
   ok('se ve la bienvenida', await p.locator('.bienvenida h1').isVisible());
   await pausa(400); await p.screenshot({ path: path.join(CAPTURAS, '01-bienvenida.png') });
+  await p.getByRole('button', { name: 'Seguir' }).click();
+  ok('sin lenguaje no deja seguir', await p.locator('.bienvenida .error-campo').isVisible() && await p.locator('.bienvenida h1').textContent() === '¿Qué te asignó tu instructor?');
   await p.getByRole('button', { name: 'Python' }).click(); await p.locator('.bienvenida').getByRole('button', { name: '10', exact: true }).click();
+  await p.getByRole('button', { name: 'Seguir' }).click();
+  ok('el paso 2 explica cada sección, con el laboratorio en detalle', await p.locator('.guia-secciones > li').count() === 8 && await p.locator('.guia-lab li').count() >= 6);
   await p.getByRole('button', { name: 'Empezar' }).click();
+  ok('los lenguajes elegidos se guardan', await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.lenguajes) === '["python"]'));
   ok('tras empezar se ve la portada y el siguiente paso', await p.locator('.portada').isVisible() && await p.locator('.siguiente').isVisible());
   ok('el ajuste elegido se guarda', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return d.ajustes.lang === 'py' && d.ajustes.meta === 10 && d.bienvenida; }));
   await p.screenshot({ path: path.join(CAPTURAS, '02-hoy.png'), fullPage: true });
