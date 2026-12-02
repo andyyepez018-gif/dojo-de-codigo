@@ -1,0 +1,172 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
+globalThis.Motor = require('../motor.js');
+const D = require('../contenido.js'), E = require('../escribir.js');
+const W = require('../web.js');
+const I = require('../ingles.js'), J = require('../habla.js'), N = require('../nucleo.js');
+const L = N.niveles;
+
+function transversales(d) {
+  for (const u of I.unidades) d.ingles.unidades[u.id] = { ultimos: Array(8).fill(1), intentos: 8, aciertos: 8, conversa: 1 };
+  for (const b of J.bloques) d.jerga.bloques[b.id] = { ultimos: Array(8).fill(1), intentos: 8, aciertos: 8 };
+}
+
+function dominio(d, id) {
+  const lang = id === 'python' ? 'py' : 'cpp';
+  const { temas } = L.estado(d, id).requisitos;
+  for (const tema of temas) {
+    const familias = D.plantillas.filter(x => x.tema === tema && D.langsDe(x).includes(lang));
+    const escritura = E.tareas.filter(x => x.tema === tema)[1];
+    for (let vuelta = 0; vuelta < 120 && L.estado(d, id).requisitos.temas.includes(tema); vuelta++) {
+      const t = familias[vuelta % familias.length];
+      L.registraPractica(d, id, tema, { tipo: 'reto', id: t.id, lang, semilla: 42851 * (vuelta + 1), ok: true });
+      L.registraPractica(d, id, tema, { tipo: 'escribe', id: escritura.id, lang, codigo: escritura.sol[lang] });
+    }
+    assert(!L.estado(d, id).requisitos.temas.includes(tema), id + ' · ' + tema);
+  }
+}
+
+async function prueba() {
+  assert.equal(L.catalogo().find(x => x.id === 'python').niveles.length, 13);
+  assert.deepEqual(L.validaSeleccion({ lenguajes: ['ps', 'cpp', 'cpp', {}, '__proto__', 'js'], herramientas: ['pseint', 'py'] }),
+    { ok: true, lenguajes: ['cpp', 'js'], herramientas: ['pseint'] });
+  assert.equal(L.validaSeleccion({ lenguajes: 'cpp' }).ok, false);
+  assert.deepEqual(L.normaliza({ v: 4, rangoMax: 12 }).rutas, {});
+  assert.deepEqual(L.normaliza({ v: 5, lenguajes: [], herramientas: [null, 'html', 'html'], rutas: { php: { pagos: {} } } }).lenguajes, ['python']);
+  const saldoInventado = { v: 5, lenguajes: ['python'], rutas: {
+    python: { pagos: { 2: Object.keys(L.PUNTOS), 3: Object.keys(L.PUNTOS) }, entregas: { 2: ['sí', true] } }
+  } };
+  const limpio = N.NUEVO();
+  limpio.niveles = L.normaliza(saldoInventado);
+  assert.equal(L.estado(limpio, 'python').nivel, 1);
+  assert.deepEqual(limpio.niveles.rutas.python.entregas[2], []);
+  assert.equal(limpio.niveles.rutas.python.pagos[3], undefined);
+  let d = N.NUEVO();
+  assert.equal(L.selecciona(d, { lenguajes: [], herramientas: ['html'] }), false);
+  assert(L.selecciona(d, { lenguajes: ['python', 'cpp', 'js', 'php'], herramientas: ['html', 'css', 'pseint'] }));
+  for (const id of ['js', 'php']) {
+    assert(L.catalogo().find(x => x.id === id).niveles.slice(1).every(x => !x.disponible));
+    assert.equal(L.estado(d, id).requisitos, null);
+  }
+  dominio(d, 'python');
+  assert.equal(L.estado(d, 'python').puntos, 200);
+  assert.equal(L.planExamen(d, 'python', 10), null);
+  transversales(d);
+  assert.equal(L.acredita(d, 'python'), 50);
+  assert.equal(L.acredita(d, 'python'), 0);
+  assert.equal(L.entrega(d, 'python', 0, 'print(0)').ok, false);
+
+  const extras = {
+    2: { py: 'n=int(input())\nprint(n+n//10)', cpp: 'int n; cin >> n; cout << n + n/10;' },
+    3: { py: 'try:\n    n=int(input())\nexcept ValueError:\n    n=-1\nprint("nota no válida" if n<0 or n>10 else "aprobado" if n>=5 else "suspendido")',
+      cpp: 'string s; cin >> s; int n=-1; if(s.length()==1 && s[0]>=\'0\' && s[0]<=\'9\') n=s[0]-\'0\'; if(s=="10") n=10; if(n<0) cout << "nota no válida"; else if(n>=5) cout << "aprobado"; else cout << "suspendido";' },
+    4: { py: 'n=int(input())\ns=0\nfor i in range(1,n+1):\n    s+=i\nprint(s)',
+      cpp: 'int n,s=0; cin >> n; for(int i=1;i<=n;i++) s+=i; cout << s;' }
+  };
+  const bucle = { py: 'n=int(input())\ns=0\nwhile n!=0:\n    s+=n\n    n=int(input())\nprint(s)',
+    cpp: 'int n,s=0; cin >> n; while(n!=0){s+=n; cin >> n;} cout << s;' };
+  for (const id of ['python', 'cpp']) {
+    const lang = id === 'python' ? 'py' : 'cpp';
+    for (let nivel = 2; nivel <= 5; nivel++) {
+      dominio(d, id);
+      const proyecto = E.proyectos.find(x => x.id === L.consigna(d, id).id);
+      const codigos = proyecto.pasos.map(x => x.sol[lang]);
+      if (extras[nivel]) codigos.push(extras[nivel][lang]);
+      if (nivel === 4) codigos.push(bucle[lang]);
+      if (nivel === 5) {
+        const vocales = { py: 'def vocales(s):\n    return sum(1 for c in s if c in "aeiou")\n',
+          cpp: 'int vocales(string s) {\nint v=0;\nfor(int i=0;i<s.length();i++){char c=s[i]; if(c==97||c==101||c==105||c==111||c==117) v++;}\nreturn v;\n}\n' };
+        const palindromo = { py: 'def palindromo(s):\n    return "sí" if s==s[::-1] else "no"\n',
+          cpp: 'string palindromo(string s) {\nfor(int i=0;i<s.length()/2;i++) if(s[i]!=s[s.length()-i-1]) return "no";\nreturn "sí";\n}\n' };
+        codigos.push(
+          vocales[lang] + (lang === 'py' ? 'print(vocales(input()))' : 'string s; cin >> s; cout << vocales(s);'),
+          palindromo[lang] + (lang === 'py' ? 'print(palindromo(input()))' : 'string s; cin >> s; cout << palindromo(s);'),
+          vocales[lang] + palindromo[lang] + (lang === 'py'
+            ? 'palabras=[input(),input(),input()]\nfor s in palabras:\n    print(len(s),vocales(s),palindromo(s))'
+            : 'string a[3]; for(int i=0;i<3;i++) cin >> a[i]; for(int i=0;i<3;i++) cout << a[i].length() << " " << vocales(a[i]) << " " << palindromo(a[i]) << endl;'));
+      }
+      codigos.forEach((codigo, i) => {
+        const resultado = L.entrega(d, id, i, codigo);
+        assert(resultado?.ok, JSON.stringify({ id, nivel, i, resultado }));
+      });
+      const plan = L.planExamen(d, id, 17);
+      assert(plan);
+      if (nivel === 2) {
+        for (const retira of [
+          copia => { delete copia.niveles.rutas[id].temas.salida; },
+          copia => { copia.niveles.rutas[id].entregas[nivel].pop(); },
+          copia => { copia.ingles.unidades.u1.conversa = 0; },
+          copia => { delete copia.jerga.bloques.b1; }
+        ]) {
+          const incompleto = structuredClone(d);
+          retira(incompleto);
+          assert.equal(L.planExamen(incompleto, id, 17), null);
+          assert.equal(L.registraExamen(incompleto, plan, plan.preguntas.map(() => true)), null);
+          assert.equal(L.estado(incompleto, id).nivel, 1);
+        }
+      }
+      assert(N.duracionExamen(plan.preguntas) <= 60);
+      const tecnicas = plan.preguntas.filter(q => q.tema);
+      assert(tecnicas.every(q => q.spec.lang === lang));
+      assert(tecnicas.filter(q => q.nueva).length >= tecnicas.length / 2);
+      for (const q of tecnicas.filter(q => q.area === 'codigo')) assert(D.generar(q.spec));
+      const resultados = plan.preguntas.map(() => true);
+      assert.equal(L.registraExamen(d, plan, Array(resultados.length)), null);
+      resultados[0] = false;
+      assert.equal(L.registraExamen(d, plan, resultados).aprobado, false);
+      d = N.normaliza(JSON.parse(JSON.stringify(d)), D, I, J);
+      assert.equal(L.planExamen(d, id, 18), null);
+      assert.deepEqual(L.repaso(d, id, 0), plan.preguntas[0]);
+      L.repaso(d, id, 0, true);
+      resultados[0] = true;
+      assert.deepEqual(L.registraExamen(d, plan, resultados), { aprobado: true, puntos: 100, nivel });
+      assert.equal(L.registraExamen(d, plan, resultados), null);
+      assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
+    }
+    assert.equal(L.estado(d, id).requisitos, null);
+  }
+
+  assert.equal(await L.acreditaInsignia(d, 'html', 'entrega-html', () => false), false);
+  const html = W.ejercicios.filter(x => ['html-regiones', 'html-correo'].includes(x.id)).map(x => x.solucion).join('');
+  assert(await L.acreditaInsignia(d, 'html', 'entrega-html', () => html));
+  assert.equal(await L.acreditaInsignia(d, 'css', 'entrega-css', () => ({ columnas: 2, desborda: false })), false);
+  assert(await L.acreditaInsignia(d, 'css', 'entrega-css', (_, entrega, ancho) => ({ columnas: ancho === 360 ? 1 : 2, desborda: false })));
+  assert.equal(await L.acreditaInsignia(d, 'pseint', 'programas', () => true), false);
+  assert(await L.acreditaInsignia(d, 'pseint', 'programas', regla => E.porId[L.consignaPseint(regla).id].sol.ps));
+  assert(await L.acreditaInsignia(d, 'frontend', 'proyecto-a', () => true));
+  const verifica = regla => regla === 'persistencia' ? { abre: () => ({ guarda() {}, recupera: () => '' }) } : true;
+  assert.equal(await L.acreditaInsignia(d, 'fullstack', 'proyecto-b', verifica, 'php'), false);
+  const carpeta = await fs.mkdtemp(path.join(os.tmpdir(), 'dojo-niveles-'));
+  try {
+    const archivo = path.join(carpeta, 'solicitud.txt');
+    const verificaLocal = regla => regla === 'persistencia' ? {
+      abre: () => ({ guarda: dato => fs.writeFile(archivo, dato), recupera: () => fs.readFile(archivo, 'utf8') })
+    } : true;
+    assert.equal(await L.acreditaInsignia(d, 'fullstack', 'proyecto-a', verificaLocal, 'php'), false);
+    assert(await L.acreditaInsignia(d, 'fullstack', 'proyecto-b', verificaLocal, 'php'));
+    assert.equal(await L.acreditaInsignia(d, 'fullstack', 'proyecto-c', verificaLocal, 'php'), false);
+  } finally {
+    await fs.unlink(path.join(carpeta, 'solicitud.txt')).catch(() => {});
+    await fs.rmdir(carpeta);
+  }
+  d.perfil = { nombre: ' Ana ', correo: 'privado@ejemplo.com', bio: 'BIO PRIVADA' };
+  d.correo = 'privado@ejemplo.com';
+  d.voz = { audio: 'AUDIO PRIVADO' };
+  d.niveles.rutas.python.respuestas = ['RESPUESTA PRIVADA'];
+  d = N.normaliza(JSON.parse(JSON.stringify(d)), D, I, J);
+  const publico = L.perfilCompaneros(d);
+  assert.deepEqual(Object.keys(publico), ['nombre', 'lenguajes', 'herramientas', 'insignias', 'ingles', 'habla']);
+  assert.equal(publico.nombre, 'Ana');
+  assert.deepEqual(publico.insignias, ['html', 'css', 'pseint', 'frontend', 'fullstack']);
+  assert(!/privad|audio|respuestas|entregas|puntos|proyecto-[ab]/i.test(JSON.stringify(publico)));
+  assert.equal(L.estado(d, 'python').puntos, 2000);
+  assert(L.selecciona(d, { lenguajes: ['js'] }));
+  assert.equal(L.estado(d, 'python'), null);
+  assert(L.selecciona(d, { lenguajes: ['python'] }));
+  assert.equal(L.estado(d, 'python').nivel, 5);
+  console.log('Niveles · selección, ascensos, puntos, insignias, persistencia y privacidad · 0 fallos');
+}
+
+if (require.main === module) prueba().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { dominio, transversales };
