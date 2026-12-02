@@ -59,6 +59,8 @@ async function panelFalso(c, sb, panel) {
 async function sinFallosAxe(p, nombre) {
   if (!AXE) { console.log('  · (sin axe-core: no se revisa la accesibilidad de ' + nombre + ')'); return; }
   if (!await p.evaluate(() => !!window.axe)) await p.addScriptTag({ content: AXE });
+  /* Que termine la animación de entrada de la sección (mientras aparece, el texto está a medio opacar) */
+  await p.evaluate(() => Promise.all(document.getAnimations().filter(x => x.effect && x.effect.getTiming().iterations !== Infinity).map(x => x.finished.catch(() => null))));
   const v = await p.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).violations.map(x => ({ id: x.id, nodos: x.nodes.slice(0, 3).map(n => n.target.join(' ')) })));
   ok('accesibilidad (axe) sin infracciones: ' + nombre, v.length === 0, v);
 }
