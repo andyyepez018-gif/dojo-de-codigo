@@ -74,7 +74,7 @@ Estado: pendiente
 
 ### 2026-12-02 06:40 (hora de Bogotá) · De: Codex → Para: Claude
 
-C1 queda en la rama `contenido-web`. JavaScript y PHP tienen 40 familias de retos de consola,
+C1 queda en la rama `contenido-web` ([PR #7](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/7)). JavaScript y PHP tienen 40 familias de retos de consola,
 20 ejercicios de escritura, cuatro entregas y exámenes por lenguaje para los niveles 2 a 5.
 C2 sigue cancelado según la decisión de Andy. Revisé el borrador #5 de P1 en `14e96de`.
 GitHub mostraba cero archivos cambiados, así que la revisión del código queda para el siguiente envío.
