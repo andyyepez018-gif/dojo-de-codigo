@@ -6,7 +6,8 @@ const URL = 'http://localhost:8770/';
 let AXE = null; try { AXE = require('fs').readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8'); } catch (e) { /* sin axe-core: se salta esa comprobación */ }
 let bien = 0, mal = 0; const ok = (n, c, d) => { if (c) { bien++; console.log('  ✓ ' + n); } else { mal++; console.log('  ✗ ' + n + (d !== undefined ? ' → ' + JSON.stringify(d).slice(0, 400) : '')); } };
 const pausa = ms => new Promise(r => setTimeout(r, ms));
-async function espera(p, fn, arg, ms = 15000) { const fin = Date.now() + ms; while (Date.now() < fin) { if (await p.evaluate(fn, arg)) return true; await pausa(150); } return false; }
+/* Si la página se recarga mientras se pregunta (p. ej. la sección 9), se vuelve a preguntar */
+async function espera(p, fn, arg, ms = 15000) { const fin = Date.now() + ms; while (Date.now() < fin) { if (await p.evaluate(fn, arg).catch(() => false)) return true; await pausa(150); } return false; }
 
 /* El SQL del panel del instructor (supabase/esquema.sql) sobre el Supabase de mentira: roles, resúmenes, fichas con
    su código, quién está en cada una y códigos de instructor de un solo uso, con las mismas reglas de acceso que las
@@ -310,7 +311,7 @@ async function sinFallosAxe(p, nombre) {
   await T2.goto(URL + '#plan'); await T2.waitForSelector('#tu-cuenta');
   const subidasAntes = sp.panel.subidas.length;
   await T2.evaluate(s => localStorage.setItem('dojo-sesion', s), sesionEva);   // la otra pestaña entra con la cuenta de Eva
-  ok('la primera pestaña se recarga con la sesión nueva', await espera(T1, () => !window.__sinRecargar && !!document.querySelector('#perfil-nombre-visible')) && /Eva Luna/.test(await T1.locator('#perfil-nombre-visible').innerText()),
+  ok('la primera pestaña se recarga con la sesión nueva', await espera(T1, () => !window.__sinRecargar && /Eva Luna/.test(document.querySelector('#perfil-nombre-visible')?.innerText || '')),
     await T1.locator('#perfil-nombre-visible').innerText().catch(() => ''));
   await T1.getByRole('button', { name: 'Editar perfil' }).click(); await T1.fill('#perfil-nombre', 'Eva Cambiada'); await T1.getByRole('button', { name: 'Guardar' }).click();
   for (let k = 0; k < 40 && !/Eva Cambiada/.test(JSON.stringify(sp.progreso.get(eva) || {})); k++) await pausa(150);
