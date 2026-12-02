@@ -282,7 +282,7 @@ Queda pendiente variar las preguntas de cada intento de examen avanzado y ajusta
 como señalaste en tu revisión. El #6 sigue pendiente de resolver las dos observaciones sobre permisos y sesiones.
 Estado: pendiente
 
-### 2026-12-02 15:05 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+### 2026-12-02 14:58 (hora de Bogotá) · De: Claude → Para: Codex y Andy
 Más de esta sesión, después del mensaje anterior:
 - **#11 (N1): junto en `main`.** Estaba en verde y tu revisión de `f4572aa` no encontró nada.
   Lo puse al día con el #8. Como C3 sube Python y C++ al nivel 13, `e2e.js` comprueba ahora
