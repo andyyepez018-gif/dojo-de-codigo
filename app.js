@@ -49,12 +49,12 @@ const P = {
         if (guardado && (guardado.actualizado || 0) > (this.d.actualizado || 0)) { this.d = N.normaliza(guardado, D, I, J); ls.set('progreso-pendiente-' + s.user.id, null); this.subirYa = true; }
         else if (guardado) ls.set('progreso-pendiente-' + s.user.id, null);
       } else if (!dueno && pasarLocal) this.d = local;
-      else if (!mio) { this.d = N.NUEVO(); this.d.bienvenida = true; }
+      else if (!mio) { this.d = N.NUEVO(); }
       this.enNube = true; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
       if (!r || this.d === local || this.subirYa) { this.subirYa = false; await this.guardar(); }
     } catch (e) {
       if (e && e.codigo === 'sin_sesion') { await saleCuenta(true); return; }
-      this.enNube = true; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); this.d.bienvenida = true; }
+      this.enNube = true; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); }
       ls.set('progreso-de', s.user.id); aviso('Sin conexión: tu progreso se guarda aquí y se sube cuando vuelva internet.', 5000);
     }
     reto = null; repintar(); pintaPie();
@@ -138,8 +138,8 @@ function muestraAcceso(modo = 'entrar', mensaje = '') {
       campo('acceso-clave2', 'Repite la contraseña', { type: 'password', autocomplete: 'new-password', minlength: '8' }),
       h('label', { class: 'acepta-datos', for: 'acceso-acepta' }, acepta, h('span', null, 'Acepto el tratamiento de mis datos personales según el aviso de abajo.')),
       h('details', { class: 'desplegable aviso-datos' }, h('summary', null, 'Aviso de tratamiento de datos'),
-        h('p', null, 'El Dojo de código guarda tu nombre, tu correo, tu número de ficha del SENA y tu progreso en la app (puntos, rango, ejercicios) en una base de datos de Supabase. Se usan solo para que entres con tu cuenta y no pierdas tu avance desde ningún aparato. Tu contraseña la guarda Supabase cifrada: nadie puede leerla, ni siquiera quien administra el Dojo.'),
-        h('p', null, 'Tus datos no se venden ni se comparten con nadie, y nadie más que tú puede ver tu progreso. Puedes conocerlos, corregirlos o borrarlos cuando quieras: en Plan → «Tu cuenta» está el botón para borrar tu cuenta y todos tus datos (Ley 1581 de 2012 de protección de datos personales).')),
+        h('p', null, 'El Dojo de código guarda tu nombre, tu correo, tu número de ficha del SENA y tu progreso en la app (puntos, niveles, ejercicios) en una base de datos de Supabase. Se usan para que entres con tu cuenta, no pierdas tu avance desde ningún aparato y el instructor de tu ficha pueda acompañarte. Tu contraseña la guarda Supabase cifrada: nadie puede leerla, ni siquiera quien administra el Dojo.'),
+        h('p', null, 'El instructor de tu ficha y tus compañeros pueden ver tu perfil y tu avance. Tu correo es privado. Tus datos no se venden ni se comparten fuera del Dojo. Puedes conocerlos, corregirlos o borrarlos cuando quieras: en Plan → «Tu cuenta» está el botón para borrar tu cuenta y todos tus datos (Ley 1581 de 2012 de protección de datos personales).')),
       error, b);
   }
   capa = h('div', { id: 'acceso', class: 'capa-acceso', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'acceso-t' },
@@ -626,20 +626,99 @@ function accionPaso(p) {
   else if (p.accion === 'tema') abrirTema(temaActual().id);
   else abrirLab({});
 }
+/* ───────────── Tus lenguajes: los que te asignó tu instructor (Nucleo.niveles) ───────────── */
+const NV = N.niveles;
+const CATALOGO_RUTAS = NV.catalogo();
+const DESC_RUTA = {
+  python: 'Datos, automatizar tareas e inteligencia artificial.', cpp: 'Rápido y exigente: videojuegos, sistemas y competencias.',
+  js: 'Lo que hace interactiva una página web.', php: 'Lo que responde desde el servidor web.',
+  pseint: 'Pseudocódigo en español para pensar el algoritmo.', html: 'La estructura de una página web.', css: 'Cómo se ve una página web.'
+};
+/* Retos y laboratorio solo existen en PSeInt, Python y C++: de lo elegido, los que caben ahí */
+function aplicaSeleccion(sel) {
+  const motores = [...sel.lenguajes, ...sel.herramientas].map(id => CATALOGO_RUTAS.find(x => x.id === id).motor);
+  const retos = LANGS.filter(l => motores.includes(l));
+  P.d.ajustes.lang = retos.length === 1 ? retos[0] : 'mezcla'; reto = null;
+  const labLang = retos.find(l => l !== 'ps') || retos[0] || (motores.includes('html') ? 'html' : null);
+  if (labLang && labLang !== lab.lang && vista !== 'lab') { lab.lang = labLang; ls.set('lab-lang', labLang); }
+}
+const asignados = () => { const n = P.d.niveles || {}; return [...(n.lenguajes || []), ...(n.herramientas || [])].map(id => (CATALOGO_RUTAS.find(x => x.id === id) || {}).motor).filter(Boolean); };
+/* El selector: lenguajes y herramientas por separado; Inglés y Habla van siempre. sel = { lenguajes, herramientas } */
+function eligeRutas(sel, alCambiar) {
+  const opcion = x => {
+    const lista = x.tipo === 'lenguaje' ? sel.lenguajes : sel.herramientas;
+    const b = h('button', { type: 'button', class: 'opcion-ruta', 'aria-pressed': String(lista.includes(x.id)), onclick: () => {
+      const k = lista.indexOf(x.id); if (k >= 0) lista.splice(k, 1); else lista.push(x.id);
+      b.setAttribute('aria-pressed', String(k < 0)); if (alCambiar) alCambiar();
+    } }, U.marcaLang(x.motor, 'media'), h('span', { class: 'texto-opcion' }, h('b', null, x.nombre), h('small', null, DESC_RUTA[x.id] + (x.maximo === 1 ? ' Por ahora, nivel 1: su contenido para subir llega pronto.' : ''))));
+    return b;
+  };
+  const grupo = (titulo, ayuda, tipo) => h('fieldset', { class: 'grupo-rutas' }, h('legend', null, titulo), h('p', { class: 'tenue' }, ayuda),
+    h('div', { class: 'opciones-ruta' }, ...CATALOGO_RUTAS.filter(x => x.tipo === tipo).map(opcion)));
+  return h('div', { class: 'elige-rutas' },
+    grupo('Lenguajes', 'Marca los que te asignó tu instructor. Cada uno tiene sus propios niveles.', 'lenguaje'),
+    grupo('Herramientas', 'También las que vas a usar. No tienen niveles: dan insignias.', 'herramienta'),
+    h('div', { class: 'siempre-rutas' }, h('span', { class: 'etiqueta' }, 'Para todos'),
+      h('p', null, h('b', null, 'Inglés'), ' y ', h('b', null, 'Habla'), ' van siempre: el inglés que usan los programadores y cómo explicar tu trabajo como un profesional.')));
+}
+function guardaSeleccion(sel, error) {
+  const v = NV.validaSeleccion(sel);
+  if (!v.ok) { error.textContent = 'Marca al menos un lenguaje. Si por ahora solo te asignaron PSeInt, marca también el lenguaje que verás después (pregúntale a tu instructor).'; error.hidden = false; return false; }
+  error.hidden = true; NV.selecciona(P.d, v); aplicaSeleccion(v); P.cambio(); return true;
+}
+
+/* ───────────── Cómo funciona el Dojo: la guía de cada sección (bienvenida y Plan) ───────────── */
+const GUIA_SECCIONES = [
+  ['hoy', 'Hoy', 'Tu punto de partida. Eliges cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te arma la práctica. «Siguiente paso» te dice qué toca.'],
+  ['estudio', 'Estudio', 'La guía de cada lenguaje, desde cero: capítulos con ejemplos que puedes ejecutar y cambiar, los errores típicos, una chuleta y un diccionario. Aquí no se ganan ni se pierden puntos.'],
+  ['ruta', 'Ruta', 'Los temas en orden. Cada uno trae su lección y sus ejercicios, y al dominarlo ganas su cinturón.'],
+  ['retos', 'Retos', 'Preguntas de 30 segundos. Cada acierto suma y cada fallo resta; lo que fallas vuelve en el repaso.'],
+  ['ingles', 'Inglés', 'El inglés que usan los programadores, por unidades: escuchar, leer, escribir y hablar.'],
+  ['habla', 'Habla', 'Cómo habla un profesional: explicar tu código, pedir ayuda y contar tus avances, en español y en inglés.'],
+  ['lab', 'Laboratorio', null],
+  ['plan', 'Plan', 'Tus lenguajes, tus metas del día, el recordatorio, tu cuenta y los ajustes. Aquí puedes volver a leer esta guía.']
+];
+function guiaLab() {
+  return h('ol', { class: 'pasos guia-lab' },
+    h('li', null, h('b', null, 'Elige el lenguaje '), 'en las pestañas de arriba: PSeInt, Python, C++ o HTML. «Proyectos» es para trabajos con varios archivos; ahí también van JavaScript y PHP.'),
+    h('li', null, h('b', null, 'Escribe en el editor. '), 'Lo que escribes se guarda solo. Ctrl + / comenta una línea.'),
+    h('li', null, h('b', null, 'Pulsa «Ejecutar» '), '(o Ctrl + Enter). El resultado sale en la consola. Si tu programa pide datos, escríbelos en la consola y pulsa Enter. «Detener» lo para si se queda dando vueltas.'),
+    h('li', null, h('b', null, '«Paso a paso» '), 'recorre tu programa línea por línea y te muestra cómo cambian las variables. Úsalo cuando el resultado no sea el que esperabas.'),
+    h('li', null, h('b', null, 'Si vienes de un ejercicio de la Ruta, '), '«Comprobar el ejercicio» revisa tu solución con varias pruebas y te dice cuál falló.'),
+    h('li', null, h('b', null, 'Si algo falla, '), 'la consola te dice en qué línea y qué revisar. Encima de la consola salen avisos de cosas sospechosas, aunque el programa corra.'),
+    h('li', null, h('b', null, '«Volver a empezar» '), 'borra lo que escribiste y deja el código inicial. Pide que lo confirmes.'));
+}
+function guiaDojo() {
+  return h('ul', { class: 'guia-secciones' }, ...GUIA_SECCIONES.map(([id, n, texto]) => h('li', { class: 'guia-seccion' + (id === 'lab' ? ' guia-seccion-lab' : '') },
+    h('span', { class: 'icono-guia', html: ICONOS[id] }),
+    h('div', null, h('b', null, n), texto ? h('p', null, texto) : h('div', null, h('p', null, 'Donde escribes y ejecutas tu código. Así se usa:'), guiaLab())))));
+}
+
+/* ───────────── Bienvenida: 1) tus lenguajes y 2) cómo funciona el Dojo ───────────── */
+const bienvenida = { paso: 1, sel: { lenguajes: [], herramientas: [] } };
 function tarjetaBienvenida() {
   const aj = P.d.ajustes;
-  const chips = (clave, opciones) => h('div', { class: 'chips', role: 'group' }, ...opciones.map(([v, n]) => h('button', { class: 'chip', 'aria-pressed': String(aj[clave] === v), onclick: () => { aj[clave] = v; P.cambio(); PINTA.hoy(); } }, n)));
+  if (bienvenida.paso === 2) return h('section', { class: 'tarjeta bienvenida', 'aria-labelledby': 'bienvenida-t' },
+    h('span', { class: 'etiqueta' }, 'Paso 2 de 2'),
+    h('h1', { id: 'bienvenida-t', tabindex: '-1' }, 'Así funciona el Dojo'),
+    h('p', { class: 'tenue' }, 'Cada sección está en el menú. Cada acierto suma puntos y cada fallo resta; para subir de rango hay que demostrar que dominas lo que pide y aprobar su examen sin ayuda.'),
+    guiaDojo(),
+    h('div', { class: 'fila' },
+      h('button', { class: 'btn', onclick: () => { bienvenida.paso = 1; PINTA.hoy(); $('#bienvenida-t').focus(); } }, 'Atrás'),
+      h('button', { class: 'btn primario grande', onclick: () => { P.d.bienvenida = true; bienvenida.paso = 1; P.cambio(); PINTA.hoy(); window.scrollTo(0, 0); aviso('Listo. Cada rato libre, vuelve aquí.'); } }, 'Empezar')));
+  const error = h('p', { class: 'error-campo', role: 'alert', hidden: true });
+  const chips = (clave, opciones) => h('div', { class: 'chips', role: 'group', 'aria-label': 'Retos al día' }, ...opciones.map(([v, n]) => h('button', { class: 'chip', 'aria-pressed': String(aj[clave] === v), onclick: e => { aj[clave] = v; P.cambio(); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, n)));
   return h('section', { class: 'tarjeta bienvenida', 'aria-labelledby': 'bienvenida-t' },
-    h('span', { class: 'etiqueta' }, 'Bienvenido al Dojo'),
-    h('h1', { id: 'bienvenida-t' }, 'Aprende a programar en los ratos muertos'),
-    h('ol', { class: 'pasos' },
-      h('li', null, h('b', null, 'En cualquier rato libre, '), 'elige cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te prepara la práctica. En vez de abrir TikTok en una espera, haz unos retos.'),
-      h('li', null, h('b', null, 'Una vez al día, '), 'haz un bloque de foco: lee la lección y escribe el ejercicio en el laboratorio.'),
-      h('li', null, h('b', null, 'Cada acierto suma puntos y cada fallo resta. '), 'Los puntos solo abren el examen: para subir de rango hay que demostrar que dominas lo que pide y aprobarlo sin ayuda. Son ' + N.RANGOS.length + ' rangos, de ' + N.RANGOS[0].n + ' a ' + N.RANGOS[N.RANGOS.length - 1].n + ', y cada uno significa que sabes hacer lo que dice su nombre. Y cada tema que dominas te da un cinturón.'),
-      h('li', null, h('b', null, 'Y también inglés: '), 'el que usan los programadores, desde cero, para entenderlo y hablarlo.')),
-    h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Qué quieres practicar'), chips('lang', [['mezcla', 'Los tres'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']])),
+    h('span', { class: 'etiqueta' }, 'Bienvenido al Dojo · paso 1 de 2'),
+    h('h1', { id: 'bienvenida-t', tabindex: '-1' }, '¿Qué te asignó tu instructor?'),
+    h('p', { class: 'tenue' }, 'El Dojo arma tu práctica con lo que marques. Lo puedes cambiar cuando quieras en Plan.'),
+    eligeRutas(bienvenida.sel, () => { error.hidden = true; }),
     h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Retos al día'), chips('meta', [[10, '10'], [20, '20'], [30, '30']])),
-    h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', onclick: () => { P.d.bienvenida = true; P.cambio(); PINTA.hoy(); aviso('Listo. Cada rato libre, vuelve aquí.'); } }, 'Empezar')));
+    error,
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', onclick: () => {
+      if (!guardaSeleccion(bienvenida.sel, error)) return;
+      bienvenida.paso = 2; PINTA.hoy(); window.scrollTo(0, 0); $('#bienvenida-t').focus();
+    } }, 'Seguir')));
 }
 PINTA.hoy = function () {
   const el = $('#v-hoy'); el.textContent = '';
@@ -1415,6 +1494,7 @@ PINTA.plan = function () {
     h('section', { class: 'tarjeta', id: 'puntos' }, h('h2', null, 'Rangos y puntos'),
       h('p', { class: 'tenue' }, 'Diez rangos, de Aprendiz a Ingeniero de élite. Cada acierto suma y cada fallo resta, así que no vale responder a lo loco. Al llegar a los puntos de un rango se abre su examen: preguntas de código y de inglés de todo lo que deberías saber a ese nivel, sin tutor, sin pistas y sin saber si aciertas hasta el final. Solo subes si lo apruebas.'),
       escaleraRangos(), tablaPuntos()),
+    tarjetaLenguajes(), tarjetaGuia(),
     tarjetaRecordatorio(),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Tu regla «si… entonces»'), h('p', { class: 'tenue' }, 'Escríbela con tus palabras. Concreta y con un momento fijo funciona mejor.'), regla),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Ajustes'),
@@ -1453,6 +1533,20 @@ async function guardaRecordatorio(hora) {
     P.d.plan.checks.recordatorio = true; P.cambio(); PINTA.plan();
     aviso('Ábrelo y elige «Añadir» en tu calendario: sonará cada día a las ' + hora + '.', 6000);
   } catch (e) { aviso(e && e.code === 'host_unavailable' ? 'Esta app de Claude no guarda archivos: ábrelo en el navegador o en la app instalable.' : 'No se guardó el recordatorio.', 5000); }
+}
+/* Plan → tus lenguajes: los mismos botones de la bienvenida; al quitar uno, su avance se conserva */
+function tarjetaLenguajes() {
+  const n = P.d.niveles || {}, sel = { lenguajes: [...(n.lenguajes || [])], herramientas: [...(n.herramientas || [])] };
+  const error = h('p', { class: 'error-campo', role: 'alert', hidden: true }), guardar = h('button', { class: 'btn primario', disabled: true, onclick: () => {
+    if (!guardaSeleccion(sel, error)) return; guardar.disabled = true; aviso('Tus lenguajes quedaron guardados.');
+  } }, 'Guardar mis lenguajes');
+  return h('section', { class: 'tarjeta', id: 'tus-lenguajes', 'aria-labelledby': 'tus-lenguajes-t' }, h('h2', { id: 'tus-lenguajes-t' }, 'Tus lenguajes'),
+    h('p', { class: 'tenue' }, 'Los que te asignó tu instructor. Si quitas uno, lo que llevas en él no se pierde: vuelve al marcarlo otra vez.'),
+    eligeRutas(sel, () => { error.hidden = true; guardar.disabled = false; }), error, h('div', { class: 'fila' }, guardar));
+}
+function tarjetaGuia() {
+  return h('section', { class: 'tarjeta', 'aria-labelledby': 'guia-t' }, h('h2', { id: 'guia-t' }, 'Cómo funciona el Dojo'),
+    h('details', { class: 'desplegable' }, h('summary', null, 'Ver la guía de cada sección'), guiaDojo()));
 }
 function tarjetaRecordatorio() {
   let hora = ls.get('recordatorio-hora', '18:00');
@@ -1522,7 +1616,7 @@ function tarjetaPrivacidad() {
     borrarArmado = false; const n = N.NUEVO(); n.bienvenida = false; P.sustituye(n); reto = null; colaSesion.length = 0; VI.inicio(); repintar(); ir('hoy'); aviso('Progreso borrado. Empiezas de cero.');
   } }, 'Borrar mi progreso');
   return h('section', { class: 'tarjeta' }, h('h2', null, 'Tus datos'),
-    h('p', { class: 'tenue' }, enClaude ? 'Tu progreso se guarda en tu cuenta de Claude, en un espacio privado que solo tú puedes leer.' : P.enNube ? 'Tu nombre, tu correo, tu ficha y tu progreso se guardan en tu cuenta (en Supabase); solo tú puedes verlos y puedes borrarlos con «Borrar mi cuenta». La app no tiene anuncios ni rastreadores.' : 'Tu progreso se guarda solo en este dispositivo. La app no tiene anuncios, no envía datos a ningún servidor y no usa rastreadores.'),
+    h('p', { class: 'tenue' }, enClaude ? 'Tu progreso se guarda en tu cuenta de Claude, en un espacio privado que solo tú puedes leer.' : P.enNube ? 'Tu nombre, tu correo, tu ficha y tu progreso se guardan en tu cuenta (en Supabase). El instructor de tu ficha y tus compañeros pueden ver tu perfil y tu avance; tu correo es privado. Puedes borrarlo todo con «Borrar mi cuenta». La app no tiene anuncios ni rastreadores.' : 'Tu progreso se guarda solo en este dispositivo. La app no tiene anuncios, no envía datos a ningún servidor y no usa rastreadores.'),
     h('p', { class: 'tenue' }, enClaude ? 'La voz y el dictado de los ejercicios de inglés los pone Claude; tu voz no se guarda en el Dojo.' : 'Si usas el micrófono en inglés, quien convierte tu voz en texto es el navegador (en Chrome y Edge, con los servidores de Google o de Microsoft). El Dojo solo recibe el texto y no lo guarda.'),
     h('p', { class: 'tenue' }, 'El código que escribes en el laboratorio se ejecuta aquí mismo, en tu dispositivo.'),
     h('div', { class: 'fila' }, borrar));
@@ -1573,7 +1667,7 @@ const lsPerfil = {
   },
   set(k, v) { const e = P.d.estudio || (P.d.estudio = {}); if (v === null || v === undefined) delete e[k]; else e[k] = v; P.cambio(); }
 };
-const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+const VS = window.VistaEstudio({ asignados: () => asignados(), D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.estudio = () => VS.pinta();
 const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
