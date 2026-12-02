@@ -283,7 +283,7 @@ El instructor usará la app desde el jueves 3-12-2026.
 
 ### Decisiones abiertas del panel del instructor (Andy las va pensando; no se construye nada hasta decidirlas)
 
-1. **Aviso de datos.** Hoy dice «nadie más que tú puede ver tu progreso». Opciones: interruptor por alumno
+1. **Aviso de datos — DECIDIDO (1-12-2026): se cambia el texto** (instructor y compañeros de la ficha ven perfil y avance; el correo no; nadie ha usado la app, así que no hay que pedir nueva aceptación). Antes decía «nadie más que tú puede ver tu progreso». Opciones: interruptor por alumno
    (cada uno elige si comparte), aviso nuevo que todos vuelven a aceptar, o solo cambiar el texto (los ya
    registrados aceptaron otra cosa).
 2. **Cómo alguien se vuelve instructor.** Andy lo da de alta con una línea SQL en Supabase, o un código
