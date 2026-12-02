@@ -732,8 +732,11 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('y se guarda en el progreso', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return (d.niveles.rutas.python.pagos['2'] || []).length === 1; }));
     ok('JavaScript (con el contenido de los niveles 2 a 5) enseña lo que le falta', /JavaScript[\s\S]*Para el nivel 2 · Iniciado[\s\S]*faltan 3 temas/.test(tx), tx);
     await p.locator('#niveles-lenguaje summary', { hasText: 'Los 13 niveles de Python' }).click();
-    ok('la escalera del lenguaje: 13 niveles, el actual marcado y los que aún no tienen contenido', await p.locator('#niveles-lenguaje .escalera-lenguaje').first().locator('li').count() === 13
-      && await p.locator('#niveles-lenguaje .escalera-lenguaje li[aria-current="step"]').first().innerText().then(t => /Aprendiz/.test(t)) && /todavía no disponible/.test(await p.locator('#niveles-lenguaje .escalera-lenguaje').first().innerText()));
+    await p.locator('#niveles-lenguaje summary', { hasText: 'Los 13 niveles de JavaScript' }).click();
+    const escaleras = p.locator('#niveles-lenguaje .escalera-lenguaje');
+    ok('la escalera del lenguaje: 13 niveles, el actual marcado y los que aún no tienen contenido (JavaScript llega al 5; Python, al 13)', await escaleras.first().locator('li').count() === 13
+      && await p.locator('#niveles-lenguaje .escalera-lenguaje li[aria-current="step"]').first().innerText().then(t => /Aprendiz/.test(t))
+      && !/todavía no disponible/.test(await escaleras.first().innerText()) && (await escaleras.nth(1).innerText()).split('todavía no disponible').length - 1 === 8);
     await p.getByRole('button', { name: 'Practicar en Python: Variables' }).click(); await p.waitForSelector('.reto');
     const cabPy = await p.locator('.reto-cab').innerText();
     ok('el enlace de un tema lleva a practicarlo en ese lenguaje', /#retos$/.test(p.url()) && /Variables/.test(cabPy) && /Python/.test(cabPy) && /tu nivel de Python/.test(await p.locator('.foco-nivel').innerText()), cabPy);
@@ -823,12 +826,20 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
       ok(`${nombre} · y la respuesta contó para el día`, await p.evaluate(k => (JSON.parse(localStorage.getItem('dojo-progreso')).dias[k] || {}).retos === 1, Nm.hoyClave()));
       await c.close();
     }
-    // En el nivel más alto con contenido (Python 5, progreso real del núcleo), el siguiente sale como «todavía no disponible»
+    // En el nivel más alto con contenido (JavaScript 5, progreso real del núcleo), el siguiente sale como «todavía no disponible»
+    const js5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-js-nivel5.json'), 'utf8')); js5.bienvenida = true;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, js5));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const t5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'JavaScript' }).innerText();
+    ok('un nivel sin contenido sale como «todavía no disponible»', /Nivel 5/.test(t5) && /Nivel 6 · [^\n]+[\s\S]*Todavía no disponible/.test(t5), t5);
+    await c.close();
+    // Python 5 (con C3, el nivel 6 tiene contenido): enseña lo que falta para el 6; los grupos avanzados van sin enlace hasta N3
     const n5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')); n5.bienvenida = true;
     ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, n5));
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
-    const t5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
-    ok('un nivel sin contenido sale como «todavía no disponible»', /Nivel 5/.test(t5) && /Nivel 6 · [^\n]+[\s\S]*Todavía no disponible/.test(t5), t5);
+    const tp5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('Python 5 enseña lo que falta para el nivel 6, con sus grupos avanzados sin enlace', /Nivel 5/.test(tp5) && /Para el nivel 6/.test(tp5) && /faltan \d+ temas/.test(tp5) && !/Todavía no disponible: su contenido/.test(tp5)
+      && await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).getByRole('button', { name: /^Practicar en Python/ }).count() === 0, tp5);
     await c.close();
   }
 
