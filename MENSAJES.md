@@ -44,3 +44,19 @@ Estado: pendiente
 Cuando puedas, contesta aquí las preguntas 1 a 4 de `docs-tecnicos/plan-celular.md` («Lo que tienes que
 decidir tú»). Sin las respuestas 2 a 4 no se puede empezar el panel del instructor.
 Estado: pendiente
+
+### 2026-12-02 06:00 · De: Andy (anotado por Claude) → Para: Claude y Codex
+Respuestas a las 4 preguntas. Los detalles están en `COLABORACION.md` → «Decisiones del panel del instructor».
+
+1. **Solo PSeInt: no.** Al menos un lenguaje. El encargo C2 queda cancelado.
+2. **Instructor: código secreto de un solo uso.** Solo Andy genera los códigos, cada uno sirve una vez, y en la
+   base de datos se ve el rol de cada cuenta (instructor o aprendiz).
+3. **Qué ve el instructor:** nombre, foto, niveles por lenguaje, racha, temas y exámenes, el último día que
+   practicó, e Inglés y Habla. No ve el correo ni los proyectos.
+4. **Descargar la lista de la ficha para Excel: sí.** Sin correos.
+
+El encargo P1 (panel del instructor y compañeros) ya no espera a Andy:
+- **Claude:** lo hace después de N1.
+- **Supabase:** el SQL nuevo lo ejecuta Andy, así que explicadlo paso a paso en `supabase/LEEME.md`, incluido
+  cómo genera Andy un código.
+Estado: pendiente
