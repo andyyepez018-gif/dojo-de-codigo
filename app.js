@@ -910,11 +910,12 @@ function elegirSpec() {
   /* JavaScript y PHP: su parte de la mezcla son retos de salida para su nivel */
   /* Si se eligió un tema concreto («Qué practicar» o «Retos de este tema» en la Ruta), también para ellos */
   const temaElegido = !['auto', 'repaso', 'todo'].includes(aj.tema) && D.temas.some(t => t.id === aj.tema) ? aj.tema : null;
+  /* Los fallos vuelven «Otra vez» tres retos después (también los de JavaScript y PHP) */
+  const k = colaSesion.findIndex(x => x.tras >= 3);
+  if (!retoDirigido && k >= 0 && Math.random() < 0.6) { const x = colaSesion.splice(k, 1)[0]; return { tpl: x.tpl, lang: x.lang, tipo: x.tipo, seed: x.seed, marca: 'Otra vez' }; }
   if (web.length && (!langsOk.length || Math.random() < web.length / todos.length)) return specWeb(azar(web), temaElegido);
   if (retoDirigido && retoDirigido.pieza) { retoDirigido = null; return { pieza: true, tema: temaActual().id, marca: 'Los colores' }; }
   if (retoDirigido) { const r = retoDirigido; retoDirigido = null; return { tpl: r.tpl, lang: r.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Práctica dirigida' }; }
-  const k = colaSesion.findIndex(x => x.tras >= 3);
-  if (k >= 0 && Math.random() < 0.6) { const x = colaSesion.splice(k, 1)[0]; return { tpl: x.tpl, lang: x.lang, tipo: x.tipo, seed: x.seed, marca: 'Otra vez' }; }
   const pend = N.pendientes(P.d, D);
   if (aj.tema === 'repaso') {
     if (pend.length) { const x = pend[0]; return { tpl: x.tpl, lang: x.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Repaso' }; }

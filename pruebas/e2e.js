@@ -770,6 +770,18 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('con solo JavaScript elegido, los retos son de JavaScript', [...vistos].join() === 'JavaScript', [...vistos]);
     ok('y dejan muestras en su nivel', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).flat().length >= 4));
     await c.close();
+    // Con solo JavaScript, un reto fallado vuelve «Otra vez» unos retos después
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, soloJs));
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    let fallado = false, otraVez = false;
+    for (let i = 0; i < 30 && !otraVez; i++) {
+      if (fallado && /Otra vez/.test(await p.locator('.reto-cab').innerText())) { otraVez = true; break; }
+      await responderReto(p); await p.waitForSelector('.respuesta', { timeout: 30000 });
+      if (await p.locator('.respuesta.no').count()) fallado = true;
+      await p.locator('#siguiente').click(); await p.waitForSelector('.reto');
+    }
+    ok('con solo JavaScript, un reto fallado vuelve «Otra vez» unos retos después', fallado && otraVez);
+    await c.close();
     // Con solo JavaScript, un tema elegido en «Qué practicar» manda también en sus retos
     const temaJs = Dm.temas.find(t => t.id === 'operaciones');
     const soloJsTema = Nm.normaliza(null, Dm, Im, Jm); soloJsTema.bienvenida = true; Nm.niveles.selecciona(soloJsTema, { lenguajes: ['js'], herramientas: [] }); soloJsTema.ajustes.tema = temaJs.id;
