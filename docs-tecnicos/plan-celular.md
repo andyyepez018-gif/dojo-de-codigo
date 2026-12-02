@@ -54,6 +54,9 @@ Claude y Codex no se hablan directamente, pero sí comparten el repositorio:
 
 ## Lo que tienes que decidir tú
 
+> **Ya contestado el 2-12-2026.** Las respuestas están en `COLABORACION.md` → «Decisiones del panel
+> del instructor» y en `MENSAJES.md`.
+
 Responde dentro del encargo o escríbelo en `COLABORACION.md`.
 
 1. **¿Un aprendiz puede tener solo PSeInt?** Hoy la app exige al menos un lenguaje (Python, C++,
@@ -99,7 +102,7 @@ y en la simulación anti-farmeo, haz commit con docs/ y abre un pull request hac
 Deja en COLABORACION.md lo que hiciste y si Claude tiene que cambiar algo en pantallas.
 ```
 
-### C2. Codex: solo PSeInt (espera a Andy: solo si en la pregunta 1 elige «a»)
+### C2. Cancelado: Andy decidió que cada aprendiz marca al menos un lenguaje
 
 ```
 Lee AGENTS.md. Crea la rama solo-pseint desde main.
@@ -150,7 +153,7 @@ que no estén en español. No cambies nada: deja tus hallazgos como comentario e
 ordenados del más grave al menos grave.
 ```
 
-### P1. Panel del instructor y perfiles de compañeros (espera a Andy: preguntas 2 a 4)
+### P1. Panel del instructor y perfiles de compañeros (ya decidido: ver «Decisiones del panel del instructor» en COLABORACION.md)
 
 ```
 Lee CLAUDE.md y COLABORACION.md («Decisiones abiertas del panel del instructor» y mis respuestas).

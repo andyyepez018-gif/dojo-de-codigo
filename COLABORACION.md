@@ -281,7 +281,32 @@ El instructor usará la app desde el jueves 3-12-2026.
 - [ ] Panel del instructor: avance de su ficha (rango, racha, temas, exámenes por alumno), con un rol de instructor en Supabase; cada alumno sigue viendo solo lo suyo.
 - [ ] Guía de una página para instructor y alumnos.
 
-### Decisiones abiertas del panel del instructor (Andy las va pensando; no se construye nada hasta decidirlas)
+### Decisiones del panel del instructor
+
+**Decidido por Andy el 2-12-2026:**
+
+1. **Solo PSeInt: no.** Cada aprendiz marca al menos un lenguaje (Python, C++, JavaScript o PHP). Queda como
+   está y el encargo C2 se cancela.
+2. **Cómo alguien se vuelve instructor: con un código secreto de un solo uso.**
+   - Solo Andy puede generar códigos.
+   - Cada código sirve una vez: al usarlo, esa cuenta queda como instructor y el código deja de valer.
+   - En la base de datos se ve quién es instructor y quién aprendiz: un campo de rol en `perfiles`, que Andy
+     puede consultar en Supabase.
+3. **Qué ve el instructor de cada aprendiz:**
+   - nombre y foto;
+   - niveles por lenguaje;
+   - racha;
+   - temas y exámenes;
+   - **último día que practicó**;
+   - **Inglés y Habla** (unidades y bloques dominados).
+
+   **No ve** el correo ni los proyectos del laboratorio.
+4. **Descargar la lista de la ficha para Excel: sí.**
+   - Un botón «Descargar lista» baja un CSV que Excel abre bien (UTF-8 con BOM y separador «;»).
+   - Trae nombres y avance, nunca correos.
+
+Lo que había antes de decidir:
+
 
 1. **Aviso de datos — DECIDIDO (1-12-2026): se cambia el texto** (instructor y compañeros de la ficha ven perfil y avance; el correo no; nadie ha usado la app, así que no hay que pedir nueva aceptación). Antes decía «nadie más que tú puede ver tu progreso». Opciones: interruptor por alumno
    (cada uno elige si comparte), aviso nuevo que todos vuelven a aceptar, o solo cambiar el texto (los ya
