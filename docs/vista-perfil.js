@@ -154,15 +154,18 @@ raiz.VistaFicha = function (ctx) {
     };
   }
   /* Tras guardar el progreso en la cuenta: sube el resumen si cambió (sin molestar si falla). El resumen se calcula
-     y se sube para la cuenta que había al empezar: si mientras tanto se cambió de cuenta, no se sube. */
+     y se sube para la cuenta que había al empezar: si mientras tanto se cambió de cuenta, no se sube. Tampoco si el
+     progreso de esta pestaña es de otra cuenta que la sesión abierta (otra pestaña entró con otra cuenta). */
+  const deEsta = () => (ctx.dueno ? ctx.dueno() : yo()) || '';
   async function publica() {
     if (!hay() || st.sinPanel) return;
     if (st.publicando) { st.otraVez = true; return; }
     st.publicando = true;
     const de = yo(), g = st.gen, d = P.d;
+    if (!de || de !== deEsta()) { st.publicando = false; return; }
     try {
       const r = await resumen(d), txt = JSON.stringify(r);
-      if (g === st.gen && de === yo() && txt !== st.publicado) { await cuenta.guardaResumen(r, de); if (g === st.gen) st.publicado = txt; }
+      if (g === st.gen && de === yo() && de === deEsta() && txt !== st.publicado) { await cuenta.guardaResumen(r, de); if (g === st.gen) st.publicado = txt; }
     } catch (e) { if (e && e.codigo === 'sin_tabla' && g === st.gen) st.sinPanel = true; }
     finally { st.publicando = false; if (st.otraVez) { st.otraVez = false; publica(); } }
   }

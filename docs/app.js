@@ -15,6 +15,7 @@ document.documentElement.lang = 'es';
 /* ───────────── Progreso: en la cuenta (versión de Claude) o en este dispositivo ───────────── */
 const P = {
   d: N.normaliza(ls.get('progreso', null), D, I, J), ref: null, escribiendo: false, otraVez: false, t: null, enCuenta: false, enNube: false, pendiente: false,
+  de: null,   // la cuenta de la que es el progreso de esta pestaña (otra pestaña puede entrar con otra cuenta)
   async iniciar() {
     if (conCuentas) { if (C.sesion()) await this.cargaNube(); else muestraAcceso(); return; }
     try {
@@ -50,18 +51,21 @@ const P = {
         else if (guardado) ls.set('progreso-pendiente-' + s.user.id, null);
       } else if (!dueno && pasarLocal) this.d = local;
       else if (!mio) { this.d = N.NUEVO(); }
-      this.enNube = true; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
+      this.enNube = true; this.de = s.user.id; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
       VF.revisa();   // ¿hay panel de la ficha? ¿aprendiz o instructor?
       if (!r || this.d === local || this.subirYa) { this.subirYa = false; await this.guardar(); }
     } catch (e) {
       if (e && e.codigo === 'sin_sesion') { await saleCuenta(true); return; }
-      this.enNube = true; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); }
+      this.enNube = true; this.de = s.user.id; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); }
       ls.set('progreso-de', s.user.id); aviso('Sin conexión: tu progreso se guarda aquí y se sube cuando vuelva internet.', 5000);
     }
     reto = null; repintar(); pintaPie();
   },
+  /* ¿La sesión abierta es la dueña del progreso de esta pestaña? Si otra pestaña entró con otra cuenta, no se sube nada */
+  esMio() { const s = C.sesion(); return !!s && !!this.de && s.user.id === this.de; },
   async guardar() {
     if (this.enNube) {
+      if (!this.esMio()) { if (!C.sesion()) { await saleCuenta(true); } return; }
       if (this.escribiendo) { this.otraVez = true; return; }
       this.escribiendo = true;
       try { await C.guardaProgreso(JSON.parse(JSON.stringify(this.d))); this.pendiente = false; VF.publica(); }
@@ -83,13 +87,23 @@ const P = {
 window.addEventListener('storage', e => {
   if (e.key !== 'dojo-progreso' || !e.newValue) return;
   /* Con cuentas: solo si ese progreso es de la cuenta de esta pestaña (otra pestaña pudo entrar con otra cuenta) */
-  if (conCuentas) { const s = C.sesion(), de = ls.get('progreso-de', null); if (!s || de !== s.user.id) return; }
+  if (conCuentas) { const s = C.sesion(), de = ls.get('progreso-de', null); if (!s || de !== s.user.id || (P.de && P.de !== s.user.id)) return; }
   try {
     const otro = JSON.parse(e.newValue);
     if (!otro || !((otro.actualizado || 0) > (P.d.actualizado || 0))) return;
     P.d = N.normaliza(otro, D, I, J); clearTimeout(P.t); P.t = null;
     if (vista !== 'examen') { reto = null; repintar(); }
   } catch (x) { /* valor ilegible: se ignora */ }
+});
+/* Otra pestaña cerró la sesión o entró con otra cuenta: esta pestaña tiene el progreso de la cuenta anterior.
+   Lo no subido se guarda aparte para esa cuenta (se sube cuando vuelva a entrar) y la pestaña se recarga con la
+   sesión nueva, para no publicar nunca el progreso de una cuenta con la sesión de otra. */
+window.addEventListener('storage', e => {
+  if (!conCuentas || e.key !== 'dojo-sesion' || !P.de) return;
+  const s = C.sesion(); if (s && s.user.id === P.de) return;   // la misma cuenta (p. ej. renovó la sesión)
+  if (P.t || P.pendiente || P.escribiendo) ls.set('progreso-pendiente-' + P.de, P.d);
+  clearTimeout(P.t); P.t = null; P.de = null; P.enNube = false; VF.olvida();
+  location.reload();
 });
 /* Al volver internet, se sube lo que quedó pendiente */
 window.addEventListener('online', () => { if (P.pendiente) P.guardar(); });
@@ -182,7 +196,7 @@ async function saleCuenta(caducada) {
   /* Si la subida falló (sin conexión), lo no subido se guarda aparte para esa cuenta y se sube cuando vuelva a entrar */
   { const s = C.sesion(); if (s && P.pendiente) ls.set('progreso-pendiente-' + s.user.id, P.d); }
   await C.sale();
-  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta(); VF.olvida();
+  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.de = null; P.pendiente = false; VPF.olvidaCuenta(); VF.olvida();
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();
   muestraAcceso('entrar', caducada ? 'Tu sesión caducó: vuelve a entrar.' : '');
 }
@@ -1606,7 +1620,7 @@ function tarjetaCuenta() {
   const borrar = h('button', { class: 'btn peligro-suave', id: 'borrar-cuenta', onclick: async () => {
     if (!borrarCuentaArmado) { borrarCuentaArmado = true; borrar.textContent = 'Se borran tu cuenta, tus datos y tu progreso para siempre. Toca otra vez'; setTimeout(() => { if (borrar.isConnected) { borrarCuentaArmado = false; borrar.textContent = 'Borrar mi cuenta'; } }, 4000); return; }
     borrarCuentaArmado = false; borrar.disabled = true;
-    try { await C.borraCuenta(); VF.olvida(); ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.d = N.NUEVO(); repintar(); pintaPie(); muestraAcceso('registro', ''); aviso('Tu cuenta y todos tus datos se borraron.', 5000); }
+    try { await C.borraCuenta(); VF.olvida(); ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.de = null; P.d = N.NUEVO(); repintar(); pintaPie(); muestraAcceso('registro', ''); aviso('Tu cuenta y todos tus datos se borraron.', 5000); }
     catch (e) { borrar.disabled = false; aviso(e && e.message ? e.message : 'No se pudo borrar la cuenta.', 5000); }
   } }, 'Borrar mi cuenta');
   return h('section', { class: 'tarjeta', id: 'tu-cuenta' }, h('h2', null, 'Tu cuenta'),
@@ -1658,7 +1672,7 @@ function alLogro(x) {
 }
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
 /* Tu ficha: compañeros y panel del instructor (vista-perfil.js; solo con cuenta y con el SQL del panel en Supabase) */
-const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : null,
+const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : null, dueno: () => P.de,
   alCambiar: () => { if (vista === 'plan') PINTA.plan(); else if (vista === 'perfil') VPF.pinta(); else if (vista === 'ficha') VF.pinta(); } });
 PINTA.ficha = () => VF.pinta();
 /* Perfil (se entra tocando la foto) */

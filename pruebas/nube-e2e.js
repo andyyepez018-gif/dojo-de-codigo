@@ -294,6 +294,35 @@ async function sinFallosAxe(p, nombre) {
   await Ana.p.goto(URL + '#ficha'); await Ana.p.waitForSelector('#v-ficha .tarjeta');
   ok('y no quedan los compañeros de Ana: Dani tiene que entrar con el código', !/Beto/.test(await Ana.p.locator('#v-ficha').innerText()) && await Ana.p.locator('#codigo-ficha').count() === 1);
 
+  console.log('9. Dos pestañas: si en otra pestaña se entra con otra cuenta, esta no publica su progreso con la sesión nueva');
+  const beto = idDe('beto@correo.com'), T1 = Beto.p;
+  await T1.goto(URL + '#perfil'); await T1.waitForSelector('#perfil-nombre-visible');
+  await T1.getByRole('button', { name: 'Editar perfil' }).click(); await T1.fill('#perfil-nombre', 'Beto Secreto'); await T1.getByRole('button', { name: 'Guardar' }).click();
+  for (let k = 0; k < 40 && !/Beto Secreto/.test(JSON.stringify(sp.progreso.get(beto) || {})); k++) await pausa(150);
+  const [eligeB] = await Promise.all([T1.waitForEvent('filechooser'), T1.locator('.cambiar-foto').click()]);
+  await eligeB.setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png });
+  for (let k = 0; k < 40 && !((sp.panel.resumenes.get(beto) || {}).instructor || {}).foto; k++) await pausa(150);
+  ok('el progreso de Beto (con su nombre nuevo y su foto) está en su cuenta', /Beto Secreto/.test(JSON.stringify(sp.progreso.get(beto) || {})) && !!sp.panel.resumenes.get(beto).instructor.foto);
+  const Eva = await aparato(sp, conPanel); await registra(Eva.p, 'Eva Luna', 'eva@correo.com');
+  const eva = idDe('eva@correo.com'), sesionEva = await Eva.p.evaluate(() => localStorage.getItem('dojo-sesion'));
+  await T1.evaluate(() => { window.__sinRecargar = true; });
+  const T2 = await Beto.c.newPage(); T2.on('pageerror', e => errores.push(e.message));
+  await T2.goto(URL + '#plan'); await T2.waitForSelector('#tu-cuenta');
+  const subidasAntes = sp.panel.subidas.length;
+  await T2.evaluate(s => localStorage.setItem('dojo-sesion', s), sesionEva);   // la otra pestaña entra con la cuenta de Eva
+  ok('la primera pestaña se recarga con la sesión nueva', await espera(T1, () => !window.__sinRecargar && !!document.querySelector('#perfil-nombre-visible')) && /Eva Luna/.test(await T1.locator('#perfil-nombre-visible').innerText()),
+    await T1.locator('#perfil-nombre-visible').innerText().catch(() => ''));
+  await T1.getByRole('button', { name: 'Editar perfil' }).click(); await T1.fill('#perfil-nombre', 'Eva Cambiada'); await T1.getByRole('button', { name: 'Guardar' }).click();
+  for (let k = 0; k < 40 && !/Eva Cambiada/.test(JSON.stringify(sp.progreso.get(eva) || {})); k++) await pausa(150);
+  await pausa(1500);
+  ok('lo que se hace después en esa pestaña va a la cuenta de Eva, sin nada de Beto', /Eva Cambiada/.test(JSON.stringify(sp.progreso.get(eva) || {})) && !/Beto Secreto/.test(JSON.stringify(sp.progreso.get(eva) || {}))
+    && !((sp.progreso.get(eva) || {}).datos || {}).perfil?.foto);
+  const deEva = sp.panel.subidas.slice(subidasAntes).filter(x => x.yo === eva);
+  ok('el resumen de Eva se publica, sin el nombre ni la foto de Beto', /Eva Cambiada/.test(JSON.stringify(sp.panel.resumenes.get(eva) || {})) && !deEva.some(x => /Beto/.test(JSON.stringify(x.cuerpo)) || !!(x.cuerpo.instructor || {}).foto),
+    deEva.map(x => ({ nombre: (x.cuerpo.companeros || {}).nombre, foto: !!(x.cuerpo.instructor || {}).foto })));
+  ok('y la cuenta de Beto conserva su progreso', /Beto Secreto/.test(JSON.stringify(sp.progreso.get(beto) || {})) && !/Eva Cambiada/.test(JSON.stringify(sp.progreso.get(beto) || {})));
+  await T2.close();
+
   ok('sin errores de JavaScript', errores.length === 0, errores);
   console.log(`\n${bien} bien, ${mal} mal`); await b.close(); process.exit(mal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
