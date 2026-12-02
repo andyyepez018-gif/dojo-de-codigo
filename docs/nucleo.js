@@ -964,8 +964,22 @@ function anota(t, ok, clave) {
   if (claves.length > 10) { claves.shift(); t.ultimos.shift(); }
 }
 function registraReto(d, D, r) {
-  const ex0 = examenDisponible(d), antes = dominados(d, D), x = dia(d);
+  const web = r.lang === 'js' || r.lang === 'php';
+  if (web) {
+    const esReto = r.tipo === 'salida' && propias(D.porId, r.tpl) &&
+      D.porId[r.tpl].tema === r.tema && D.plantillasNivel(r.lang).includes(D.porId[r.tpl]);
+    const esEscritura = r.tipo === 'escribe' && tareaValida(r.tarea) &&
+      Escritos.porId[r.tarea].tema === r.tema && !!Escritos.porId[r.tarea].sol[r.lang];
+    if (typeof r.ok !== 'boolean' || (!esReto && !esEscritura)) {
+      return { cinturon: 0, metaCumplida: false, puntos: 0, cambio: null, combo: d.combo, tope: null };
+    }
+  }
+  const x = dia(d);
   x.retos++; if (r.ok) x.aciertos++;
+  const metaCumplida = x.retos === d.ajustes.meta;
+  // JavaScript y PHP comparten la actividad diaria. Sus niveles se acreditan con registraPractica.
+  if (web) return { cinturon: 0, metaCumplida, puntos: 0, cambio: null, combo: d.combo, tope: null };
+  const ex0 = examenDisponible(d), antes = dominados(d, D);
   const tpl = propias(D.porId, r.tpl) && D.porId[r.tpl].tema === r.tema && D.langsDe(D.porId[r.tpl]).includes(r.lang) ? r.tpl : null;
   const tarea = r.tipo === 'escribe' && tareaValida(r.tarea) && Escritos.porId[r.tarea].tema === r.tema && LANGS.includes(r.lang) ? r.tarea : null;
   const temaValido = D.temas.some(t => t.id === r.tema);
@@ -987,7 +1001,7 @@ function registraReto(d, D, r) {
   const item = tpl || (tarea ? 'escribe:' + tarea : r.tipo === 'pieza' && temaValido ? 'pieza:' + r.tema : null);
   const base = puntosRespuesta(d, 'codigo', item, r.ok, tarea && !escritoPrevio ? PUNTOS.escribe : r.tipo === 'completa' ? PUNTOS.completa : PUNTOS.reto,
     PUNTOS.retoFallo, repetido || escritoPrevio);
-  const ahora = dominados(d, D), cinturon = ahora > antes ? ahora : 0, metaCumplida = x.retos === d.ajustes.meta;
+  const ahora = dominados(d, D), cinturon = ahora > antes ? ahora : 0;
   const p = sumaPuntos(d, base + premio(d, 'codigo', r.tema, cinturon, PUNTOS.cinturon), 'codigo', ex0);
   return { cinturon, metaCumplida, puntos: p.delta, cambio: p.cambio, combo: d.combo, tope: p.tope };
 }
@@ -1239,7 +1253,11 @@ function proyectoNivel(n, id) {
 const motorNivel = id => REGISTRO_NIVELES.get(id)?.motor;
 const disponibleNivel = (id, n) => Number.isInteger(n) && n >= 1 && n <= REGISTRO_NIVELES.get(id)?.maximo;
 const temasNivel = (D, n) => D.temas.slice(0, RANGOS[n - 1].examen.temas);
-const tareaReservada = (tema, lang) => Escritos.tareas.find(t => t.tema === tema && t.sol[lang]);
+const tareasDelTema = (tema, lang) => Escritos.tareas.filter(t => t.tema === tema && t.sol[lang]);
+const tareaReservada = (tema, lang) => tareasDelTema(tema, lang)[0];
+function tareasPracticaNivel(id, tema) {
+  return disponibleNivel(id, 2) ? tareasDelTema(tema, motorNivel(id)).slice(1).map(t => t.id) : [];
+}
 function practicaValida(D, lang, tema, muestra) {
   if (typeof muestra?.ok !== 'boolean') return false;
   if (muestra.tipo === 'escribe') {
@@ -1698,7 +1716,7 @@ function perfilCompaneros(d) {
 
 const Nucleo = {
   niveles: { catalogo: catalogoNiveles, validaSeleccion, normaliza: normalizaNiveles, selecciona: seleccionaNiveles,
-    estado: estadoNivel, PUNTOS: PAGO_NIVEL, acredita: acreditaNivel, registraPractica: registraPracticaNivel,
+    estado: estadoNivel, PUNTOS: PAGO_NIVEL, acredita: acreditaNivel, tareasPractica: tareasPracticaNivel, registraPractica: registraPracticaNivel,
     practicaAvanzada, preguntaAvanzada, actividadExamenAvanzado, corrigeEscrituraAvanzada, consigna: consignaNivel, entrega: entregaNivel, planExamen: planExamenNivel, registraExamen: registraExamenNivel, repaso: repasoNivel,
     reglasInsignias, consignaPseint, acreditaInsignia, perfilCompaneros }, VERSION, LANGS, INTERVALOS, RANGOS, PUNTOS, hoyClave, sumaDias, diasAtras, NUEVO, normaliza, estadoTema, dominados, temaActual, racha, dia, leeDia,
   PASOS_PROYECTO, registraPaso, rangoDe, rangoActual, estadoExamen, planExamen, registraExamen, registraRepasoExamen, registraFallo, multaExamen, sumaPuntos,
