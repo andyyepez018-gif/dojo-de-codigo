@@ -61,5 +61,20 @@ for (const l of G.LANGS) {
   const sinAnidar = G.MATRIZ_EXTRA[0].sol.replace(/Si edades\[i,j\] < 13 Entonces[\s\S]*?FinSi\n            FinSi/, 'Escribir "adulto"');
   ok('extra: sin los condicionales, edades no pasa', !G.corrigeMatriz(G.MATRIZ_EXTRA[0], sinAnidar, Motor).ok);
   const ctxP = P.contexto(c); ok('el contexto para Claude lleva todo el capítulo y la rúbrica', /Matrices y condicionales/.test(ctxP) && /MOD/.test(ctxP) && /Resultado y funcionamiento/.test(ctxP) && ctxP.length < 9000, ctxP.length); }
+for (const lang of ['java', 'csharp', 'dart']) {
+  const guia = G.guias[lang];
+  ok(`${lang}: guía de lectura separada de los motores del laboratorio`,
+    G.LANGS_GUIAS.includes(lang) && !G.LANGS.includes(lang) && guia.ejecutable === false);
+  ok(`${lang}: cubre los mismos conceptos básicos que Python`,
+    JSON.stringify(guia.capitulos.map(c => c.id)) === JSON.stringify(G.guias.py.capitulos.slice(0, 12).map(c => c.id)));
+  for (const capitulo of guia.capitulos) {
+    const ejemplo = capitulo.secciones[0].ejemploEstatico;
+    ok(`${lang}/${capitulo.id}: código, entrada y salida de referencia sin botón de ejecución`,
+      ejemplo?.codigo && ejemplo.salida && ejemplo.ejecutable === false && Array.isArray(ejemplo.entradas) &&
+      capitulo.secciones.every(s => !s.ej));
+    ok(`${lang}/${capitulo.id}: diccionario, error frecuente y práctica de consola`,
+      capitulo.palabras.length >= 2 && capitulo.errores.length && capitulo.secciones[1].p[0]);
+  }
+}
 console.log(`Ejemplos ejecutados: ${ejemplos} · palabras explicadas: ${palabras}`);
 console.log(`${bien} bien, ${mal} mal`); process.exit(mal ? 1 : 0);
