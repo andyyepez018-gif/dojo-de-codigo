@@ -5,6 +5,8 @@ const URL_FALSA = 'https://prueba-dojo.supabase.co';
 const ANON = 'anon-de-prueba-' + 'x'.repeat(40);
 async function supabaseFalso(c, opciones = {}) {
   const sb = opciones.sb || { usuarios: new Map(), progreso: new Map(), proyectos: new Map(), sinTablaProyectos: !!opciones.sinTablaProyectos, tokens: new Map(), refrescos: new Map(), llamadas: [], caerRed: false, confirmar: !!opciones.confirmar };
+  /* Panel del instructor: rol de cada cuenta, códigos de un solo uso y fichas de cada instructor. «sinSqlPanel»: Andy aún no ejecutó el SQL nuevo */
+  sb.roles = sb.roles || new Map(); sb.codigos = sb.codigos || new Map(); sb.fichasInstructor = sb.fichasInstructor || new Map(); if (opciones.sinSqlPanel) sb.sinSqlPanel = true;
   sb.n = sb.n || 0;   // compartido si varios contextos (aparatos) usan el mismo backend
   const sesion = u => { const t = 'tok-' + (++sb.n), rt = 'ref-' + sb.n; sb.tokens.set(t, u.id); sb.refrescos.set(rt, u.id); return { access_token: t, refresh_token: rt, expires_in: 3600, token_type: 'bearer', user: { id: u.id, email: u.email, user_metadata: u.meta } }; };
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type, prefer', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' };
@@ -64,7 +66,29 @@ async function supabaseFalso(c, opciones = {}) {
         return json(route, 201);
       }
     }
-    if (ruta === '/rest/v1/perfiles') { const x = sb.usuarios.get(yo); return json(route, 200, [{ nombre: x.meta.nombre, ficha: x.meta.ficha, correo: x.email }]); }
+    if (ruta === '/rest/v1/perfiles') {
+      const x = sb.usuarios.get(yo);
+      if ((u.searchParams.get('select') || '').includes('rol')) return sb.sinSqlPanel ? json(route, 400, { code: '42703', message: 'column perfiles.rol does not exist' }) : json(route, 200, [{ rol: sb.roles.get(yo) || 'aprendiz' }]);
+      return json(route, 200, [{ nombre: x.meta.nombre, ficha: x.meta.ficha, correo: x.email }]);
+    }
+    /* Panel del instructor y compañeros: solo devuelven lo permitido (sin correo, sin proyectos) */
+    if (ruta.startsWith('/rest/v1/rpc/') && ['canjear_codigo_instructor', 'panel_instructor', 'mis_companeros'].includes(ruta.slice(13))) {
+      if (sb.sinSqlPanel) return json(route, 404, { code: 'PGRST202', message: 'Could not find the function' });
+      const filaDe = x => { const g = sb.progreso.get(x.id), d = (g && g.datos) || {}; return { id: x.id, nombre: x.meta.nombre, ficha: x.meta.ficha, datos: Object.fromEntries(['perfil', 'niveles', 'dias', 'examenes', 'ingles', 'jerga', 'ejercicios', 'web', 'puntos', 'logros'].filter(k => k in d).map(k => [k, d[k]])) }; };
+      const aprendices = () => [...sb.usuarios.values()].filter(x => (sb.roles.get(x.id) || 'aprendiz') === 'aprendiz');
+      if (ruta.endsWith('canjear_codigo_instructor')) {
+        const c = sb.codigos.get(String(cuerpo.p_codigo || '').trim().toUpperCase());
+        if (!c || c.usadoPor) return json(route, 400, { code: 'P0001', message: 'Código no válido o ya usado' });
+        c.usadoPor = yo; sb.roles.set(yo, 'instructor'); sb.fichasInstructor.set(yo, c.fichas.slice()); return json(route, 204);
+      }
+      if (ruta.endsWith('panel_instructor')) {
+        if (sb.roles.get(yo) !== 'instructor') return json(route, 403, { code: '42501', message: 'No eres instructor' });
+        const mias = sb.fichasInstructor.get(yo) || [];
+        return json(route, 200, aprendices().filter(x => mias.includes(x.meta.ficha)).map(filaDe));
+      }
+      const mi = sb.usuarios.get(yo);
+      return json(route, 200, aprendices().filter(x => x.meta.ficha === mi.meta.ficha && x.id !== yo).map(filaDe));
+    }
     if (ruta === '/rest/v1/rpc/borrar_mi_cuenta') { sb.usuarios.delete(yo); sb.progreso.delete(yo); for (const k of [...sb.proyectos.keys()]) if (k.startsWith(yo + '/')) sb.proyectos.delete(k); return json(route, 204); }
     return json(route, 404, { message: 'no existe ' + ruta });
   });

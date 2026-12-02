@@ -113,3 +113,108 @@ begin
 end $$;
 drop trigger if exists proyectos_limite on public.proyectos;
 create trigger proyectos_limite before insert on public.proyectos for each row execute function public.limite_proyectos();
+
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════
+-- Panel del instructor y compañeros de ficha (versión 2.2). Se puede ejecutar más de una vez.
+-- Mientras NO ejecutes esto, la app funciona igual: simplemente no muestra el panel ni la ficha.
+-- ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+-- ── Rol de cada cuenta: «aprendiz» (por defecto) o «instructor». Se ve en Table Editor → perfiles → rol ──
+alter table public.perfiles add column if not exists rol text not null default 'aprendiz';
+alter table public.perfiles drop constraint if exists perfiles_rol_valido;
+alter table public.perfiles add constraint perfiles_rol_valido check (rol in ('aprendiz', 'instructor'));
+-- Nadie puede cambiarse el rol desde la app: solo se puede cambiar nombre, ficha y aceptación de datos
+revoke update on public.perfiles from authenticated;
+grant update (nombre, ficha, acepta_datos) on public.perfiles to authenticated;
+
+-- ── Códigos de instructor (de un solo uso). Solo se manejan desde el SQL Editor: la app no los puede leer ──
+create table if not exists public.codigos_instructor (
+  codigo text primary key check (char_length(codigo) between 8 and 40),
+  fichas text[] not null check (cardinality(fichas) > 0),
+  creado timestamptz not null default now(),
+  usado_por uuid references auth.users (id) on delete set null,
+  usado_en timestamptz
+);
+alter table public.codigos_instructor enable row level security;
+revoke all on public.codigos_instructor from anon, authenticated;
+
+-- ── Fichas de cada instructor (se llenan solas al canjear el código) ──
+create table if not exists public.instructor_fichas (
+  usuario uuid not null references auth.users (id) on delete cascade,
+  ficha text not null check (ficha ~ '^[0-9]{4,10}$'),
+  primary key (usuario, ficha)
+);
+alter table public.instructor_fichas enable row level security;
+revoke all on public.instructor_fichas from anon;
+grant select on public.instructor_fichas to authenticated;
+drop policy if exists "fichas propias: ver" on public.instructor_fichas;
+create policy "fichas propias: ver" on public.instructor_fichas for select to authenticated using ((select auth.uid()) = usuario);
+
+-- ── Crear un código (SOLO Andy, en el SQL Editor):  select public.crear_codigo_instructor(array['2834567']);
+--    Devuelve el código (12 letras y números). Sirve una sola vez y da acceso a las fichas que pongas. ──
+create or replace function public.crear_codigo_instructor(p_fichas text[]) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v_codigo text;
+begin
+  v_codigo := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12));
+  insert into public.codigos_instructor (codigo, fichas) values (v_codigo, p_fichas);
+  return v_codigo;
+end $$;
+revoke all on function public.crear_codigo_instructor(text[]) from public, anon, authenticated;
+
+-- ── Canjear un código (lo hace la persona desde la app, en Plan) ──
+create or replace function public.canjear_codigo_instructor(p_codigo text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_fichas text[];
+begin
+  if auth.uid() is null then raise exception 'sin sesión'; end if;
+  update public.codigos_instructor set usado_por = auth.uid(), usado_en = now()
+   where codigo = upper(btrim(coalesce(p_codigo, ''))) and usado_en is null
+   returning fichas into v_fichas;
+  if v_fichas is null then raise exception 'Código no válido o ya usado' using errcode = 'P0001'; end if;
+  update public.perfiles set rol = 'instructor' where id = auth.uid();
+  insert into public.instructor_fichas (usuario, ficha) select auth.uid(), unnest(v_fichas) on conflict do nothing;
+end $$;
+revoke all on function public.canjear_codigo_instructor(text) from public, anon;
+grant execute on function public.canjear_codigo_instructor(text) to authenticated;
+
+-- ── Lo único del progreso que se comparte: nunca el correo ni los proyectos del laboratorio ──
+create or replace function public.resumen_progreso(d jsonb) returns jsonb
+language sql immutable set search_path = '' as $$
+  select jsonb_strip_nulls(jsonb_build_object('perfil', d -> 'perfil', 'niveles', d -> 'niveles', 'dias', d -> 'dias',
+    'examenes', d -> 'examenes', 'ingles', d -> 'ingles', 'jerga', d -> 'jerga', 'ejercicios', d -> 'ejercicios',
+    'web', d -> 'web', 'puntos', d -> 'puntos', 'logros', d -> 'logros'));
+$$;
+revoke all on function public.resumen_progreso(jsonb) from public, anon;
+grant execute on function public.resumen_progreso(jsonb) to authenticated;
+
+-- ── Panel del instructor: los aprendices de SUS fichas (quien no es instructor recibe un error) ──
+create or replace function public.panel_instructor() returns table (id uuid, nombre text, ficha text, datos jsonb)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.perfiles where perfiles.id = auth.uid() and rol = 'instructor') then
+    raise exception 'No eres instructor' using errcode = '42501';
+  end if;
+  return query
+    select p.id, p.nombre, p.ficha, public.resumen_progreso(coalesce(g.datos, '{}'::jsonb))
+      from public.perfiles p
+      join public.instructor_fichas f on f.ficha = p.ficha and f.usuario = auth.uid()
+      left join public.progreso g on g.id = p.id
+     where p.rol = 'aprendiz' and p.acepta_datos
+     order by p.ficha, p.nombre;
+end $$;
+revoke all on function public.panel_instructor() from public, anon;
+grant execute on function public.panel_instructor() to authenticated;
+
+-- ── Compañeros: los aprendices de TU ficha (sin ti). Sin correo, sin proyectos ──
+create or replace function public.mis_companeros() returns table (id uuid, nombre text, ficha text, datos jsonb)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.nombre, p.ficha, public.resumen_progreso(coalesce(g.datos, '{}'::jsonb))
+    from public.perfiles p
+    left join public.progreso g on g.id = p.id
+   where p.ficha = (select y.ficha from public.perfiles y where y.id = auth.uid())
+     and p.id <> auth.uid() and p.rol = 'aprendiz' and p.acepta_datos
+   order by p.nombre;
+$$;
+revoke all on function public.mis_companeros() from public, anon;
+grant execute on function public.mis_companeros() to authenticated;

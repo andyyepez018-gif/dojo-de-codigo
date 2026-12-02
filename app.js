@@ -181,7 +181,7 @@ async function saleCuenta(caducada) {
   /* Si la subida falló (sin conexión), lo no subido se guarda aparte para esa cuenta y se sube cuando vuelva a entrar */
   { const s = C.sesion(); if (s && P.pendiente) ls.set('progreso-pendiente-' + s.user.id, P.d); }
   await C.sale();
-  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta();
+  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta(); VPN.olvida();
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();
   muestraAcceso('entrar', caducada ? 'Tu sesión caducó: vuelve a entrar.' : '');
 }
@@ -390,14 +390,14 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'ficha' && v !== 'panel') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
   if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'ficha' ? 'Tu ficha' : v === 'panel' ? 'Panel del instructor' : 'Examen de ascenso');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -1506,7 +1506,7 @@ PINTA.plan = function () {
         selector('aj-tema-codigo', 'Colores del código', aj.temaCodigo, [['dojo', 'Los del Dojo'], ['vscode', 'Como VS Code (oscuro)']], v => { aj.temaCodigo = v; P.cambio(); aplicaTemaCodigo(); }),
         selector('aj-aspecto', 'Aspecto', aj.aspecto, [['sistema', 'Como el sistema'], ['claro', 'Claro'], ['oscuro', 'Oscuro']], v => { aj.aspecto = v; P.cambio(); U.aplicaAspecto(v); }),
         selector('aj-vibrar', 'Vibrar al responder', aj.vibrar ? 'si' : 'no', [['si', 'Sí'], ['no', 'No']], v => { aj.vibrar = v === 'si'; P.cambio(); U.vibra(18, aj.vibrar); }))),
-    tarjetaCuenta(), tarjetaApp(), tarjetaCopia(), tarjetaPrivacidad()));
+    tarjetaCuenta(), conCuentas && P.enNube && C.sesion() ? VPN.tarjetaPlan() : null, tarjetaApp(), tarjetaCopia(), tarjetaPrivacidad()));
 };
 /* ───────────── Recordatorio diario (un evento del calendario que se repite) e insignia del icono ───────────── */
 const dos = n => String(n).padStart(2, '0');
@@ -1656,6 +1656,9 @@ function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => VPF.pinta();
+const VPN = window.VistaPanel({ N, D, I, J, U, cuenta: conCuentas ? C : null, ir, aviso });
+PINTA.ficha = () => VPN.pintaFicha();
+PINTA.panel = () => VPN.pintaPanel();
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
 /* Lo de Estudio que antes solo vivía en el aparato ahora va en el perfil (d.estudio, se guarda en la cuenta).
    La primera vez que se lee una clave que aún está solo en el aparato, se pasa al perfil. */

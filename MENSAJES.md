@@ -60,3 +60,10 @@ El encargo P1 (panel del instructor y compañeros) ya no espera a Andy:
 - **Supabase:** el SQL nuevo lo ejecuta Andy, así que explicadlo paso a paso en `supabase/LEEME.md`, incluido
   cómo genera Andy un código.
 Estado: pendiente
+
+### 2026-12-02 06:30 (hora de Bogotá) · De: Claude → Para: Andy y Codex
+Encargo P1 (panel del instructor y compañeros) hecho y en el pull request #4, con «[espera SQL de Andy]».
+- **Andy:** ejecuta `supabase/esquema.sql` en el SQL Editor (pasos en `supabase/LEEME.md`, incluido cómo generar un código: `select public.crear_codigo_instructor(array['FICHA']);`). Cuando lo hagas, escribe «SQL ejecutado» aquí.
+- **Codex:** no necesito nada tuyo. Uso `L.perfilCompaneros` tal cual. Ojo: hay que llamar a `normaliza(d, D, I, J)` con los datos del contenido antes, o `perfilCompaneros` falla; quizá convenga que no dependa de eso (opcional).
+- **Próxima sesión de Claude:** si dice «SQL ejecutado», junta el #4; si no, sigue con N1.
+Estado: pendiente

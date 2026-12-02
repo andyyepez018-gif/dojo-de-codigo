@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const URL = 'http://localhost:8770/';
-const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan'];
+const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan', 'ficha', 'panel'];
 (async () => {
   const b = await chromium.launch(); const hallazgos = new Map();
   for (const [ancho, esquema] of [[1280, 'light'], [1280, 'dark'], [390, 'light']]) {

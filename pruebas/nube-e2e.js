@@ -71,6 +71,57 @@ async function espera(p, fn, arg, ms = 15000) { const fin = Date.now() + ms; whi
   await S.p.locator('.plantilla-ide', { hasText: 'Python' }).click(); await S.p.locator('.dialogo-ide input').fill('Local'); await S.p.locator('.dialogo-ide button[type=submit]').click(); await S.p.waitForSelector('.cm-editor');
   ok('avisa: solo en este aparato (falta preparar la cuenta)', await espera(S.p, () => /falta preparar la cuenta/.test(document.querySelector('#ide-estado')?.innerText || '')), await estado(S.p));
 
+  console.log('6. Panel del instructor y compañeros de ficha');
+  const fotoPx = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const sq = sb;   // la cuenta de Ana y de Bea ya existen en el Supabase de mentira; se añaden las de la ficha
+  const P1 = await aparato(null); const sb2 = P1.sb;
+  await registra(P1.p, 'Ana Pérez', 'ana@correo.com'); await P1.p.goto(URL + '#plan'); await pausa(500);
+  ok('sin instructor ni código, Ana ve «Ver mi ficha» y el formulario de código', await P1.p.locator('#ir-ficha').count() === 1 && await P1.p.locator('#codigo-instructor').count() === 1);
+  const idDe = correo => [...sb2.usuarios.values()].find(x => x.email === correo).id;
+  const B2 = await aparato(sb2); await registra(B2.p, 'Bea Ruiz', 'bea@correo.com');
+  const C2 = await aparato(sb2); await registra(C2.p, 'Profe Gómez', 'profe@correo.com');
+  const hoyK = new Date().toISOString().slice(0, 10), ayerK = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const dia = { retos: 12, aciertos: 10, foco: 0, esperas: 0, perdidas: 0, segEspera: 0, puntos: 20, ingles: 6, inglesOk: 5, jerga: 0, jergaOk: 0 };
+  sb2.progreso.set(idDe('bea@correo.com'), { datos: { perfil: { nombre: 'Bea R.', foto: fotoPx, bio: 'hola' }, dias: { [hoyK]: dia, [ayerK]: dia }, puntos: 40, proyectos: { secreto: 1 } }, actualizado: Date.now() });
+  sb2.usuarios.set('u-otra', { id: 'u-otra', email: 'otra@correo.com', password: 'x', meta: { nombre: 'De otra ficha', ficha: '9999999' }, confirmado: true });
+  sb2.progreso.set('u-otra', { datos: { puntos: 1 }, actualizado: 1 });
+  await A_pausa();
+  async function A_pausa() { await pausa(300); }
+  await P1.p.goto(URL + '#ficha'); await P1.p.waitForSelector('#ficha-lista .companero, #ficha-vacia', { timeout: 15000 }).catch(async e => { console.log('FICHA:', await P1.p.locator('#v-ficha').innerText()); throw e; });
+  const textoFicha = await P1.p.locator('#v-ficha').innerText();
+  ok('Ana ve a Bea en su ficha (con su nombre para mostrar)', /Bea R\./.test(textoFicha), textoFicha);
+  ok('no se ve a sí misma ni a otra ficha', !/Ana Pérez/.test(textoFicha) && !/De otra ficha/.test(textoFicha), textoFicha);
+  ok('no se ve ningún correo ni los proyectos', !/@/.test(textoFicha) && !/secreto/.test(textoFicha));
+  ok('la foto de Bea se muestra', await P1.p.locator('#ficha-lista .companero img').count() === 1);
+  ok('hay niveles de lenguajes y sin ranking', /nivel \d de \d/.test(textoFicha) && !/puesto|ranking|clasificaci[oó]n:/i.test(textoFicha));
+  ok('Ana, que no es instructora, no puede leer el panel (la base de datos lo niega)', await P1.p.evaluate(async () => { try { await window.Cuenta.panelInstructor(); return false; } catch (e) { return true; } }));
+  await C2.p.goto(URL + '#plan'); await C2.p.waitForSelector('#codigo-instructor', { state: 'attached' });
+  await C2.p.locator('#ficha-plan summary').click(); await C2.p.fill('#codigo-instructor', 'CODIGO-MALO-1'); await C2.p.click('#canjear-codigo');
+  ok('un código que no existe se rechaza', await espera(C2.p, () => /no es válido|ya se usó/.test(document.querySelector('#codigo-mensaje')?.innerText || '')));
+  sb2.codigos.set('ABCD1234EF56', { fichas: ['2834567'], usadoPor: null });
+  await C2.p.fill('#codigo-instructor', 'abcd1234ef56'); await C2.p.click('#canjear-codigo');
+  ok('el código bueno vuelve instructor a la cuenta', await C2.p.locator('#ir-panel').waitFor({ timeout: 8000 }).then(() => true, () => false) && sb2.roles.get(idDe('profe@correo.com')) === 'instructor');
+  ok('el código ya no sirve una segunda vez', await A_otro());
+  async function A_otro() { const r = await P1.p.evaluate(async () => { try { await window.Cuenta.canjeaCodigo('ABCD1234EF56'); return true; } catch (e) { return false; } }); return r === false; }
+  ok('el rol de Ana sigue siendo aprendiz', (sb2.roles.get(idDe('ana@correo.com')) || 'aprendiz') === 'aprendiz');
+  await C2.p.click('#ir-panel'); await C2.p.waitForSelector('#panel-lista .aprendiz-panel', { timeout: 15000 });
+  const textoPanel = await C2.p.locator('#v-panel').innerText();
+  ok('el panel muestra a Ana y a Bea de su ficha', /Ana Pérez/.test(textoPanel) && /Bea R\./.test(textoPanel), textoPanel);
+  ok('el panel no muestra al instructor ni a otra ficha', !/Profe/.test(textoPanel) && !/De otra ficha/.test(textoPanel));
+  ok('el panel dice racha y el último día que practicó', /2 días/.test(textoPanel) && /Último día que practicó/.test(textoPanel) && /Inglés/.test(textoPanel) && /Habla/.test(textoPanel));
+  ok('el panel no muestra correos ni proyectos', !/@/.test(textoPanel) && !/secreto/.test(textoPanel));
+  const [desc] = await Promise.all([C2.p.waitForEvent('download'), C2.p.click('#panel-descargar')]);
+  const csv = require('fs').readFileSync(await desc.path(), 'utf8');
+  ok('la lista es UTF-8 con BOM, separada por «;» y con los nombres', csv.charCodeAt(0) === 0xFEFF && csv.split('\r\n')[0].includes(';') && /Ana Pérez/.test(csv) && /Bea R\./.test(csv), csv.slice(0, 300));
+  ok('la lista no trae correos', !/@/.test(csv) && /\.csv$/.test(desc.suggestedFilename()));
+
+  console.log('7. Sin el SQL nuevo, la app no cambia y no muestra nada del panel');
+  const Q = await aparato(null, { sinSqlPanel: true });
+  await registra(Q.p, 'Dora Díaz', 'dora@correo.com'); await Q.p.goto(URL + '#plan'); await pausa(1200);
+  ok('Plan no muestra «Tu ficha» ni el código', await Q.p.locator('#ficha-plan section').count() === 0 && await Q.p.locator('#codigo-instructor').count() === 0);
+  await Q.p.goto(URL + '#ficha'); await pausa(1200);
+  ok('la pantalla «Tu ficha» avisa con calma, sin romperse', /todavía no está disponible/.test(await Q.p.locator('#v-ficha').innerText()));
+
   ok('sin errores de JavaScript', errores.length === 0, errores);
   console.log(`\n${bien} bien, ${mal} mal`); await b.close(); process.exit(mal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

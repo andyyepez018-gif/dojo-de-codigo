@@ -141,11 +141,32 @@ async function borraProyecto(id, cuando) {
   await pide('/rest/v1/proyectos?on_conflict=usuario,id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
     cuerpo: { usuario: s.user.id, id, nombre: 'borrado', datos: {}, modificado: Number(cuando) || Date.now(), borrado: true } }).catch(sinTabla);
 }
+/* ── Panel del instructor y compañeros (versión 2.2). Si Andy aún no ejecutó el SQL nuevo, todo esto da null/[]
+   y la app no muestra nada. ── */
+async function rol() {
+  const s = sesion(); if (!s) return null;
+  try { const f = await pide(`/rest/v1/perfiles?id=eq.${encodeURIComponent(s.user.id)}&select=rol`, { token: await token() }); return f && f[0] && (f[0].rol === 'instructor' || f[0].rol === 'aprendiz') ? f[0].rol : null; }
+  catch (e) { return null; }
+}
+async function canjeaCodigo(codigo) {
+  const c = String(codigo || '').trim();
+  if (c.length < 8) throw new ErrorCuenta('Escribe el código completo.', 'validacion');
+  try { await pide('/rest/v1/rpc/canjear_codigo_instructor', { metodo: 'POST', token: await token(), cuerpo: { p_codigo: c } }); }
+  catch (e) { if (e.codigo === 'P0001' || /no válido|ya usado/i.test(e.message || '')) e.message = 'Ese código no es válido o ya se usó.'; throw e; }
+}
+async function panelInstructor() {
+  const f = await pide('/rest/v1/rpc/panel_instructor', { metodo: 'POST', token: await token(), cuerpo: {} });
+  return Array.isArray(f) ? f : [];
+}
+async function companeros() {
+  try { const f = await pide('/rest/v1/rpc/mis_companeros', { metodo: 'POST', token: await token(), cuerpo: {} }); return Array.isArray(f) ? f : null; }
+  catch (e) { if (e.codigo === 'red' || e.codigo === 'sin_sesion') throw e; return null; }   // sin el SQL nuevo: null (la app no muestra la ficha)
+}
 async function borraCuenta() {
   await pide('/rest/v1/rpc/borrar_mi_cuenta', { metodo: 'POST', token: await token(), cuerpo: {} });
   guarda(CLAVE_SESION, null);
 }
 
-const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, validaRegistro, ErrorCuenta, MENSAJES };
+const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, rol, canjeaCodigo, panelInstructor, companeros, validaRegistro, ErrorCuenta, MENSAJES };
 if (typeof module !== 'undefined' && module.exports) module.exports = Cuenta; else raiz.Cuenta = Cuenta;
 })(typeof window !== 'undefined' ? window : globalThis);

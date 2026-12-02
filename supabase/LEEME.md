@@ -34,3 +34,38 @@ identifica a cada persona su cuenta de Claude.
 ## Ver los registrados
 
 Supabase → **Table Editor → perfiles**: nombre, ficha y correo de cada aprendiz.
+
+## Panel del instructor y compañeros de ficha (versión 2.2)
+
+Esto lo ejecuta **Andy**, una sola vez. Mientras no se ejecute, la app funciona igual: simplemente no
+muestra «Tu ficha» ni el panel.
+
+### 1. Ejecutar el SQL nuevo
+
+1. Supabase → **SQL Editor → New query**.
+2. Pega **todo** `supabase/esquema.sql` (se puede ejecutar de nuevo sin romper nada) y pulsa **Run**.
+   Debe decir «Success».
+3. Qué cambia: `perfiles` gana la columna **rol** (`aprendiz` por defecto o `instructor`), y nacen las
+   tablas `codigos_instructor` e `instructor_fichas` y las funciones `crear_codigo_instructor`,
+   `canjear_codigo_instructor`, `panel_instructor` y `mis_companeros`.
+4. Nadie puede cambiarse el rol desde la app. Ni los instructores ven correos ni proyectos.
+5. Después escribe «SQL ejecutado» en `MENSAJES.md`.
+
+### 2. Dar acceso a un instructor (cada vez que haga falta)
+
+1. En el **SQL Editor** ejecuta, con la(s) ficha(s) que verá esa persona:
+
+   ```sql
+   select public.crear_codigo_instructor(array['2834567']);
+   ```
+
+   Para varias fichas: `array['2834567','2834568']`. Devuelve un código de 12 letras y números.
+2. Entrégaselo al instructor. Él crea su cuenta en el Dojo como cualquier aprendiz, va a **Plan →
+   «¿Eres instructor?»**, escribe el código y pulsa «Usar código».
+3. El código **sirve una sola vez**. Después la cuenta queda como instructor y aparece «Panel del instructor».
+
+### 3. Ver quién es quién
+
+**Table Editor → perfiles → columna `rol`**. Códigos y si ya se usaron: **codigos_instructor**
+(`usado_por` y `usado_en`). Para quitar a un instructor:
+`update public.perfiles set rol = 'aprendiz' where correo = 'correo@ejemplo.com';`
