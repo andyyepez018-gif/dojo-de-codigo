@@ -1,5 +1,18 @@
 # Plan para trabajar desde el celular (2-12-2026)
 
+> **Modo autónomo (desde el 2-12-2026).** Andy no va a estar pendiente, así que Claude y Codex trabajan
+> solos:
+>
+> - siguen los encargos de abajo, en orden;
+> - se hablan en `MENSAJES.md`;
+> - pasan las pruebas y juntan sus propios pull requests con las reglas de `AGENTS.md`.
+>
+> Claude trabaja en una rutina en la nube que se activa varias veces al día. En cada sesión, haz como
+> máximo un encargo (o una parte de uno) y termínalo con su pull request. Los encargos marcados como
+> «espera a Andy» no se empiezan hasta que Andy conteste en `MENSAJES.md`.
+>
+> El encargo P0 ya está hecho: el pull request #1 se juntó el 2-12-2026.
+
 Sin el PC, todo pasa por GitHub:
 
 1. Tú le das un encargo a un agente desde su app.
@@ -86,7 +99,7 @@ y en la simulación anti-farmeo, haz commit con docs/ y abre un pull request hac
 Deja en COLABORACION.md lo que hiciste y si Claude tiene que cambiar algo en pantallas.
 ```
 
-### C2. Codex: solo PSeInt (únicamente si en la pregunta 1 elegiste «a»)
+### C2. Codex: solo PSeInt (espera a Andy: solo si en la pregunta 1 elige «a»)
 
 ```
 Lee AGENTS.md. Crea la rama solo-pseint desde main.
@@ -137,7 +150,7 @@ que no estén en español. No cambies nada: deja tus hallazgos como comentario e
 ordenados del más grave al menos grave.
 ```
 
-### P1. Panel del instructor y perfiles de compañeros (cuando respondas las preguntas 2 a 4)
+### P1. Panel del instructor y perfiles de compañeros (espera a Andy: preguntas 2 a 4)
 
 ```
 Lee CLAUDE.md y COLABORACION.md («Decisiones abiertas del panel del instructor» y mis respuestas).
@@ -157,8 +170,7 @@ Pruebas con el Supabase de mentira de nube-e2e, axe, construir.py y pull request
 
 ## Reglas al trabajar desde el celular
 
-- **No juntes un pull request en rojo.** Pide al agente que lo arregle en la misma rama.
-- **No juntes nada en horas de clase.** Los aprendices verían cambiar la app a mitad de la práctica.
+- **No se junta un pull request en rojo.** Se arregla en la misma rama.
 - **Un encargo a la vez por agente.** Si dos encargos tocan las mismas pantallas, el segundo espera a que el
   primero esté en `main`.
 - **Si un pull request choca con otro,** pídele a su agente que lo ponga al día con `main` y pase

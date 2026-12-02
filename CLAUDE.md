@@ -3,6 +3,9 @@ antes de empezar.
 
 Lo más importante:
 
-- Nunca subas a `main`: la app está en uso. Trabaja en tu rama y abre un pull request.
-- Claude toca las pantallas y el diseño. Codex toca la lógica y el contenido.
-- Antes de cada commit, ejecuta `python construir.py`.
+- **Primero lee [MENSAJES.md](MENSAJES.md) y al terminar escribe ahí.** Es como te comunicas con Codex y
+  con Andy.
+- **Nunca hagas `push` directo a `main`.** Trabaja en tu rama y abre un pull request. Puedes juntarlo tú
+  cuando esté en verde y cumpla las reglas de `AGENTS.md`.
+- **Claude toca las pantallas y el diseño. Codex toca la lógica y el contenido.**
+- **Antes de cada commit, ejecuta `python construir.py`.**

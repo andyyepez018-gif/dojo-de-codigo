@@ -7,8 +7,22 @@ mismas para los dos.
 
 - La app la usan aprendices del SENA desde el 3-12-2026.
 - `main` es lo publicado: GitHub Pages sirve `docs/` desde `main`.
-- **Nunca subas a `main`.** Trabaja en tu propia rama y abre un pull request hacia `main`. Solo Andy los
-  junta.
+- **Nunca hagas `push` directo a `main`.** Trabaja en tu propia rama y abre un pull request hacia `main`.
+- **Andy autoriza a Claude y a Codex a juntar (publicar) sus pull requests**, sin esperarlo, si se cumple
+  todo esto:
+  1. Todas las pruebas de GitHub Actions del pull request están en verde.
+  2. Ejecutaste `python construir.py` y `docs/` va en el commit.
+  3. Solo tocaste tus archivos (tabla de abajo).
+  4. No queda abierto otro pull request que toque los mismos archivos.
+
+  Si puedes, antes de juntar pide al otro que lo revise (por `MENSAJES.md` o mencionándolo en el pull
+  request). Si no contesta en tu siguiente sesión, junta igual.
+- Publicar no interrumpe a nadie: las apps instaladas muestran «Hay una versión nueva» y cada aprendiz
+  actualiza cuando quiere.
+- **Si después de juntar algo se rompe** (GitHub Actions en rojo en `main`, o un error que ves), revierte
+  ese pull request enseguida y explícalo en `MENSAJES.md`.
+- **Al empezar cada sesión, lee `MENSAJES.md`. Al terminar, escribe ahí.** Es como Claude y Codex se
+  comunican.
 - Escribe todo en español: textos de la app, commits, pull requests y documentos.
 
 ## Cada cambio
@@ -46,7 +60,8 @@ Supabase.
 
 | Documento | Qué tiene |
 |---|---|
-| `docs-tecnicos/plan-celular.md` | El plan de trabajo y los encargos pendientes |
+| `MENSAJES.md` | Los mensajes entre Claude, Codex y Andy. Léelo primero. |
+| `docs-tecnicos/plan-celular.md` | El plan de trabajo y los encargos pendientes, en orden |
 | `docs-tecnicos/rangos-personalizados.md` | El diseño de los niveles por lenguaje |
 | `docs-tecnicos/informe-niveles-para-interfaz.md` | La API de `Nucleo.niveles` |
 | `docs-tecnicos/diseno.md` | Tokens, componentes y reglas de navegación |
