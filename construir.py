@@ -11,8 +11,8 @@ import hashlib, json, re, shutil, subprocess, sys, pathlib
 
 raiz = pathlib.Path(__file__).parent
 docs = raiz / 'docs'
-SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'web.js', 'avanzado.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-avanzado.js', 'vista-estudio-web.js', 'vista-estudio.js', 'examen-extra.js', 'vista-perfil.js', 'vista-examen.js', 'app.js']
-PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'web', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo', 'ide', 'ejecutor-web', 'avanzado', 'niveles']
+SCRIPTS = ['motor.js', 'contenido.js', 'escribir.js', 'estudio.js', 'web.js', 'avanzado.js', 'personalizado.js', 'armar.js', 'ingles.js', 'habla.js', 'nucleo.js', 'cuenta.js', 'ui.js', 'ejecutor.js', 'trabajador.js', 'diagnostico-python.js', 'python-lab.js', 'trabajador-python.js', 'editor-lab.js', 'trabajador-web.js', 'ejecutor-web.js', 'ide.js', 'vista-proyectos.js', 'voz.js', 'vista-ingles.js', 'vista-habla.js', 'vista-avanzado.js', 'vista-estudio-web.js', 'vista-estudio.js', 'examen-extra.js', 'vista-perfil.js', 'vista-examen.js', 'app.js']
+PRUEBAS = ['motor', 'pseint', 'contenido', 'soluciones', 'escribir', 'estudio', 'web', 'armar', 'cuenta', 'ingles', 'habla', 'nucleo', 'ide', 'ejecutor-web', 'avanzado', 'niveles', 'python-lab', 'retos-cpython']
 
 if '--sin-pruebas' not in sys.argv:
     for p in PRUEBAS:

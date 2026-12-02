@@ -153,6 +153,13 @@ function editor({ valor, lang, alCambiar, alEjecutar, etiqueta, id }) {
   const mete = (txt, a, b, modo = 'end') => { ta.setRangeText(txt, a, b, modo); ta.dispatchEvent(new Event('input')); };
   ta.addEventListener('input', () => { marcada = 0; pinta(); alCambiar && alCambiar(ta.value); });
   ta.addEventListener('scroll', sincroniza);
+  /* Al pegar se conserva el código tal cual, salvo los caracteres invisibles que meten los chats y las páginas web
+     (espacio duro U+00A0, espacios de ancho cero): ningún lenguaje los acepta en el código y parecen espacios normales. */
+  ta.addEventListener('paste', e => {
+    const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (!t) return;
+    const limpio = t.replace(/\r\n?/g, '\n').replace(/[   ]/g, ' ').replace(/[​‌‍⁠﻿]/g, '');
+    if (limpio !== t) { e.preventDefault(); mete(limpio, ta.selectionStart, ta.selectionEnd); }
+  });
   ta.addEventListener('keydown', e => {
     const a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); alEjecutar && alEjecutar(); return; }

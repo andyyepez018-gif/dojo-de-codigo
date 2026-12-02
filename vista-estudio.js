@@ -411,11 +411,15 @@ raiz.VistaEstudio = function (ctx) {
     let ed = null;
     const datos = h('textarea', { class: 'campo mono', id: 'estudio-datos', rows: '3', placeholder: 'Datos que escribe el usuario, uno por línea', 'aria-label': 'Datos de entrada, uno por línea' });
     datos.value = ls.get(claveD, '') || ''; datos.addEventListener('input', () => ls.set(claveD, datos.value));
-    const ejecutar = () => {
+    const ejecutar = async () => {
       const codigo = ed.ta.value, entradas = datos.value.split('\n').filter(x => x !== '');
-      const r = ejecuta(codigo, entradas); consola.textContent = '';
+      /* Python: CPython real (python-lab.js); si no se puede cargar, el intérprete del Dojo */
+      let r = null;
+      if (st.lang === 'py' && raiz.PythonLab) { consola.textContent = ''; consola.append(h('span', { class: 'fin' }, 'Ejecutando con Python…')); r = await raiz.PythonLab.correr(codigo, entradas); if (r.error && r.error.clase === 'CargaFallida') r = null; }
+      if (!r) r = ejecuta(codigo, entradas);
+      consola.textContent = '';
       if (r.salida) consola.append(r.salida);
-      if (r.error) { consola.append(h('div', { class: 'err' }, `Error en la línea ${r.error.linea}: ${r.error.message}`)); if (r.error.linea) ed.marca(r.error.linea); }
+      if (r.error) { consola.append(h('div', { class: 'err' }, r.error.linea ? `Error en la línea ${r.error.linea}: ` : 'Error: ', r.error.message, r.error.pista ? h('div', { class: 'tenue' }, r.error.pista) : null)); if (r.error.linea) ed.marca(r.error.linea); }
       consola.append(h('div', { class: 'fin' }, '— fin del programa —'));
     };
     ed = U.editor({ id: 'estudio-editor', valor: ls.get(clave, null) || inicial, lang: st.lang, etiqueta: `Tu código en ${NL[st.lang]}`, alCambiar: v => ls.set(clave, v), alEjecutar: ejecutar });

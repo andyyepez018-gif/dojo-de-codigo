@@ -4,6 +4,8 @@
 (function () {
 'use strict';
 const D = window.Dojo, W = window.Escribir, M = window.Motor, N = window.Nucleo, U = window.UI, E = window.Ejecutor, I = window.Ingles, J = window.Habla, Voz = window.Voz;
+/* Python del Laboratorio: CPython real (python-lab.js). Si no se puede cargar, se usa el intérprete del Dojo avisándolo. */
+const PL = window.PythonLab, DP = window.DiagnosticoPython;
 const { $, h, ls, mmss, NL, aviso, bloqueCodigo, salidaBloque, cinturon, CINTURONES } = U;
 const LANGS = N.LANGS, VERSION = N.VERSION;
 const URL_APP = 'https://andyyepez018-gif.github.io/dojo-de-codigo/';
@@ -393,7 +395,7 @@ function mostrar(v, forzar) {
   if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
-  if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
+  if (vista === 'lab' && v !== 'lab') { pantallaCompleta(false); detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
@@ -853,6 +855,7 @@ function cuerpoReto() {
       codigoConMarca(r), opcionesTexto(r.opciones));
   } else if (r.tipo === 'escribe') {
     const t = r.tarea;
+    if (l === 'py' && PL && !respondido) PL.precargar();   // Python se carga mientras se escribe: Comprobar responde al momento
     partes.push(h('h2', null, `Escríbelo en ${NL[l]}`), h('p', { class: 'enunciado' }, t.enunciado),
       h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hoja en blanco: sin autocompletar ni pistas, como si lo escribieras en papel o en el bloc de notas. Se comprobará con varios datos distintos.' + (l === 'cpp' ? ' En C++ basta con lo de dentro de main.' : '')),
       hojaPapel('hoja-escribe', `Tu programa en ${NL[l]}`, respondido, () => compruebaEscrito(), l));
@@ -964,11 +967,16 @@ function compruebaLinea(valor) {
   resultadoEscrito = D.compruebaCompleta(reto, valor); resultadoEscrito.escrita = valor.trim();
   respondido = true; elegida = resultadoEscrito.ok ? 0 : 1; reto.correcta = 0; registra(resultadoEscrito.ok); PINTA.retos();
 }
-function compruebaEscrito() {
-  if (respondido || !reto) return;
+let corrigiendo = false;
+async function compruebaEscrito() {
+  if (respondido || !reto || corrigiendo) return;
   const codigo = escrito['hoja-escribe'] || '';
   if (!codigo.trim()) { aviso('Escribe tu programa primero.'); return; }
-  resultadoEscrito = W.corrige(codigo, reto.lang, reto.tarea.pruebas, D); resultadoEscrito.codigo = codigo;
+  const r0 = reto;
+  /* Python se corrige con CPython real: así un programa válido nunca se da por malo por un límite del Dojo */
+  let conCPython = null;
+  if (r0.lang === 'py' && PL) { corrigiendo = true; aviso('Comprobando con Python…', 2500); try { conCPython = await PL.compruebaPruebas(W.prepara(codigo, 'py', D), r0.tarea.pruebas); } finally { corrigiendo = false; } if (reto !== r0 || respondido) return; }
+  resultadoEscrito = conCPython ? { ok: conCPython.every(x => x.ok), resultados: conCPython } : W.corrige(codigo, reto.lang, reto.tarea.pruebas, D); resultadoEscrito.codigo = codigo;
   respondido = true; elegida = resultadoEscrito.ok ? 0 : 1; reto.correcta = 0; registra(resultadoEscrito.ok); PINTA.retos();
 }
 const listaPruebas = U.listaPruebas;
@@ -1152,13 +1160,45 @@ function abrirLab(o = {}) {
   if (vista === 'lab') PINTA.lab(); else ir('lab');
   if (o.traza) pasoAPaso(codigoInicial());   // el código pedido, no el que tuviera el editor antes
 }
+/* Colores ANSI (\x1b[31m…): el programa decide cómo se ve su salida; la consola no la cambia por su cuenta. */
+const ANSI_COLOR = ['negro', 'rojo', 'verde', 'amarillo', 'azul', 'magenta', 'cian', 'blanco'];
+function textoAnsi(s, claseBase) {
+  const frag = document.createDocumentFragment();
+  if (!s.includes('\x1b[')) { frag.append(claseBase ? h('span', { class: claseBase }, s) : document.createTextNode(s)); return frag; }
+  let estilo = {};
+  const re = /\x1b\[([\d;]*)m/g; let pos = 0, m;
+  const mete = t => { if (!t) return; const cl = [claseBase, estilo.fg && 'ansi-' + estilo.fg, estilo.bg && 'ansi-fondo-' + estilo.bg, estilo.negrita && 'ansi-negrita', estilo.subrayado && 'ansi-subrayado', estilo.tenue && 'ansi-tenue'].filter(Boolean).join(' '); frag.append(cl ? h('span', { class: cl }, t) : document.createTextNode(t)); };
+  while ((m = re.exec(s))) {
+    mete(s.slice(pos, m.index)); pos = re.lastIndex;
+    for (const c of (m[1] || '0').split(';').map(Number)) {
+      if (c === 0) estilo = {}; else if (c === 1) estilo.negrita = true; else if (c === 2) estilo.tenue = true; else if (c === 4) estilo.subrayado = true;
+      else if (c === 22) estilo.negrita = estilo.tenue = false; else if (c === 24) estilo.subrayado = false;
+      else if (c >= 30 && c <= 37) estilo.fg = ANSI_COLOR[c - 30]; else if (c >= 90 && c <= 97) estilo.fg = ANSI_COLOR[c - 90] + '-claro'; else if (c === 39) estilo.fg = null;
+      else if (c >= 40 && c <= 47) estilo.bg = ANSI_COLOR[c - 40]; else if (c === 49) estilo.bg = null;
+    }
+  }
+  mete(s.slice(pos).replace(/\x1b\[[\d;]*[A-Za-z]/g, ''));
+  return frag;
+}
 function pintaEventos(caja, eventos) {
   caja.textContent = '';
   for (const ev of eventos) {
     if (ev.t === 'borrar') { caja.textContent = ''; continue; }   // Borrar Pantalla
-    caja.append(ev.t === 'out' ? document.createTextNode(ev.s) : h('span', { class: 'in' }, ev.s + '\n'));
+    if (ev.t === 'out') caja.append(textoAnsi(ev.s));
+    else if (ev.t === 'err') caja.append(textoAnsi(ev.s, 'salida-err'));
+    else caja.append(h('span', { class: 'in' }, ev.s.endsWith('\n') ? ev.s : ev.s + '\n'));
   }
 }
+/* Un error explicado: de quién es, qué pasó, una pista y, aparte, el mensaje original de Python. */
+function cajaError(er) {
+  const delLab = er.deQuien === 'laboratorio';
+  return h('div', { class: 'err caja-error' + (delLab ? ' del-lab' : ''), role: 'alert' },
+    er.deQuien ? h('span', { class: 'insignia ' + (delLab ? 'ai' : 'mal'), style: 'margin-bottom:6px' }, delLab ? 'Límite del laboratorio: tu código puede estar bien' : er.tipo === 'sintaxis' ? 'Error de sintaxis' : er.tipo === 'entrada' ? 'Faltan datos' : er.tipo === 'recursos' ? 'El programa se pasó de recursos' : er.tipo === 'modulo-inexistente' ? 'Módulo que no existe' : 'Error al ejecutar') : null,
+    h('div', null, h('b', null, er.linea ? `Línea ${er.linea}${er.columna ? ', columna ' + er.columna : ''}: ` : delLab ? '' : 'Error: '), er.message),
+    er.pista ? h('div', { class: 'tenue', style: 'margin-top:4px' }, er.pista) : null,
+    er.original && er.original !== er.message ? h('details', { class: 'original' }, h('summary', null, 'Mensaje original de Python'), h('pre', { class: 'mono' }, er.detalle || er.original)) : null);
+}
+const usaCPython = () => lab.lang === 'py' && !!PL;
 function pintaAvisos() {
   const caja = $('#avisos-lab'); if (!caja) return; caja.textContent = '';
   for (const a of avisosRun) caja.append(h('div', { class: 'aviso-codigo', role: 'note' }, h('b', null, `Aviso, línea ${a.linea}: `), a.texto));
@@ -1168,14 +1208,19 @@ function botonesEjecucion() {
   const corre = !!(ejec && ejec.activo);
   b.textContent = corre ? 'Detener' : 'Ejecutar'; b.classList.toggle('peligro', corre);
 }
-function ejecutar() {
+function ejecutar(conMotorDojo) {
   if (ejec && ejec.activo) { ejec.detener(); return; }
   const caja = $('#consola'); if (!caja || !editor) return;
   editor.marca(0); caja.textContent = ''; caja.append(h('span', { class: 'fin' }, 'Ejecutando…'));
   consolaALaVista(caja);
   entradasRun = []; ultimoFallo = null; let eventos = [];
   const pinta = () => pintaEventos(caja, eventos);
-  ejec = E.ejecutar(editor.ta.value, lab.lang, {
+  const real = usaCPython() && conMotorDojo !== true;
+  const t0 = Date.now(); let lento = null;
+  estadoConsola('Ejecutando…', 'corre');
+  const callbacks = {
+    modo: inf => estadoConsola(`Python ${inf.version} (CPython) · ejecutando…`, 'corre'),
+    cargando: () => { estadoConsola('Preparando Python…', 'corre'); caja.textContent = ''; caja.append(h('span', { class: 'fin' }, 'Preparando Python 3 completo… La primera vez descarga unos 6 MB y tarda unos segundos; después funciona sin internet.')); },
     avisos: a => { avisosRun = a; pintaAvisos(); },
     salida: ev => { eventos = ev; pinta(); },
     pide: () => {
@@ -1185,15 +1230,39 @@ function ejecutar() {
       caja.append(inp, h('div', { class: 'fin' }, 'El programa espera un dato: escríbelo y pulsa Enter.'));
       setTimeout(() => inp.focus({ preventScroll: true }), 0);
     },
-    fin: () => { pinta(); caja.append(h('div', { class: 'fin' }, eventos.length ? '— fin del programa —' : '(El programa terminó sin mostrar nada.)')); lab.datos = entradasRun.join('\n'); terminaRun(); },
+    fin: () => { estadoConsola(`Terminó bien · ${((Date.now() - t0) / 1000).toFixed(1)} s`, 'bien'); pinta(); caja.append(h('div', { class: 'fin' }, (eventos.length ? '— fin del programa —' : '(El programa terminó sin mostrar nada.)') + (real ? ` · ${((Date.now() - t0) / 1000).toFixed(1)} s` : ''))); lab.datos = entradasRun.join('\n'); terminaRun(); },
     error: er => {
-      pinta(); ultimoFallo = { tipo: 'error', linea: er.linea, mensaje: er.message, pista: er.pista };
-      if (er.linea) editor.marca(er.linea);
-      caja.append(h('div', { class: 'err', role: 'alert' }, h('b', null, er.linea ? `Línea ${er.linea}: ` : 'Error: '), er.message, er.pista ? h('div', { class: 'tenue', style: 'margin-top:4px' }, er.pista) : null));
+      if (real && er.clase === 'CargaFallida') {   // sin Python completo: el intérprete del Dojo, dicho claramente
+        ejec = null; ejecutar(true);
+        const c = $('#consola'); if (c) c.prepend(h('div', { class: 'aviso-codigo', role: 'note' }, h('b', null, 'Python completo no se pudo cargar. '), 'Se usa el intérprete del Dojo, que entiende solo una parte de Python. Si algo válido no funciona, es un límite suyo, no tu error. ', er.pista || ''));
+        return;
+      }
+      estadoConsola(er.deQuien === 'laboratorio' ? 'Límite del laboratorio' : 'Terminó con un error', er.deQuien === 'laboratorio' ? 'aviso' : 'mal');
+      pinta(); ultimoFallo = { tipo: 'error', linea: er.linea, mensaje: er.message, pista: er.pista, contexto: real && DP ? DP.paraTutor(er) : null, delLab: er.deQuien === 'laboratorio' };
+      if (er.linea) { if (editor.marcaError) editor.marcaError(er); else editor.marca(er.linea); }
+      caja.append(cajaError(er));
       terminaRun();
     },
-    detenido: () => { pinta(); caja.append(h('div', { class: 'fin' }, '— detenido —')); terminaRun(); }
-  });
+    detenido: () => { estadoConsola('Detenido', 'aviso'); pinta(); caja.append(h('div', { class: 'fin' }, '— detenido —')); terminaRun(); }
+  };
+  if (real) {
+    callbacks.pide = () => {
+      estadoConsola('Esperando un dato: escríbelo y pulsa Enter', 'espera');
+      pinta();
+      const inp = h('input', { 'aria-label': 'Dato para el programa: escríbelo y pulsa Enter', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'send' });
+      inp.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); estadoConsola('Ejecutando…', 'corre'); entradasRun.push(inp.value); ejec.enviar(inp.value); }
+        else if ((e.key === 'd' || e.key === 'z') && e.ctrlKey && !inp.value) { e.preventDefault(); ejec.finEntrada && ejec.finEntrada(); }   // fin de la entrada (EOF)
+      });
+      caja.append(inp);
+      setTimeout(() => inp.focus({ preventScroll: true }), 0);
+    };
+    /* Un programa que no pide nada ni termina: se avisa sin cortarlo (puede ser un cálculo largo) */
+    lento = setTimeout(() => { if (ejec && ejec.activo && !ejec.esperando) { const c = $('#consola'); if (c && !c.querySelector('.aviso-lento')) c.append(h('div', { class: 'fin aviso-lento' }, 'Sigue ejecutándose… Si es un bucle que no termina, pulsa «Detener».')); } }, 8000);
+    ejec = PL.ejecutar(editor.ta.value, callbacks);
+  } else ejec = E.ejecutar(editor.ta.value, lab.lang, callbacks);
+  const fin0 = callbacks.fin, err0 = callbacks.error, det0 = callbacks.detenido;
+  callbacks.fin = x => { clearTimeout(lento); fin0(x); }; callbacks.error = x => { clearTimeout(lento); err0(x); }; callbacks.detenido = () => { clearTimeout(lento); det0(); };
   botonesEjecucion();
 }
 function terminaRun() { botonesEjecucion(); pintaPistaLab(); }
@@ -1204,10 +1273,12 @@ async function pasoAPaso(codigoPedido) {
   const lang = lab.lang;
   const entradas = lab.datos === '' ? [] : lab.datos.replace(/\n$/, '').split('\n');
   lab.modo = 'traza'; lab.traza = { cargando: true, codigo, lang }; if (vista === 'lab') PINTA.lab();
-  const r = await E.ejecutarConDatos(codigo, lang, entradas, { traza: true });
+  let r = lang === 'py' && PL ? await PL.ejecutarConDatos(codigo, entradas, { traza: true }) : null;
+  let conDojo = false;
+  if (!r || (r.error && r.error.clase === 'CargaFallida')) { conDojo = !!r; r = await E.ejecutarConDatos(codigo, lang, entradas, { traza: true }); }
   const salida = r.eventos.filter(ev => ev.t === 'out').map(ev => ev.s).join('');
   const usoDatos = r.eventos.some(ev => ev.t === 'in') || (r.error && /pidió un dato/.test(r.error.message));
-  lab.traza = { pasos: r.traza || [], salida, error: r.error, codigo, lang, usoDatos, cortada: (r.traza || []).length >= 3000 };
+  lab.traza = { pasos: r.traza || [], salida, error: r.error, codigo, lang, usoDatos, cortada: r.cortada || (r.traza || []).length >= 3000, conDojo };
   lab.paso = 0; if (vista === 'lab') PINTA.lab();
 }
 function vistaTraza() {
@@ -1247,12 +1318,15 @@ function vistaTraza() {
     h('section', { class: 'tarjeta traza' }, controles, rango, estado,
       h('div', { class: 'dos' }, h('div', { class: 'pila' }, codigo), h('div', { class: 'pila' }, h('span', { class: 'etiqueta' }, 'Variables'), vars,
         h('span', { class: 'etiqueta' }, 'Lo que se ha mostrado'), salidaBloque(T.salida.slice(p.desde || 0, p.salida)))),
-      T.cortada ? h('p', { class: 'tenue', style: 'font-size:13px' }, 'Solo se registran los primeros 3.000 pasos.') : null),
+      T.cortada ? h('p', { class: 'tenue', style: 'font-size:13px' }, 'Solo se registran los primeros 3.000 pasos.') : null,
+      T.conDojo ? h('p', { class: 'tenue', style: 'font-size:13px' }, 'Python completo no se pudo cargar: este paso a paso usa el intérprete del Dojo, que entiende solo una parte de Python.') : null),
     panelDatos];
 }
-function comprobar() {
+async function comprobar() {
   const x = D.ejercicioPorId(lab.ejercicio); if (!x || !editor) return;
-  resultados = D.compruebaEjercicio(editor.ta.value, lab.lang, x.ej.pruebas);
+  let conCPython = null;
+  if (usaCPython()) { const caja = $('#resultados'); if (caja) { caja.textContent = ''; caja.append(h('p', { class: 'tenue', role: 'status' }, 'Comprobando con Python…')); } conCPython = await PL.compruebaPruebas(editor.ta.value, x.ej.pruebas); }
+  resultados = conCPython || D.compruebaEjercicio(editor.ta.value, lab.lang, x.ej.pruebas);
   if (resultados.every(r => r.ok)) {
     const r = N.registraEjercicio(P.d, D, lab.ejercicio, lab.lang); trataPuntos(r, true); ultimoFallo = null;
     if (r.cinturon) U.celebra(r.cinturon, `Dominaste «${x.tema.titulo}» resolviendo su ejercicio: +${N.PUNTOS.ejercicio + N.PUNTOS.cinturon} puntos. Siguiente tema: «${temaActual().titulo}».`);
@@ -1282,12 +1356,24 @@ function pintaPistaLab() {
   const x = lab.ejercicio ? D.ejercicioPorId(lab.ejercicio) : null;
   caja.append(botonTutor(ultimoFallo ? 'Pedir una pista' : 'Que revise mi código', () => {
     let estado = 'El código funciona sin errores.';
-    if (ultimoFallo && ultimoFallo.tipo === 'error') estado = `Da un error en la línea ${ultimoFallo.linea}: ${ultimoFallo.mensaje}`;
+    if (ultimoFallo && ultimoFallo.tipo === 'error') estado = ultimoFallo.contexto || `Da un error en la línea ${ultimoFallo.linea}: ${ultimoFallo.mensaje}`;
     else if (ultimoFallo && ultimoFallo.tipo === 'prueba') estado = `Una prueba falla. ${ultimoFallo.entradas.length ? 'El usuario escribe: ' + ultimoFallo.entradas.join(', ') + '. ' : ''}Se esperaba:\n${ultimoFallo.esperado}\nY salió:\n${ultimoFallo.salida || '(nada)'}`;
-    return `${REGLAS_TUTOR}\n\n${x ? 'El ejercicio es:\n' + x.ej.enunciado + '\n\n' : ''}Lenguaje: ${NL[lab.lang]}\nSu código:\n${editor.ta.value}\n\nResultado: ${estado}\n\nDale UNA pista concreta, de 2 a 4 frases, para que encuentre el problema por sí mismo. No escribas el código resuelto ni la línea corregida completa. Si el código ya está bien, díselo y sugiere una mejora pequeña.`;
+    const motorUsado = usaCPython() ? 'Se ejecutó con CPython 3 real (Python completo, con su biblioteca estándar).' : lab.lang === 'py' || lab.lang === 'cpp' ? 'Se ejecutó con el intérprete educativo del Dojo, que entiende solo una parte del lenguaje: si un error parece ir contra código válido, dilo y no culpes al alumno.' : '';
+    const conLineas = editor.ta.value.split('\n').map((l, i) => `${String(i + 1).padStart(3)}| ${l}`).join('\n');
+    return `${REGLAS_TUTOR}\n\nReglas de honestidad: basa tu explicación en el resultado real que te doy; no inventes errores. Si el problema es un límite del laboratorio (no del código), dilo claramente. Las líneas van numeradas: usa esos números.\n\n${x ? 'El ejercicio es:\n' + x.ej.enunciado + '\n\n' : ''}Lenguaje: ${NL[lab.lang]}. ${motorUsado}\nSu código (con número de línea):\n${conLineas}\n\nResultado: ${estado}\n\nDale UNA pista concreta, de 2 a 4 frases, para que encuentre el problema por sí mismo. No escribas el código resuelto ni la línea corregida completa. Si el código ya está bien, díselo y sugiere una mejora pequeña.`;
   }));
 }
-let reinicioArmado = false;
+let reinicioArmado = false, labCompleto = false;
+/* Pantalla completa del laboratorio: el editor y la consola ocupan toda la ventana (Esc para salir) */
+function pantallaCompleta(forzar) {
+  labCompleto = forzar === undefined ? !labCompleto : forzar;
+  const c = $('#lab-caja'); if (c) c.classList.toggle('lab-completo', labCompleto);
+  document.body.classList.toggle('con-lab-completo', labCompleto);
+  const b = $('#lab-caja [aria-label="Pantalla completa"]'); if (b) b.setAttribute('aria-pressed', String(labCompleto));
+  if (editor && editor.foco) editor.foco();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && labCompleto && !e.defaultPrevented && !document.querySelector('.cm-tooltip-autocomplete, .cm-panel.cm-search')) pantallaCompleta(false); });
+function estadoConsola(texto, clase) { const e = $('#estado-consola'); if (e) { e.textContent = texto; e.className = 'estado-consola' + (clase ? ' ' + clase : ''); } }
 PINTA.lab = function () {
   const el = $('#v-lab'); reinicioArmado = false;
   const tabs = h('div', { class: 'chips pestanas-seccion', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'html', 'proyectos'].map(l => h('button', { class: 'chip' + (l === 'proyectos' ? ' chip-proyectos' : ''), role: 'tab', 'aria-selected': String(lab.lang === l), onclick: () => {
@@ -1315,26 +1401,55 @@ PINTA.lab = function () {
     : U.cabezaVista({ titulo: 'Laboratorio', marca: U.marcaLang(lab.lang, 'grande'),
       desc: `Escribe ${NL[lab.lang]} y ejecútalo aquí mismo, sin instalar nada. Con «Paso a paso» ves qué hace cada línea y cómo cambian las variables.`,
       extra: h('details', { class: 'que-entiende' }, h('summary', null, 'Qué entiende'),
-        h('p', { class: 'tenue' }, 'Variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'py' ? ', listas, diccionarios, conjuntos, excepciones, clases y herencia' : lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos' : '') + '. Para programas de varios archivos usa «Proyectos»' + (lab.lang === 'py' ? ', que también tiene Python completo (CPython).' : '.'))) });
+        lab.lang === 'py' && PL
+          ? h('div', { class: 'tenue' }, h('p', null, h('b', null, 'Python 3 completo (CPython). '), 'Todo el lenguaje y su biblioteca estándar: import de math, random, ast, operator, json, re, datetime…, comillas triples, *args, lambdas, clases, generadores, decoradores, excepciones y más. input() pide los datos en la consola.'),
+              h('p', null, h('b', null, 'Lo que no hay en el navegador: '), 'ventanas de escritorio (tkinter, turtle), procesos, red y bibliotecas externas que se instalan con pip (numpy, pygame…). Si usas algo de eso, el laboratorio te dirá que es un límite suyo, no un error tuyo.'),
+              h('p', null, 'La primera vez descarga Python (unos 6 MB); después funciona sin internet. Para varios archivos usa «Proyectos».'))
+          : h('p', { class: 'tenue' }, (lab.lang === 'cpp' ? 'C++ lo ejecuta el intérprete del Dojo (en el navegador no hay un compilador real): entiende ' : 'Entiende ') + 'variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos. Si algo válido no funciona, el laboratorio lo dirá como un límite suyo.' : '') + '. Para programas de varios archivos usa «Proyectos».')) });
   if (lab.modo === 'traza' && lab.traza) { el.append(h('div', { class: 'columna' }, tabs, cab, ...vistaTraza().filter(Boolean))); return; }
-  editor = U.editor({ valor: codigoInicial(), lang: lab.lang, alCambiar: v => ls.set('borrador-' + claveBorrador(), v), alEjecutar: ejecutar });
+  if (editor && editor.destruir) editor.destruir();
+  editor = (window.EditorLab ? window.EditorLab.crear : U.editor)({ valor: codigoInicial(), lang: lab.lang, alCambiar: v => ls.set('borrador-' + claveBorrador(), v), alEjecutar: ejecutar });
   const reiniciar = h('button', { class: 'btn plano', onclick: () => {
     if (!reinicioArmado) { reinicioArmado = true; reiniciar.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { if (reiniciar.isConnected) { reinicioArmado = false; reiniciar.textContent = 'Volver a empezar'; } }, 3000); return; }
     ls.set('borrador-' + claveBorrador(), null); if (lab.ejercicio && lab.ejercicio.endsWith('-1')) ls.set(`borrador-ej-${D.ejercicioPorId(lab.ejercicio).tema.id}-${lab.lang}`, null);
     resultados = null; ultimoFallo = null; PINTA.lab();
   } }, 'Volver a empezar');
+  const letra = d => { if (editor.letra) { const n = editor.letra(d); aviso(`Letra del código: ${n} px`, 1200); } };
+  const completa = h('button', { class: 'btn plano icono-lab', 'aria-label': 'Pantalla completa', title: 'Pantalla completa (Esc para salir)', 'aria-pressed': 'false', onclick: () => pantallaCompleta() }, '⛶');
   const acciones = h('div', { class: 'fila barra-editor' },
-    h('button', { class: 'btn primario', id: 'btn-ejecutar', onclick: ejecutar }, 'Ejecutar'),
+    h('button', { class: 'btn primario', id: 'btn-ejecutar', onclick: ejecutar, title: 'Ctrl + Enter' }, 'Ejecutar'),
     h('button', { class: 'btn', onclick: () => pasoAPaso(editor.ta.value) }, 'Paso a paso'),
     x ? h('button', { class: 'btn exito', onclick: comprobar }, 'Comprobar el ejercicio') : null,
-    reiniciar, h('span', { class: 'atajos' }, 'Ctrl + Enter ejecuta · Ctrl + / comenta'));
-  /* Editor arriba con su barra; la consola al lado en pantallas anchas y debajo en el móvil */
-  el.append(h('div', { class: 'columna' }, cab, tabs, h('div', { class: 'lab' },
-    h('div', { class: 'lab-editor' }, acciones, editor.el),
+    reiniciar,
+    h('span', { class: 'herramientas-lab' },
+      h('button', { class: 'btn plano icono-lab', 'aria-label': 'Letra más pequeña', title: 'Letra más pequeña (Ctrl + −)', onclick: () => letra(-1) }, 'A−'),
+      h('button', { class: 'btn plano icono-lab', 'aria-label': 'Letra más grande', title: 'Letra más grande (Ctrl + =)', onclick: () => letra(1) }, 'A+'),
+      completa),
+    h('span', { class: 'atajos' }, 'Ctrl + Enter ejecuta · Ctrl + F busca · Ctrl + / comenta'));
+  /* Cabecera de la consola: qué motor ejecuta, en qué estado está y herramientas (limpiar, copiar, guardar) */
+  const motorTexto = usaCPython() ? (PL.info.listo ? `Python ${PL.info.version} (CPython)` : 'Python 3 (CPython)') : lab.lang === 'cpp' ? 'C++ · intérprete del Dojo' : lab.lang === 'ps' ? 'PSeInt · intérprete del Dojo' : NL[lab.lang];
+  const textoConsola = () => { const c = $('#consola'); return c ? [...c.childNodes].filter(n => !(n.classList && (n.classList.contains('fin') || n.classList.contains('caja-error')))).map(n => n.textContent).join('') : ''; };
+  const cabConsola = h('div', { class: 'cab-consola' },
+    h('span', { class: 'etiqueta' }, 'Consola'), h('span', { class: 'estado-consola', id: 'estado-consola' }, motorTexto),
+    h('span', { class: 'herramientas-lab' },
+      h('button', { class: 'btn plano icono-lab', title: 'Limpiar la consola', 'aria-label': 'Limpiar la consola', onclick: () => { const c = $('#consola'); if (c && !(ejec && ejec.activo)) { c.textContent = ''; c.append(h('span', { class: 'fin' }, 'Consola limpia.')); } } }, 'Limpiar'),
+      h('button', { class: 'btn plano icono-lab', title: 'Copiar lo que mostró el programa', 'aria-label': 'Copiar la salida', onclick: async () => { const t = textoConsola(); if (!t) return aviso('La consola está vacía.'); aviso(await U.copia(t) ? 'Salida copiada.' : 'No se pudo copiar.'); } }, 'Copiar'),
+      h('button', { class: 'btn plano icono-lab', title: 'Guardar la salida en un archivo .txt', 'aria-label': 'Guardar la salida', onclick: () => { const t = textoConsola(); if (!t) return aviso('La consola está vacía.'); const a = h('a', { href: URL.createObjectURL(new Blob([t], { type: 'text/plain;charset=utf-8' })), download: 'salida.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } }, 'Guardar')));
+  /* Separador arrastrable entre el editor y la consola (pantallas anchas). Se recuerda. */
+  const separador = h('div', { class: 'separador-lab', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Arrastra para cambiar el ancho del editor y la consola', tabindex: '0' });
+  const labCaja = h('div', { class: 'lab' + (labCompleto ? ' lab-completo' : ''), id: 'lab-caja' },
+    h('div', { class: 'lab-editor' }, acciones, editor.el), separador,
     h('div', { class: 'lab-salida' }, h('div', { id: 'avisos-lab', class: 'pila' }),
-      h('span', { class: 'etiqueta' }, 'Consola'), h('div', { class: 'consola', id: 'consola', 'aria-live': 'polite' }, h('span', { class: 'fin' }, 'Pulsa «Ejecutar» para ver lo que hace tu programa.')),
-      h('div', { class: 'pruebas', id: 'resultados' }), h('div', { id: 'pista-lab' })))));
+      cabConsola, h('div', { class: 'consola', id: 'consola', 'aria-live': 'polite', role: 'log' }, h('span', { class: 'fin' }, 'Pulsa «Ejecutar» para ver lo que hace tu programa.')),
+      h('div', { class: 'pruebas', id: 'resultados' }), h('div', { id: 'pista-lab' })));
+  const reparto = Number(ls.get('lab-reparto', 0)); if (reparto >= 30 && reparto <= 75) labCaja.style.setProperty('--reparto', reparto + '%');
+  const mueve = xCliente => { const r = labCaja.getBoundingClientRect(); const pct = Math.max(30, Math.min(75, Math.round((xCliente - r.left) / r.width * 100))); labCaja.style.setProperty('--reparto', pct + '%'); ls.set('lab-reparto', pct); };
+  separador.addEventListener('pointerdown', e => { e.preventDefault(); separador.setPointerCapture(e.pointerId); const mv = ev => mueve(ev.clientX); const fin = () => { separador.removeEventListener('pointermove', mv); separador.removeEventListener('pointerup', fin); }; separador.addEventListener('pointermove', mv); separador.addEventListener('pointerup', fin); });
+  separador.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const r = labCaja.getBoundingClientRect(); const actual = parseFloat(getComputedStyle(labCaja).getPropertyValue('--reparto')) || 58; mueve(r.left + r.width * (actual + (e.key === 'ArrowRight' ? 3 : -3)) / 100); });
+  el.append(h('div', { class: 'columna' }, cab, tabs, labCaja));
+  completa.setAttribute('aria-pressed', String(labCompleto));
   pintaAvisos(); pintaResultados(); pintaPistaLab(); botonesEjecucion();
+  if (usaCPython()) PL.precargar();   // Python se va cargando mientras se escribe
 };
 document.addEventListener('keydown', e => {
   if (vista !== 'lab' || lab.modo !== 'traza' || !lab.traza || !lab.traza.pasos || e.target.closest('input, textarea, select')) return;

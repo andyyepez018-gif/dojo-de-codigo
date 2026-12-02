@@ -111,7 +111,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.fill('.consola input', 'Ana'); await p.press('.consola input', 'Enter');
   await p.locator('#consola', { hasText: /fin del programa/ }).waitFor({ timeout: 15000 });
   ok('programa con dato y diccionario', /0 Ana 1\n1 Ana 1/.test(await p.textContent('#consola')), await p.textContent('#consola'));
-  ok('el editor pinta colores', await p.locator('.editor .pintado .kw').count() > 0);
+  ok('el editor pinta colores', await p.locator('.editor .pintado .kw, .editor-lab .cm-content span[class]').count() > 0);
   await p.fill('#editor-codigo', 'i = 0\nwhile True:\n    i += 1\n');
   await p.click('#btn-ejecutar'); await pausa(400);
   ok('mientras corre, el botón dice Detener', (await p.textContent('#btn-ejecutar')) === 'Detener');
@@ -126,7 +126,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('aviso de «=» en el if', /Aviso, línea 6/.test(await p.textContent('#avisos-lab')), await p.textContent('#avisos-lab'));
   await p.fill('#editor-codigo', '#include <iostream>\nusing namespace std;\nint main() {\n    int x = 5\n    cout << x;\n}\n');
   await p.click('#btn-ejecutar'); await p.waitForSelector('#consola .err');
-  ok('error con su línea marcada en el editor', /Línea 4/.test(await p.textContent('#consola .err')) && await p.locator('.editor .numeros .err').textContent() === '4');
+  await pausa(300); ok('error con su línea marcada en el editor', /Línea 4/.test(await p.textContent('#consola .err')) && await p.locator('.editor-lab .cm-lintRange-error, .editor-lab .cm-lintRange-info').count() >= 1 && await p.evaluate(() => { const v = window.CM.EditorView.findFromDOM(document.querySelector('.editor-lab .cm-editor')); return v.state.doc.lineAt(v.state.selection.main.head).number; }) === 4);
   await p.screenshot({ path: path.join(CAPTURAS, '04-lab-error.png'), fullPage: true });
 
   // PSeInt completo en el laboratorio: Borrar Pantalla, Para Cada y el aviso del Para hacia atrás
@@ -145,11 +145,10 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   // en PSeInt los tipos también valen como nombre de variable: azul solo después de «Como»
   { const c = await p.evaluate(() => ['Definir numero Como Entero', 'Leer texto'].map(l => UI.piezas(l, 'ps').filter(x => x.t.trim()).map(x => x.c).join(' ')));
     ok('«numero» o «texto» como variable no salen como palabra clave', c[0] === 'kw var kw kw' && c[1] === 'kw var', c); }
-  // el cuadro crece con el código: la capa donde se escribe y la de colores nunca se separan
+  // editor CodeMirror: con 30 líneas se llega al final con Ctrl+Fin y la última línea queda a la vista
   await p.fill('#editor-codigo', Array.from({ length: 30 }, (_, i) => 'Escribir "línea ' + (i + 1) + '"').join('\n'));
-  await p.locator('#editor-codigo').press('Control+End'); await pausa(150);
-  { const m = await p.evaluate(() => { const ta = document.querySelector('#editor-codigo'), pre = ta.parentElement.querySelector('.pintado'); return { ta: ta.scrollTop, pre: pre.scrollTop, cabe: ta.clientHeight >= ta.scrollHeight - 1, alto: Math.abs(ta.getBoundingClientRect().height - pre.getBoundingClientRect().height) < 2 }; });
-    ok('con 30 líneas el cuadro crece: el cursor y el texto de colores van juntos', m.ta === 0 && m.pre === 0 && m.cabe && m.alto, m); }
+  await p.locator('#editor-codigo').press('Control+End'); await pausa(200);
+  ok('con 30 líneas el editor muestra la última al ir al final', await p.locator('.editor-lab .cm-line', { hasText: 'línea 30' }).isVisible());
 
   console.log('4. Paso a paso');
   await p.locator('#v-lab .chip', { hasText: 'Python' }).click();
@@ -165,7 +164,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.getByRole('button', { name: 'Último paso' }).click();
   ok('al final: terminó y la salida completa', /terminó/.test(await p.textContent('.estado-traza')) && /Resultado: 42/.test(await p.locator('.traza .salida').last().textContent()));
   await p.getByRole('button', { name: '← Volver al editor' }).click();
-  ok('vuelve al editor con el código', (await p.inputValue('#editor-codigo')).includes('def doble'));
+  ok('vuelve al editor con el código', (await p.textContent('#editor-codigo')).includes('def doble'));
   await p.locator('#menu-lateral a[href="#ruta"]').click(); await p.locator('.tema').nth(1).click();
   await p.locator('#v-ruta .chip', { hasText: 'PSeInt' }).click(); await p.getByRole('button', { name: 'Ver paso a paso' }).click();
   await p.waitForSelector('.controles-traza');
