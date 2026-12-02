@@ -281,5 +281,26 @@ async function copia(texto) {
   return false;
 }
 
-raiz.UI = { $, h, esc, ls, mmss, NL, aviso, resalta, piezas, bloqueCodigo, salidaBloque, editor, CINTURONES, cinturon, COLORES_RANGO, emblema, celebra, miles, hojaPapel, listaPruebas, aplicaAspecto, vibra, copia, reduceMovimiento };
+/* ── Marca de cada lenguaje: un cuadradito con sus letras y su color, igual en Estudio, Laboratorio y Hoy ── */
+const MARCA_LANG = { ps: ['PS', '#22704F'], py: ['Py', '#2C5F96'], cpp: ['C++', '#6A4BA0'], html: ['HTML', '#B3471E'], css: ['CSS', '#0E7490'], js: ['JS', '#7A5D00'], php: ['PHP', '#555E9E'] };
+function marcaLang(l, clase) {
+  const m = MARCA_LANG[l]; if (!m) return null;
+  return h('span', { class: 'marca-lenguaje' + (clase ? ' ' + clase : ''), style: `--c:${m[1]}`, 'aria-hidden': 'true' }, m[0]);
+}
+/* ── Cabecera de cada pantalla: dónde estás (migas), el título y, si hace falta, una línea que lo explica.
+   migas: [[texto, alPulsar], …] desde la sección hasta el nivel anterior; el título es el nivel actual. ── */
+function migas(lista, actual) {
+  return h('nav', { class: 'migas', 'aria-label': 'Estás en' }, h('ol', null,
+    ...lista.map(([t, fn]) => h('li', null, fn ? h('button', { type: 'button', onclick: fn }, t) : h('span', null, t))),
+    actual ? h('li', { 'aria-current': 'page' }, h('span', null, actual)) : null));
+}
+function cabezaVista({ migas: lista = [], titulo, desc, marca, extra, id } = {}) {
+  return h('header', { class: 'cabeza-vista' },
+    lista.length ? migas(lista, titulo) : null,
+    h('div', { class: 'cabeza-fila' }, marca || null,
+      h('div', { class: 'cabeza-texto' }, h('h1', { id: id || null }, titulo), desc ? h('p', null, desc) : null),
+      extra || null));
+}
+
+raiz.UI = { $, h, esc, ls, mmss, NL, aviso, marcaLang, MARCA_LANG, cabezaVista, migas, resalta, piezas, bloqueCodigo, salidaBloque, editor, CINTURONES, cinturon, COLORES_RANGO, emblema, celebra, miles, hojaPapel, listaPruebas, aplicaAspecto, vibra, copia, reduceMovimiento };
 })(window);

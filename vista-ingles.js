@@ -211,7 +211,7 @@ raiz.VistaIngles = function (ctx) {
       ...partes, st.respondido ? respuesta() : null);
     st.pintado = e;   // la animación de entrada solo con un ejercicio nuevo, no en cada repintado
     return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Practicar inglés'),
-      h('div', { class: 'entre' }, h('button', { class: 'btn plano', onclick: () => { Voz.callar(); st.modo = 'inicio'; PINTA(); } }, '← Inglés'), sel),
+      h('div', { class: 'entre barra-migas' }, U.migas([['Inglés', () => { Voz.callar(); st.modo = 'inicio'; PINTA(); }]], st.repaso ? 'Repaso' : st.fija ? 'Practicar la unidad' : 'Practicar'), sel),
       tarjeta,
       h('div', { class: 'entre' }, h('span', { class: 'tenue num', style: 'font-size:13.5px' }, `Hoy: ${d.ingles} de ${P.d.ajustes.metaIngles} ejercicios${d.ingles ? ` · ${Math.round(d.inglesOk / d.ingles * 100)} % bien` : ''}${pend ? ` · ${pend} repasos` : ''}`),
         h('label', { class: 'interruptor' }, h('input', { type: 'checkbox', checked: autoVoz() || null, onchange: ev => ls.set('ingles-auto', ev.target.checked) }), ' Leer en voz alta al responder')));
@@ -274,7 +274,7 @@ raiz.VistaIngles = function (ctx) {
         entradaChat(respondeConversa, 'conv-texto'));
     }
     return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Conversación en inglés'),
-      h('div', null, h('button', { class: 'btn plano', onclick: () => { Voz.callar(); Voz.parar(); st.modo = 'inicio'; PINTA(); } }, '← Inglés')),
+      h('div', { class: 'barra-migas' }, U.migas([['Inglés', () => { Voz.callar(); Voz.parar(); st.modo = 'inicio'; PINTA(); }]], 'Conversación')),
       h('section', { class: 'tarjeta conversa' }, ...partes), tarjetaLibre(u));
   }
 
@@ -316,7 +316,7 @@ raiz.VistaIngles = function (ctx) {
     else if (turnos >= tope) partes.push(h('p', null, 'Buena charla. Para no gastar tu cuenta, la conversación termina aquí. Empieza otra cuando quieras.'), h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => empiezaLibre(l.u) }, 'Otra conversación')));
     else if (l.log.length) partes.push(entradaChat(alts => { l.log.push({ quien: 'yo', texto: alts[0] }); pideLibre(); }, 'libre-texto'));
     return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Conversación libre con Claude'),
-      h('div', null, h('button', { class: 'btn plano', onclick: () => { Voz.callar(); Voz.parar(); st.modo = 'inicio'; st.libre = null; PINTA(); } }, '← Inglés')),
+      h('div', { class: 'barra-migas' }, U.migas([['Inglés', () => { Voz.callar(); Voz.parar(); st.modo = 'inicio'; st.libre = null; PINTA(); }]], 'Conversación libre')),
       h('section', { class: 'tarjeta conversa' }, ...partes));
   }
 
@@ -325,7 +325,7 @@ raiz.VistaIngles = function (ctx) {
   function vistaUnidad(u) {
     const e = N.estadoUnidad(P.d, I, u.id), actual = N.unidadActual(P.d, I) === u;
     return h('div', { class: 'columna' },
-      h('div', null, h('button', { class: 'btn plano', onclick: () => { Voz.callar(); st.abierta = null; st.modo = 'inicio'; PINTA(); } }, '← Todas las unidades')),
+      h('div', { class: 'barra-migas' }, U.migas([['Inglés', () => { Voz.callar(); st.abierta = null; st.modo = 'inicio'; PINTA(); }]], `Unidad ${u.n}`)),
       h('section', { class: 'tarjeta' },
         h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Unidad ${u.n} de ${I.unidades.length}`), h('span', { class: 'fila', style: 'gap:6px' }, h('span', { class: 'insignia ai' }, NIVEL[u.nivel]), h('span', { class: 'insignia' + (e.dominada ? ' bien' : '') }, estadoTexto(e, actual)))),
         h('h1', null, u.titulo), h('p', { class: 'tenue' }, u.tema),

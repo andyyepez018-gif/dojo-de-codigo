@@ -52,7 +52,7 @@ const srv = http.createServer((q, r) => {
   ok('las preguntas rápidas también preguntan, y la conversación sigue (2 respuestas)', await p.locator('#chat-personal .burbuja.ella').count() === 2 && await p.evaluate(() => Array.isArray(window.__pregunta) && window.__pregunta.length === 3 && window.__pregunta[1].role === 'assistant'));
   ok('cada parte tiene «Explícamelo con Claude»', await p.locator('.seccion-personal').getByRole('button', { name: 'Explícamelo con Claude' }).count() === 7);
   // Cómo armar un programa: «Ayúdame con este paso» pregunta a Claude con el ejercicio y el paso
-  await p.locator('#menu-lateral a[href="#estudio"]').click(); await p.getByRole('button', { name: '← Elegir lenguaje' }).click(); await p.waitForSelector('#armar-inicio'); await p.locator('#armar-inicio').getByRole('button', { name: 'C++', exact: true }).click();
+  await p.locator('#menu-lateral a[href="#estudio"]').click(); await p.waitForSelector('#v-estudio .lenguajes-estudio'); await p.waitForSelector('#armar-inicio'); await p.locator('#armar-inicio').getByRole('button', { name: 'C++', exact: true }).click();
   await p.locator('#armar-practica .capitulo').first().click(); await p.waitForSelector('#guiado-paso-1');
   await p.locator('#guiado-paso-1').getByRole('button', { name: 'Ayúdame con este paso' }).click(); await p.waitForTimeout(300);
   ok('el guiado pide ayuda a Claude con el ejercicio, el lenguaje y el paso', /Explicación de prueba/.test(await p.textContent('#guiado-paso-1 .tutor')) && await p.evaluate(() => /Promedio|promedio/.test(window.__pregunta) && /C\+\+/.test(window.__pregunta) && /paso: 1/.test(window.__pregunta)));
@@ -99,7 +99,7 @@ const srv = http.createServer((q, r) => {
       for (let k = 0; k < 40 && !hablado; k++) { const t = await resuelveIngles(pi, true); hablado = t === 'habla'; if (!(await pi.locator('#v-ingles .respuesta.si').count())) ok('acierta con la voz de Claude (' + t + ')', false); await cierraFiesta(pi); if (!hablado) { await pi.locator('#ing-siguiente').click(); await pi.waitForSelector('#v-ingles .ejercicio'); } }
       ok('habla con la voz de Claude, en inglés, y nunca con la del navegador', await pi.evaluate(() => window.__tts.length > 3 && window.__tts.every(x => x.o && x.o.language === 'en') && window.__navegador === 0));
       ok('el dictado de Claude escucha en inglés y puntúa lo dicho', hablado && await pi.evaluate(() => window.__dict.length > 0 && window.__dict.every(o => o.language === 'en')) && await pi.locator('#v-ingles .palabras-dichas .mal').count() === 0);
-      await pi.locator('#v-ingles').getByRole('button', { name: '← Inglés' }).click();
+      await pi.locator('#v-ingles .migas').getByRole('button', { name: 'Inglés', exact: true }).click();
       await pi.locator('#v-ingles .portada-en').getByRole('button', { name: 'Conversar' }).click(); await pi.waitForSelector('#v-ingles .chat');
       await pi.getByRole('button', { name: 'Hablar con Claude' }).click(); await pi.locator('#v-ingles .burbuja.ella').waitFor();
       ok('la conversación libre: Claude saluda en inglés y se oye', /What is your name/.test(await pi.textContent('#v-ingles .chat')) && await pi.evaluate(() => window.__tts.at(-1).t === 'Hi! I am Sam. What is your name?'));

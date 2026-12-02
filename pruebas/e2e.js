@@ -302,7 +302,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('conversación completada: +40 y unidad dominada (+100)', /Conversación completada/.test(await p.textContent('#v-ingles .conversa')) && /\+140 puntos/.test(await p.textContent('#v-ingles .conversa')), await p.textContent('#v-ingles .conversa'));
   ok('celebra la unidad dominada', await p.locator('.capa').count() === 1 && /Unidad de inglés dominada/.test(await p.textContent('.capa')));
   await p.screenshot({ path: path.join(CAPTURAS, '15-conversacion.png') }); await cierraFiesta(p);
-  await p.locator('#v-ingles').getByRole('button', { name: '← Inglés' }).click(); await p.waitForSelector('.portada-en');
+  await p.locator('#v-ingles .migas').getByRole('button', { name: 'Inglés', exact: true }).click(); await p.waitForSelector('.portada-en');
   ok('ahora toca la unidad 2', /Números y símbolos/.test(await p.textContent('#v-ingles .siguiente')));
   await c.close();
   // el rango aprobado tiene suelo: fallar resta del tramo, pero no te baja del rango que aprobaste con examen
@@ -328,7 +328,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   const sinVoz = new Set();
   for (let k = 0; k < 25; k++) { sinVoz.add(await resuelveIngles(p, true)); await cierraFiesta(p); await p.locator('#ing-siguiente').click(); await p.waitForSelector('#v-ingles .ejercicio'); }
   ok('sin voz no hay escucha, dictado ni habla', !sinVoz.has('escucha') && !sinVoz.has('dictado') && !sinVoz.has('habla') && !(await p.locator('#v-ingles .microfono, #v-ingles .oir').count()), [...sinVoz]);
-  await p.locator('#v-ingles').getByRole('button', { name: '← Inglés' }).click();
+  await p.locator('#v-ingles .migas').getByRole('button', { name: 'Inglés', exact: true }).click();
   await p.locator('#v-ingles .portada-en').getByRole('button', { name: 'Conversar' }).click(); await p.waitForSelector('#v-ingles .chat');
   await p.fill('#conv-texto', CURSO.unidades[0].dialogo[0].ejemplo); await p.keyboard.press('Enter');
   ok('sin micrófono se conversa escribiendo', (await p.locator('#v-ingles .burbuja.yo.bien').count()) === 1);
@@ -593,7 +593,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('atrás vuelve al capítulo 9 de la guía', await p.inputValue('#cap-ir') === '8');
   // Cómo armar un programa: el método y un programa guiado, de principio a fin
   { const A = require('../armar.js'), g = A.porId('mayor'), toca = async sel => { await p.locator(sel).evaluate(e => e.scrollIntoView({ block: 'center' })); await p.click(sel); };
-    await p.locator('#menu-lateral a[href="#estudio"]').click(); await p.getByRole('button', { name: '← Elegir lenguaje' }).click(); await p.waitForSelector('#armar-inicio'); await p.locator('#armar-inicio').getByRole('button', { name: 'Python', exact: true }).click(); await p.waitForSelector('#armar-metodo');
+    await p.locator('#menu-lateral a[href="#estudio"]').click(); await p.waitForSelector('#v-estudio .lenguajes-estudio'); await p.waitForSelector('#armar-inicio'); await p.locator('#armar-inicio').getByRole('button', { name: 'Python', exact: true }).click(); await p.waitForSelector('#armar-metodo');
     ok('«Cómo armar un programa»: método de 6 pasos, 6 piezas y 6 guiados', await p.locator('#armar-metodo li').count() === 6 && await p.locator('.pieza-armar').count() === 6 && await p.locator('#armar-practica .capitulo').count() === 6);
     await p.locator('#armar-practica .capitulo').nth(2).click(); await p.waitForSelector('#guiado-paso-1');
     await p.locator('#guiado-paso-1 .opcion', { hasText: g.entra[2] }).click(); await p.locator('#guiado-paso-1 .opcion', { hasText: g.sale[0] }).click(); await toca('#guiado-1-ok');
@@ -615,16 +615,16 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.screenshot({ path: path.join(CAPTURAS, '33-armar-guiado.png'), fullPage: false });
     await p.goBack(); await p.waitForSelector('#armar-practica');
     ok('guiado: cuenta en el progreso', /1 de 6 programas armados/.test(await p.textContent('#v-estudio .portada-estudio'))); }
-  await p.locator('#menu-lateral a[href="#estudio"]').click(); await p.getByRole('button', { name: '← Elegir lenguaje' }).click(); await p.locator('.lenguaje-estudio', { hasText: 'PSeInt' }).click(); await p.waitForSelector('.capitulos'); await p.locator('.capitulo').first().click(); await p.waitForSelector('.objetivo');
+  await p.locator('#menu-lateral a[href="#estudio"]').click(); await p.waitForSelector('#v-estudio .lenguajes-estudio'); await p.locator('.lenguaje-estudio', { hasText: 'PSeInt' }).click(); await p.waitForSelector('.capitulos'); await p.locator('.capitulo').first().click(); await p.waitForSelector('.objetivo');
   const t = W.tareas.find(x => x.tema === 'salida');
   await p.fill('#est-' + t.id, t.sol.ps); await p.locator('.practica-estudio').first().getByRole('button', { name: 'Comprobar' }).click();
   ok('practicar escribiendo: se corrige', /Funciona/.test(await p.textContent('.practica-estudio')));
-  await p.getByRole('button', { name: /← Guía de PSeInt/ }).first().click(); await p.locator('.acceso', { hasText: 'Diccionario' }).click(); await p.waitForSelector('#dic-busca');
+  await p.locator('#v-estudio .migas').getByRole('button', { name: 'Guía de PSeInt' }).click(); await p.locator('.acceso', { hasText: 'Diccionario' }).click(); await p.waitForSelector('#dic-busca');
   await p.fill('#dic-busca', 'leer');
   ok('el diccionario busca palabras', /Espera a que el usuario escriba/.test(await p.textContent('.palabras-estudio')));
-  await p.getByRole('button', { name: /← Guía de PSeInt/ }).first().click(); await p.locator('.acceso', { hasText: 'Chuleta' }).click();
+  await p.locator('#v-estudio .migas').getByRole('button', { name: 'Guía de PSeInt' }).click(); await p.locator('.acceso', { hasText: 'Chuleta' }).click();
   ok('la chuleta resume todo', await p.locator('.chuleta tbody tr').count() >= 10);
-  await p.getByRole('button', { name: /← Guía de PSeInt/ }).first().click(); await p.locator('.acceso', { hasText: 'Ponte a prueba' }).click(); await p.waitForSelector('.reto');
+  await p.locator('#v-estudio .migas').getByRole('button', { name: 'Guía de PSeInt' }).click(); await p.locator('.acceso', { hasText: 'Ponte a prueba' }).click(); await p.waitForSelector('.reto');
   for (let k = 0; k < 10; k++) { await p.locator('#v-estudio .opcion').first().click(); await p.click('#est-siguiente'); }
   ok('la prueba sin puntos da un resultado', / de 10/.test(await p.textContent('#v-estudio h1')));
   await p.getByRole('button', { name: 'Volver a la guía' }).click(); await p.getByRole('button', { name: 'Laboratorio libre' }).click(); await p.waitForSelector('#estudio-editor');

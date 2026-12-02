@@ -15,13 +15,13 @@ async function espera(p, fn, arg, ms = 30000) { const fin = Date.now() + ms; whi
   const p = await c.newPage(), errores = [];
   p.on('pageerror', e => errores.push(e.message)); p.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
   const foto = async n => { if (capturas) await p.screenshot({ path: path.join(capturas, n + '.png'), fullPage: true }); };
-  const aLenguaje = async nombre => { await p.locator('#menu-lateral a[href="#estudio"]').click(); await pausa(300); const v = p.getByRole('button', { name: '← Elegir lenguaje' }); if (await v.count()) { await v.click(); await pausa(200); } await p.locator('.lenguaje-estudio', { hasText: nombre }).first().click(); await pausa(300); };
+  const aLenguaje = async nombre => { await p.locator('#menu-lateral a[href="#estudio"]').click(); await pausa(300); await p.waitForSelector('#v-estudio .lenguajes-estudio'); await p.locator('.lenguaje-estudio', { hasText: nombre }).first().click(); await pausa(300); };
   /* Escribe en la hoja de un ejercicio (textarea del editor del Dojo) */
   const escribeHoja = async texto => { const t = p.locator('#web-editor textarea, #v-estudio .editor textarea').first(); await t.fill(texto); };
 
   console.log('1. Portada de Estudio');
   await p.goto(URL + '#estudio'); await pausa(400);
-  ok('dos grupos de lenguajes: programación y web', await p.locator('#v-estudio h2.etiqueta', { hasText: 'Desarrollo web' }).count() === 1 && await p.locator('.lenguajes-estudio.web .lenguaje-estudio').count() === 4);
+  ok('dos grupos de lenguajes: programación y web', await p.locator('#v-estudio h2.titulo-grupo-vista', { hasText: 'Desarrollo web' }).count() === 1 && await p.locator('.lenguajes-estudio.web .lenguaje-estudio').count() === 4);
   await foto('w1-portada');
 
   console.log('2. Guía de JavaScript: capítulo y ejemplo ejecutable');

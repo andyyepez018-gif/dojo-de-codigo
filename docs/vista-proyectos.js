@@ -549,7 +549,13 @@ function pintaContadorPruebas() {
   const r = st.pruebas.resultados, ok = r.filter(x => x.ok).length; t.querySelector('.n').textContent = r.length ? `${ok}/${r.length}` : '';
   t.classList.toggle('hay', ok < r.length);
 }
-function muestraPanel(p) { st.panel = p; ls.set('ide-panel', p); document.querySelectorAll('.ide-pestanas-panel [role=tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.p === p))); pintaPanel(); }
+function muestraPanel(p) { st.panel = p; ls.set('ide-panel', p); document.querySelectorAll('.ide-pestanas-panel [role=tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.p === p))); pintaPanel(); alaVista($('.ide-abajo')); }
+/* En pantallas estrechas el panel (consola, vista previa…) queda debajo del editor: al usarlo, se lleva a la vista */
+function alaVista(el) {
+  if (!el || window.innerWidth >= 900) return;
+  const r = el.getBoundingClientRect(); if (r.top >= 0 && r.top < window.innerHeight - 140) return;
+  el.scrollIntoView({ block: 'start' });
+}
 function pintaPanel() {
   const c = $('#ide-panel'); if (!c) return; c.textContent = '';
   if (st.panel === 'consola') {

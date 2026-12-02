@@ -169,7 +169,7 @@ raiz.VistaAvanzado = function (ctx) {
     const banco = { tarea: Av.tareas, lectura: Av.lectura, revision: Av.revision, decisiones: Av.cuestionario, algoritmo: Av.algoritmos }[tipo];
     const item = banco ? banco.find(x => x.id === id) : itemDe(tipo, id);
     if (!item) { st.item = null; return vista(pinta); }
-    const volver = h('button', { class: 'btn plano', onclick: () => { st.item = null; st.q = null; pinta(); } }, '← Práctica avanzada');
+    const volver = h('div', { class: 'barra-migas' }, U.migas([['Práctica avanzada', () => { st.item = null; st.q = null; pinta(); }]], item.titulo || 'Ejercicio'));
     const comp = Av.competencias.find(c => c.id === item.competencia);
     let cuerpo;
     if (tipo === 'tarea' || tipo === 'algoritmo') cuerpo = hojaCodigo(tipo, item, pinta);

@@ -13,7 +13,7 @@ async function espera(p, fn, arg, ms = 30000) { const fin = Date.now() + ms; whi
   const p = await c.newPage(), errores = [];
   p.on('pageerror', e => errores.push(e.message)); p.on('console', m => { if (m.type() === 'error') errores.push(m.text()); });
   const logros = () => p.evaluate(() => (JSON.parse(localStorage.getItem('dojo-progreso') || '{}').logros) || {});
-  const portada = async () => { await p.locator('#menu-lateral a[href="#estudio"]').click(); await pausa(250); const v = p.getByRole('button', { name: '← Estudio' }); if (await v.count()) { await v.first().click(); await pausa(200); } const e = p.getByRole('button', { name: '← Elegir lenguaje' }); if (await e.count()) await e.click(); await p.locator('.practica-avanzada').click(); await pausa(250); };
+  const portada = async () => { await p.locator('#menu-lateral a[href="#estudio"]').click(); await pausa(250); await p.waitForSelector('#v-estudio .lenguajes-estudio'); await p.locator('.practica-avanzada').click(); await pausa(250); };
   const abreItem = async titulo => { await portada(); await p.locator('.item-av', { hasText: titulo }).first().click(); await pausa(300); };
   /* Escribe en todos los archivos de un proyecto abierto en el IDE */
   const ponArchivos = async archivos => {

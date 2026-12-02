@@ -147,7 +147,7 @@ raiz.EstudioWeb = function (ctx) {
     const sol = h('details', null, h('summary', null, 'Ver la solución'), bloqueCodigo(ej.solucion, ej.lang === 'css' ? 'html' : ej.lang));
     setTimeout(() => pintaRes(est[ej.id]), 0);
     return h('section', { class: 'tarjeta lab' },
-      h('button', { class: 'btn plano', onclick: () => { st.webEj = null; pinta(); } }, '← Todos los ejercicios'),
+      h('div', { class: 'barra-migas' }, U.migas([['Ejercicios', () => { st.webEj = null; pinta(); }]], ej.titulo)),
       h('span', { class: 'etiqueta' }, `${NOMBRE[ej.lang]} · nivel ${ej.nivel} (${NIVEL[ej.nivel] || ''})`), h('h1', null, ej.titulo), h('p', { style: 'white-space:pre-line' }, ej.enunciado),
       ed.el, vista ? h('div', { class: 'pila' }, h('span', { class: 'etiqueta' }, 'Así se ve'), vista) : null,
       h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'web-comprobar', onclick: comprueba }, 'Comprobar'),

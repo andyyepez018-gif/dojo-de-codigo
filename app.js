@@ -395,13 +395,112 @@ function mostrar(v, forzar) {
   const cambia = v !== vista || forzar;
   if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
+  const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  document.title = (NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso')) + ' · Dojo de código';
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso');
+  document.title = nombre + ' · Dojo de código';
+  const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
   PINTA[v]();
-  if (cambia) { window.scrollTo(0, 0); const s = $('#v-' + v); if (s && !U.reduceMovimiento()) { s.classList.remove('aparece'); void s.offsetWidth; s.classList.add('aparece'); } }
+  anotaVista(v);
+  if (cambia) {
+    window.scrollTo(0, 0); const s = $('#v-' + v); if (s && !U.reduceMovimiento()) { s.classList.remove('aparece'); void s.offsetWidth; s.classList.add('aparece'); }
+    if (!primera) enVista(v, false);
+  }
 }
-window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
+window.addEventListener('hashchange', () => {
+  const v = location.hash.slice(1), s = history.state && history.state.sub;
+  if (s && s.v === v && FOTO[v]) FOTO[v].pon(s.foto);   // volver atrás a otra sección: se abre donde estaba
+  mostrar(v);
+});
+
+/* ───────────── Que lo que se abre quede a la vista ─────────────
+   Cada sección dice qué pantalla muestra ahora (su «clave»). Cuando la clave cambia porque se abrió algo dentro
+   (un tema, una unidad, un capítulo, el paso a paso…), la página sube al principio, el foco pasa al título nuevo
+   y este se resalta un momento. Así nunca se queda uno abajo sin ver lo que acaba de abrir. */
+const CLAVE = {
+  ruta: () => temaAbierto || 'lista',
+  ingles: () => VI.estado.modo + ':' + (VI.estado.abierta || ''),
+  habla: () => VH.estado.modo + ':' + (VH.estado.abierto || ''),
+  lab: () => lab.modo + ':' + (lab.ejercicio || ''),
+  estudio: () => { const s = VS.estado; return [s.modo, s.lang, s.cap, s.personal, s.guiado, s.webEj, VA && VA.estado.item ? VA.estado.item.id : ''].join(':'); },
+  examen: () => VE.estado.fase || ''
+};
+/* Las secciones con historial propio: al abrir algo dentro queda un paso en el historial, y el botón atrás del
+   móvil o del navegador vuelve a la pantalla anterior de la sección en vez de salir de ella (Estudio lleva el suyo
+   en vista-estudio.js). Reglas para que cada «atrás» cambie de pantalla o salga de la sección:
+   · «llave» resume qué pantalla se reconstruye con esa foto; las de paso (una práctica, el paso a paso) llevan «~».
+   · Subir a la pantalla de debajo (migas, «volver») es un «atrás» de verdad: no se apila otra copia.
+   · Desde una pantalla de paso, ir a otra sitio sustituye esa entrada en vez de apilar encima.
+   «pon» solo restaura pantallas que se pueden reconstruir; las de paso vuelven a la portada de la sección. */
+const FOTO = {
+  ruta: { toma: () => ({ tema: temaAbierto }), llave: f => f.tema || '', pon: f => { temaAbierto = (f && f.tema) || null; } },
+  ingles: { toma: () => ({ modo: VI.estado.modo, abierta: VI.estado.abierta }),
+    llave: f => f.modo === 'unidad' && f.abierta ? 'u:' + f.abierta : f.modo === 'inicio' ? '' : '~' + f.modo,
+    pon: f => { Voz.callar(); if (f && f.modo === 'unidad' && f.abierta) Object.assign(VI.estado, { modo: 'unidad', abierta: f.abierta }); else VI.inicio(); } },
+  habla: { toma: () => ({ modo: VH.estado.modo, abierto: VH.estado.abierto }),
+    llave: f => f.modo === 'bloque' && f.abierto ? 'b:' + f.abierto : f.modo === 'inicio' ? '' : '~' + f.modo,
+    pon: f => { if (f && f.modo === 'bloque' && f.abierto) Object.assign(VH.estado, { modo: 'bloque', abierto: f.abierto }); else VH.inicio(); } },
+  lab: { toma: () => ({ modo: lab.modo, ejercicio: lab.ejercicio, lang: lab.lang }),
+    llave: f => f.modo === 'traza' ? '~traza' : f.lang + ':' + (f.ejercicio || ''),
+    pon: f => {
+      detenerEjecucion();
+      if (f && f.lang && f.lang !== lab.lang) { if (lab.lang === 'proyectos') VP.salir(); lab.lang = f.lang; ls.set('lab-lang', f.lang); }
+      lab.ejercicio = f && f.ejercicio && D.ejercicioPorId(f.ejercicio) ? f.ejercicio : null; lab.modo = f && f.modo === 'traza' && lab.traza ? 'traza' : 'editar'; resultados = null;
+    } }
+};
+const claveVista = {}, fotoVista = {}, pila = {};   // pila[v][n]: la llave de cada entrada del historial de la sección
+let restaurando = false, focoPendiente = null;
+const leeClave = v => { try { return CLAVE[v] ? CLAVE[v]() : null; } catch (e) { return null; } };
+function anotaVista(v) { claveVista[v] = leeClave(v); if (FOTO[v]) fotoVista[v] = FOTO[v].toma(); }
+/* Sube al principio, pasa el foco al título de la pantalla y (si se pide) lo resalta un momento */
+function enVista(v, resalta) {
+  const s = $('#v-' + v); if (!s) return;
+  window.scrollTo(0, 0);
+  const t = s.querySelector('h1') || s.querySelector('h2'); if (!t) return;
+  if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+  t.focus({ preventScroll: true }); focoPendiente = { v, hasta: Date.now() + 4000 };
+  if (resalta && !U.reduceMovimiento()) { const c = t.closest('.cabeza-vista') || t; c.classList.remove('recien'); void c.offsetWidth; c.classList.add('recien'); }
+}
+/* Apunta en el historial el cambio de pantalla dentro de la sección v */
+function anotaHistorial(v, fotoAntes, fotoNueva) {
+  const F = FOTO[v], hash = location.hash || '#' + v, nueva = F.llave(fotoNueva);
+  let e = history.state && history.state.sub && history.state.sub.v === v ? history.state.sub : null;
+  if (!e) { e = { v, foto: fotoAntes, n: 0 }; history.replaceState({ sub: e }, '', hash); pila[v] = [F.llave(fotoAntes)]; }
+  const p = pila[v] || (pila[v] = []); p[e.n] = F.llave(e.foto);
+  if (e.n > 0 && p[e.n - 1] === nueva) { history.back(); return; }   // es volver a la pantalla de debajo
+  if (p[e.n][0] === '~') { history.replaceState({ sub: { v, foto: fotoNueva, n: e.n } }, '', hash); p[e.n] = nueva; return; }   // desde una de paso: se sustituye
+  history.pushState({ sub: { v, foto: fotoNueva, n: e.n + 1 } }, '', hash); p[e.n + 1] = nueva; p.length = e.n + 2;
+}
+function trasPintar() {
+  const v = vista; if (!CLAVE[v] || restaurando) return;
+  const k = leeClave(v), antes = claveVista[v];
+  if (k === antes && focoPendiente && focoPendiente.v === v && Date.now() < focoPendiente.hasta && document.activeElement === document.body) {
+    const t = $('#v-' + v).querySelector('h1') || $('#v-' + v).querySelector('h2');   // se volvió a pintar justo después: el foco vuelve al título
+    if (t) { if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: true }); }
+  }
+  if (k === null || k === antes) return;
+  const fotoAntes = fotoVista[v]; anotaVista(v);
+  if (antes === undefined) return;
+  if (FOTO[v] && fotoAntes) try { anotaHistorial(v, fotoAntes, fotoVista[v]); } catch (e) { /* sin historial */ }
+  enVista(v, true);
+}
+new MutationObserver(trasPintar).observe($('.principal .columna'), { childList: true, subtree: true });
+window.addEventListener('popstate', e => {
+  const v = location.hash.slice(1) || 'hoy', s = e.state && e.state.sub;
+  if (!FOTO[v] || v !== vista) return;   // otra sección: lo resuelve «hashchange»
+  const f = s && s.v === v ? s.foto : null;
+  if (f && fotoVista[v] && FOTO[v].llave(f) === FOTO[v].llave(fotoVista[v])) { anotaVista(v); return; }   // ya se ve esa pantalla (un «volver» que se hizo con atrás)
+  restaurando = true;
+  try { FOTO[v].pon(f); PINTA[v](); anotaVista(v); } finally { restaurando = false; }
+  enVista(v, true);
+});
+/* En el móvil la consola queda debajo del editor: al ejecutar se lleva a la vista */
+function consolaALaVista(caja) {
+  if (!caja || window.innerWidth >= 1100) return;
+  const r = caja.getBoundingClientRect(); if (r.top >= 70 && r.top < window.innerHeight - 160) return;
+  caja.scrollIntoView({ block: 'center' });
+}
 function repintar() { U.aplicaAspecto(P.d.ajustes.aspecto); aplicaTemaCodigo(); pintaRango(); pintaBandas(); pintaMenus(); PINTA[vista](); }
 
 /* ───────────── Sesiones y bloque de foco ───────────── */
@@ -549,7 +648,7 @@ PINTA.hoy = function () {
   const boton = (tipo, titulo, sub) => h('button', { class: 'btn tiempo', onclick: () => empiezaSesion(tipo) }, h('b', null, titulo), h('small', null, sub));
   const portada = h('div', { class: 'portada' },
     h('span', { class: 'kanji', 'aria-hidden': 'true' }, '道'),
-    h('span', { class: 'etiqueta', style: 'color:inherit;opacity:.85' }, foco ? 'Bloque de foco en marcha' : sesion ? 'Sesión en marcha' : 'Practicar ahora'),
+    h('span', { class: 'etiqueta' }, foco ? 'Bloque de foco en marcha' : sesion ? 'Sesión en marcha' : 'Practicar ahora'),
     h('h1', null, foco ? 'Ahora toca escribir código' : sesion ? 'Lo tienes en la barra de arriba' : '¿Cuánto tiempo tienes?'),
     h('p', null, foco ? 'Abre la lección del tema actual (o tu proyecto) y escribe código con calma.' : sesion ? 'Toca Retos, Inglés o Habla en la barra para ir a cada parte. Te aviso cuando acabe el tiempo.' : 'Elige y el Dojo te prepara la práctica. En el bus, en una fila o antes de dormir.'),
     foco ? h('button', { class: 'btn primario grande', onclick: () => abrirTema(t.id) }, 'Abrir la lección')
@@ -833,7 +932,7 @@ function leccionColores() {
   const aj = P.d.ajustes;
   const tema = h('div', { class: 'chips', role: 'group', 'aria-label': 'Colores del código' }, ...[['dojo', 'Colores del Dojo'], ['vscode', 'Colores de VS Code']].map(([v, n]) => h('button', { class: 'chip', 'aria-pressed': String(aj.temaCodigo === v), onclick: () => { aj.temaCodigo = v; P.cambio(); aplicaTemaCodigo(); PINTA.ruta(); } }, n)));
   return h('div', { class: 'columna' },
-    h('div', null, h('button', { class: 'btn plano', onclick: () => { temaAbierto = null; PINTA.ruta(); } }, '← Todos los temas')),
+    h('div', { class: 'barra-migas' }, U.migas([['Ruta', () => { temaAbierto = null; PINTA.ruta(); }]], 'Leer el código por colores')),
     h('section', { class: 'tarjeta' }, h('span', { class: 'etiqueta' }, 'Lección'), h('h1', null, 'Leer el código por colores'),
       h('p', null, 'Los editores de código (VS Code, PyCharm, Notepad++…) pintan cada pieza del código según lo que es. Se llama ', h('b', null, 'resaltado de sintaxis'), '. No cambia lo que hace el programa: solo te ayuda a leerlo de un vistazo y a ver errores, como unas comillas sin cerrar.'),
       h('p', { class: 'tenue' }, 'Los colores no son universales: los decide el tema del editor. Lo universal son las categorías. Si sabes qué es cada pieza, la reconoces en cualquier editor, con cualquier tema, y también en papel.'),
@@ -976,7 +1075,7 @@ PINTA.ruta = function () {
   }));
   const htmlHechas = D.html.filter(x => P.d.html[x.id]).length;
   el.append(h('div', { class: 'columna' },
-    h('div', { class: 'tarjeta' }, h('h1', null, 'La ruta'),
+    h('div', { class: 'tarjeta presentacion' }, h('h1', null, 'La ruta'),
       h('p', { class: 'tenue' }, 'Diez temas en orden. Cada uno explica una idea una sola vez y la enseña en los tres lenguajes a la vez: aprendes la lógica con PSeInt y ves cómo se escribe en Python y en C++. Cada tema dominado es un cinturón nuevo.'),
       h('p', { class: 'tenue', style: 'font-size:13.5px' }, 'Dominar un tema = acertar 8 de los últimos 10 retos del tema y resolver al menos uno de sus dos ejercicios en el laboratorio, en el lenguaje que quieras.')),
     h('section', { class: 'tarjeta leccion-colores-tarjeta' }, h('div', { class: 'entre' }, h('h2', null, 'Lección: leer el código por colores'), h('span', { class: 'insignia ai' }, 'Para todos los temas')),
@@ -1009,7 +1108,7 @@ function detalleTema(t) {
       h('div', { class: 'fila' }, ...LANGS.map(l => h('button', { class: 'btn' + (l === langEjemplo && !hecho[l] ? ' primario' : ''), onclick: () => abrirLab({ lang: l, ejercicio: ej.id }) }, hecho[l] ? `${NL[l]} ✓` : `Resolver en ${NL[l]}`))));
   });
   return h('div', { class: 'columna' },
-    h('div', null, h('button', { class: 'btn plano', onclick: () => { temaAbierto = null; PINTA.ruta(); } }, '← Todos los temas')),
+    h('div', { class: 'barra-migas' }, U.migas([['Ruta', () => { temaAbierto = null; PINTA.ruta(); }]], `Tema ${k + 1}: ${t.titulo}`)),
     h('div', { class: 'tarjeta' },
       h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Tema ${k + 1} de ${D.temas.length}`), h('span', { class: 'insignia' + (e.dominado ? ' bien' : '') }, e.dominado ? 'Dominado' : `Retos: ${Math.round(e.prop * 100)} %`)),
       h('h1', null, t.titulo), ...t.idea.map(p => h('p', null, p))),
@@ -1073,6 +1172,7 @@ function ejecutar() {
   if (ejec && ejec.activo) { ejec.detener(); return; }
   const caja = $('#consola'); if (!caja || !editor) return;
   editor.marca(0); caja.textContent = ''; caja.append(h('span', { class: 'fin' }, 'Ejecutando…'));
+  consolaALaVista(caja);
   entradasRun = []; ultimoFallo = null; let eventos = [];
   const pinta = () => pintaEventos(caja, eventos);
   ejec = E.ejecutar(editor.ta.value, lab.lang, {
@@ -1190,10 +1290,10 @@ function pintaPistaLab() {
 let reinicioArmado = false;
 PINTA.lab = function () {
   const el = $('#v-lab'); reinicioArmado = false;
-  const tabs = h('div', { class: 'chips', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'html', 'proyectos'].map(l => h('button', { class: 'chip' + (l === 'proyectos' ? ' chip-proyectos' : ''), role: 'tab', 'aria-selected': String(lab.lang === l), onclick: () => {
+  const tabs = h('div', { class: 'chips pestanas-seccion', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'html', 'proyectos'].map(l => h('button', { class: 'chip' + (l === 'proyectos' ? ' chip-proyectos' : ''), role: 'tab', 'aria-selected': String(lab.lang === l), onclick: () => {
     if (lab.lang === l) return; detenerEjecucion(); if (lab.lang === 'proyectos') VP.salir(); lab.lang = l; ls.set('lab-lang', l); resultados = null; ultimoFallo = null; avisosRun = []; lab.modo = 'editar';
     if (l === 'html' || l === 'proyectos') lab.ejercicio = null; PINTA.lab();
-  } }, l === 'proyectos' ? 'Proyectos' : NL[l])));
+  } }, l === 'proyectos' ? h('span', { class: 'marca-lenguaje proyectos', 'aria-hidden': 'true', html: ICONOS.lab }) : U.marcaLang(l), l === 'proyectos' ? 'Proyectos' : NL[l])));
   el.classList.toggle('ancho', lab.lang === 'proyectos');
   /* Proyectos: el IDE de varios archivos (vista-proyectos.js). No se repinta si ya está montado. */
   if (lab.lang === 'proyectos') {
@@ -1203,15 +1303,19 @@ PINTA.lab = function () {
   el.textContent = '';
   if (lab.lang === 'html') { el.append(h('div', { class: 'columna' }, tabs, ...pintaHtml())); return; }
   const x = lab.ejercicio ? D.ejercicioPorId(lab.ejercicio) : null;
-  const cab = x ? h('div', { class: 'tarjeta' }, h('h1', { class: 'sr-only' }, `Laboratorio: ejercicio de ${x.tema.titulo}`),
-      h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Tema ${D.temas.indexOf(x.tema) + 1}: ${x.tema.titulo}`),
-        h('div', { class: 'chips' }, ...x.tema.ejercicios.map((e2, j) => h('button', { class: 'chip', 'aria-pressed': String(e2.id === lab.ejercicio), onclick: () => abrirLab({ lang: lab.lang, ejercicio: e2.id }) }, `Ejercicio ${j + 1}${N.ejercicioHecho(P.d, e2.id) ? ' ✓' : ''}`)))),
-      h('p', { style: 'white-space:pre-line' }, x.ej.enunciado),
-      (P.d.ejercicios[lab.ejercicio] || {})[lab.lang] ? h('span', { class: 'insignia bien' }, `Resuelto en ${NL[lab.lang]}`) : null,
-      h('div', { class: 'fila' }, h('button', { class: 'btn plano', onclick: () => abrirTema(x.tema.id) }, 'Ver la lección'), h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: lab.lang }) }, 'Salir al espacio libre')))
-    : h('div', { class: 'tarjeta' }, h('h1', null, 'Laboratorio'),
-      h('p', { class: 'tenue' }, `Espacio libre para escribir ${NL[lab.lang]} y ejecutarlo aquí mismo, sin instalar nada. Si el programa pide datos, los escribes en la consola. Con «Paso a paso» ves qué hace cada línea y cómo cambian las variables.`),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Entiende variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'py' ? ', listas, diccionarios, conjuntos, excepciones, clases y herencia' : lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos' : '') + '. Para programas de varios archivos usa «Proyectos»' + (lab.lang === 'py' ? ', que también tiene Python completo (CPython).' : '.')));
+  const nTema = x ? D.temas.indexOf(x.tema) + 1 : 0;
+  const cab = x ? h('div', { class: 'pila' },
+      U.cabezaVista({ migas: [['Laboratorio', () => abrirLab({ lang: lab.lang })], [`Tema ${nTema}: ${x.tema.titulo}`, () => abrirTema(x.tema.id)]], titulo: `Ejercicio ${x.tema.ejercicios.findIndex(e2 => e2.id === lab.ejercicio) + 1}`, marca: U.marcaLang(lab.lang, 'grande') }),
+      h('section', { class: 'tarjeta enunciado-lab', 'aria-label': 'Enunciado' },
+        h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, 'Enunciado'),
+          h('div', { class: 'chips' }, ...x.tema.ejercicios.map((e2, j) => h('button', { class: 'chip', 'aria-pressed': String(e2.id === lab.ejercicio), onclick: () => abrirLab({ lang: lab.lang, ejercicio: e2.id }) }, `Ejercicio ${j + 1}${N.ejercicioHecho(P.d, e2.id) ? ' ✓' : ''}`)))),
+        h('p', { style: 'white-space:pre-line' }, x.ej.enunciado),
+        (P.d.ejercicios[lab.ejercicio] || {})[lab.lang] ? h('span', { class: 'insignia bien' }, `Resuelto en ${NL[lab.lang]}`) : null,
+        h('div', { class: 'fila' }, h('button', { class: 'btn plano', onclick: () => abrirTema(x.tema.id) }, 'Ver la lección'), h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: lab.lang }) }, 'Salir al espacio libre'))))
+    : U.cabezaVista({ titulo: 'Laboratorio', marca: U.marcaLang(lab.lang, 'grande'),
+      desc: `Escribe ${NL[lab.lang]} y ejecútalo aquí mismo, sin instalar nada. Con «Paso a paso» ves qué hace cada línea y cómo cambian las variables.`,
+      extra: h('details', { class: 'que-entiende' }, h('summary', null, 'Qué entiende'),
+        h('p', { class: 'tenue' }, 'Variables, decisiones, bucles, arreglos, funciones y texto' + (lab.lang === 'py' ? ', listas, diccionarios, conjuntos, excepciones, clases y herencia' : lab.lang === 'cpp' ? ', vector, string, struct, clases, punteros, map y algoritmos' : '') + '. Para programas de varios archivos usa «Proyectos»' + (lab.lang === 'py' ? ', que también tiene Python completo (CPython).' : '.'))) });
   if (lab.modo === 'traza' && lab.traza) { el.append(h('div', { class: 'columna' }, tabs, cab, ...vistaTraza().filter(Boolean))); return; }
   editor = U.editor({ valor: codigoInicial(), lang: lab.lang, alCambiar: v => ls.set('borrador-' + claveBorrador(), v), alEjecutar: ejecutar });
   const reiniciar = h('button', { class: 'btn plano', onclick: () => {
@@ -1219,14 +1323,17 @@ PINTA.lab = function () {
     ls.set('borrador-' + claveBorrador(), null); if (lab.ejercicio && lab.ejercicio.endsWith('-1')) ls.set(`borrador-ej-${D.ejercicioPorId(lab.ejercicio).tema.id}-${lab.lang}`, null);
     resultados = null; ultimoFallo = null; PINTA.lab();
   } }, 'Volver a empezar');
-  const acciones = h('div', { class: 'fila' },
+  const acciones = h('div', { class: 'fila barra-editor' },
     h('button', { class: 'btn primario', id: 'btn-ejecutar', onclick: ejecutar }, 'Ejecutar'),
     h('button', { class: 'btn', onclick: () => pasoAPaso(editor.ta.value) }, 'Paso a paso'),
     x ? h('button', { class: 'btn exito', onclick: comprobar }, 'Comprobar el ejercicio') : null,
     reiniciar, h('span', { class: 'atajos' }, 'Ctrl + Enter ejecuta · Ctrl + / comenta'));
-  el.append(h('div', { class: 'columna' }, tabs, cab, h('div', { class: 'lab' }, editor.el, acciones, h('div', { id: 'avisos-lab', class: 'pila' }),
-    h('span', { class: 'etiqueta' }, 'Consola'), h('div', { class: 'consola', id: 'consola', 'aria-live': 'polite' }, h('span', { class: 'fin' }, 'Pulsa «Ejecutar» para ver lo que hace tu programa.')),
-    h('div', { class: 'pruebas', id: 'resultados' }), h('div', { id: 'pista-lab' }))));
+  /* Editor arriba con su barra; la consola al lado en pantallas anchas y debajo en el móvil */
+  el.append(h('div', { class: 'columna' }, cab, tabs, h('div', { class: 'lab' },
+    h('div', { class: 'lab-editor' }, acciones, editor.el),
+    h('div', { class: 'lab-salida' }, h('div', { id: 'avisos-lab', class: 'pila' }),
+      h('span', { class: 'etiqueta' }, 'Consola'), h('div', { class: 'consola', id: 'consola', 'aria-live': 'polite' }, h('span', { class: 'fin' }, 'Pulsa «Ejecutar» para ver lo que hace tu programa.')),
+      h('div', { class: 'pruebas', id: 'resultados' }), h('div', { id: 'pista-lab' })))));
   pintaAvisos(); pintaResultados(); pintaPistaLab(); botonesEjecucion();
 };
 document.addEventListener('keydown', e => {
@@ -1298,7 +1405,7 @@ PINTA.plan = function () {
   regla.addEventListener('change', () => { P.d.plan.regla = regla.value.trim().slice(0, 500) || P.d.plan.regla; P.cambio(); aviso('Regla guardada.'); });
   const hechos = CHECKS.filter(c => P.d.plan.checks[c[0]]).length;
   el.append(h('div', { class: 'columna' },
-    h('div', { class: 'tarjeta' }, h('h1', null, 'Tu plan contra el scroll'),
+    h('div', { class: 'tarjeta presentacion' }, h('h1', null, 'Tu plan contra el scroll'),
       h('p', null, 'Lo que te pasa tiene explicación: cada rato muerto (una espera, una fila, una pausa) es la señal que te lleva a TikTok. TikTok gana porque está a un toque y premia al instante. No se arregla con fuerza de voluntad: se arregla decidiendo qué haces en ese mismo momento y poniéndole trabas a lo otro.'),
       h('p', { class: 'tenue' }, 'Este Dojo está hecho para esos ratos: retos de 30 segundos en el móvil o en el PC. Y una vez al día, un bloque de foco para aprender de verdad.')),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Las ideas que lo sostienen'),

@@ -84,13 +84,13 @@ raiz.VistaHabla = function (ctx) {
       ...cuerpo(e), st.respondido ? respuesta() : null);
     st.pintado = e;
     return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Practicar habla de programador'),
-      h('div', { class: 'entre' }, h('button', { class: 'btn plano', onclick: () => { st.modo = 'inicio'; pinta(); } }, '← Habla'), sel), tarjeta,
+      h('div', { class: 'entre barra-migas' }, U.migas([['Habla', () => { st.modo = 'inicio'; pinta(); }]], st.repaso ? 'Repaso' : 'Practicar'), sel), tarjeta,
       h('p', { class: 'tenue num', style: 'font-size:13.5px' }, `Hoy: ${d.jerga} ${d.jerga === 1 ? 'ejercicio' : 'ejercicios'} de habla${d.jerga ? ` · ${Math.round(d.jergaOk / d.jerga * 100)} % bien` : ''}${pend ? ` · ${pend} repasos` : ''}`));
   }
   function vistaBloque(b) {
     const e = N.estadoBloque(P.d, J, b.id);
     return h('div', { class: 'columna' },
-      h('div', null, h('button', { class: 'btn plano', onclick: () => { st.modo = 'inicio'; pinta(); } }, '← Todos los bloques')),
+      h('div', { class: 'barra-migas' }, U.migas([['Habla', () => { st.modo = 'inicio'; pinta(); }]], `Bloque ${b.n}`)),
       h('section', { class: 'tarjeta' }, h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Bloque ${b.n} de ${J.bloques.length}`), h('span', { class: 'insignia' + (e.dominado ? ' bien' : '') }, e.dominado ? 'Dominado' : e.visto ? 'Empezado' : 'Por ver')),
         h('h1', null, b.titulo), h('p', { class: 'tenue' }, b.tema),
         h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { st.fijo = b.id; st.repaso = false; st.modo = 'practica'; siguiente(); } }, 'Practicar este bloque'))),
