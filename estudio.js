@@ -694,7 +694,7 @@ const java = guiaConsola('java', 'Java',
     pasos: ['Java agrupa los métodos dentro de clases. El archivo Main.java contiene la clase pública Main.', 'El método main es el punto de entrada. static permite que Java lo llame sin crear un objeto y void indica que el método no devuelve un valor.'],
     codigo: javaConsola('// Este comentario no se ejecuta.\nSystem.out.println("Hola, Java");'), salida: 'Hola, Java',
     terminos: [['class', 'Declara una clase, que agrupa código.', 'public class Main { }'], ['main', 'Método que arranca el programa.', 'public static void main(String[] args)'], ['//', 'Comentario hasta el final de la línea.', '// Un saludo']],
-    error: ['Java no encuentra la clase pública', 'El nombre del archivo y el de la clase no coinciden.', 'Guarda public class Main en Main.java.'],
+    error: ['javac rechaza el nombre del archivo', 'Al compilar con javac, el nombre del archivo debe coincidir con el de la clase pública.', 'Para compilar public class Main, guarda el archivo como Main.java. Para los ejemplos de esta guía basta java Main.java.'],
     ejercicio: 'Cambia el saludo por tu nombre. Mantén igual la firma de main y vuelve a ejecutar el archivo.'
   },
   {
@@ -883,9 +883,9 @@ const dart = guiaConsola('dart', 'Dart',
     ejercicio: 'Crea un total interpolado y cambia los sumandos. Comprueba que la etiqueta y el resultado siguen en la misma línea.'
   },
   {
-    pasos: ['int guarda enteros, double admite decimales y bool guarda true o false. String es texto.', 'var deja que Dart infiera el tipo, pero ese tipo sigue aplicándose al reasignar. final permite asignar una sola vez.'],
+    pasos: ['int guarda enteros, double admite decimales y bool guarda true o false. String es texto.', 'var deja que Dart infiera el tipo, pero ese tipo sigue aplicándose al reasignar. final permite asignar una sola vez, incluso con un valor que solo se conoce al ejecutar. const exige que el valor se conozca al compilar.'],
     codigo: dartConsola("final nombre = 'Ana';\nvar puntos = 8;\nconst meta = 10;\npuntos += 2;\nbool logro = puntos >= meta;\nprint('$nombre: $logro');"), salida: 'Ana: true',
-    terminos: [['var', 'Infiere el tipo a partir del valor inicial.', 'var puntos = 8;'], ['final', 'Impide asignar otro valor después.', "final nombre = 'Ana';"]],
+    terminos: [['var', 'Infiere el tipo a partir del valor inicial.', 'var puntos = 8;'], ['final', 'Impide asignar otro valor después.', "final nombre = 'Ana';"], ['const', 'Declara un valor fijo conocido en la compilación.', 'const meta = 10;']],
     error: ['Se intenta asignar texto a un entero inferido', 'var puntos = 8 infirió int.', 'Mantén el tipo o declara otra variable para el texto.'],
     ejercicio: 'Declara una variable para el precio y otra para la cantidad. Calcula el total y si supera una meta.'
   },
