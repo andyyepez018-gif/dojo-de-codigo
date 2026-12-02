@@ -717,6 +717,40 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('«Es mío»: el progreso de antes pasa a su cuenta', sb2.progreso.get(andrea.id) && sb2.progreso.get(andrea.id).datos.puntos === 120);
     await c.close(); }
 
+  console.log('20. Niveles por lenguaje: el perfil, los enlaces y la práctica que cuenta para cada lenguaje');
+  {
+    const base = Nm.normaliza(null, Dm, Im, Jm); base.bienvenida = true; Nm.niveles.selecciona(base, { lenguajes: ['python', 'js'], herramientas: [] });
+    const u1 = Im.unidades[0], b1 = Jm.bloques[0];
+    base.ingles.unidades[u1.id] = { ultimos: Array(10).fill(1), intentos: 10, aciertos: 10, conversa: 1 };   // Inglés de la unidad 1 ya dominado
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, base));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const tx = await p.locator('#niveles-lenguaje').innerText();
+    ok('el perfil enseña cada lenguaje elegido con su nivel actual y el siguiente', /Python/.test(tx) && /JavaScript/.test(tx) && /Nivel 1 · Aprendiz/.test(tx) && /nivel 2 · Iniciado/i.test(tx), tx.slice(0, 300));
+    ok('con su logo', await p.locator('#niveles-lenguaje .nivel-lang .marca-lenguaje').count() === 2);
+    ok('lo que falta: temas, entrega, Inglés, Habla y examen', /faltan 3 temas/.test(tx) && /Entrega del nivel: 0 de 4 pasos/.test(tx) && /Habla: completa/.test(tx) && /Examen de Python para el nivel 2/.test(tx), tx);
+    ok('al abrir el perfil se acredita el Inglés ya dominado (25 puntos de Python)', /25 puntos en Python/.test(tx) && /Inglés al día/.test(tx), tx);
+    ok('y se guarda en el progreso', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return (d.niveles.rutas.python.pagos['2'] || []).length === 1; }));
+    ok('un nivel sin contenido sale como «todavía no disponible»', /JavaScript[\s\S]*Nivel 2 · Iniciado[\s\S]*Todavía no disponible/.test(tx), tx);
+    await p.locator('#niveles-lenguaje summary', { hasText: 'Los 13 niveles de Python' }).click();
+    ok('la escalera del lenguaje: 13 niveles, el actual marcado y los que aún no tienen contenido', await p.locator('#niveles-lenguaje .escalera-lenguaje').first().locator('li').count() === 13
+      && await p.locator('#niveles-lenguaje .escalera-lenguaje li[aria-current="step"]').first().innerText().then(t => /Aprendiz/.test(t)) && /todavía no disponible/.test(await p.locator('#niveles-lenguaje .escalera-lenguaje').first().innerText()));
+    await p.getByRole('button', { name: 'Abrir el tema: Variables' }).click();
+    await pausa(300);
+    ok('el enlace de un tema abre ese tema en la Ruta', /#ruta$/.test(p.url()) && /Variables/.test(await p.locator('#v-ruta').innerText()) && await p.locator('#v-ruta .tema').count() === 0);
+    await p.goBack(); await p.waitForSelector('#niveles-lenguaje');
+    ok('atrás vuelve al perfil', /#perfil$/.test(p.url()));
+    await p.getByRole('button', { name: 'Abrir en Habla: ' + b1.titulo }).click(); await pausa(300);
+    ok('el enlace de Habla abre su bloque', /#habla$/.test(p.url()) && (await p.locator('#v-habla').innerText()).includes(b1.titulo) && await p.locator('#v-habla .tema').count() === 0);
+    // La práctica de retos cuenta para el nivel de Python
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    const muestras = () => p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return Object.values((d.niveles.rutas.python || {}).temas || {}).flat(); });
+    for (let i = 0; i < 12 && !(await muestras()).length; i++) { await responderReto(p); await p.waitForSelector('.respuesta'); await pausa(100); if ((await muestras()).length) break; await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
+    const m = await muestras();
+    ok('responder retos de Python deja muestras en el nivel de Python (con la plantilla y la semilla del reto)', m.length > 0 && m.every(x => (x.tipo === 'reto' && Number.isInteger(x.semilla) && x.semilla > 0 && Dm.porId[x.id]) || (x.tipo === 'escribe' && typeof x.id === 'string')), m);
+    ok('y no cuenta para JavaScript (no lo corrió)', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return !Object.keys(((d.niveles.rutas.js || {}).temas) || {}).length; }));
+    await c.close();
+  }
+
   console.log('10. Móvil (claro y oscuro): nada se sale de la pantalla');
   for (const esquema of ['light', 'dark']) {
     ({ c, p } = await nueva(b, { ...devices['iPhone 13'], colorScheme: esquema }, { v: 2, bienvenida: true }));

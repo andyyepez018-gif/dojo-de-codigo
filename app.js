@@ -642,6 +642,24 @@ function aplicaSeleccion(sel) {
   const labLang = retos.find(l => l !== 'ps') || retos[0] || (motores.includes('html') ? 'html' : null);
   if (labLang && labLang !== lab.lang && vista !== 'lab') { lab.lang = labLang; ls.set('lab-lang', labLang); }
 }
+/* ── Niveles por lenguaje: cada práctica corregida cuenta para el nivel del lenguaje elegido que la corre ── */
+const rutaDeMotor = motor => ((P.d.niveles || {}).lenguajes || []).find(id => (CATALOGO_RUTAS.find(x => x.id === id) || {}).motor === motor) || null;
+const nombreRuta = id => (CATALOGO_RUTAS.find(x => x.id === id) || { nombre: id }).nombre;
+const avisaNivel = (id, puntos) => { if (puntos > 0) aviso(`+${puntos} puntos para tu nivel de ${nombreRuta(id)}.`, 4500); };
+/* muestra: { tipo: 'reto', id, lang, semilla, formato, ok } o { tipo: 'escribe', id, lang, codigo } (el núcleo lo vuelve a corregir) */
+function practicaNivel(tema, muestra) {
+  const id = rutaDeMotor(muestra && muestra.lang); if (!id || !tema) return null;
+  let r = null; try { r = NV.registraPractica(P.d, id, tema, muestra); } catch (e) { r = null; }
+  if (r !== null) { P.cambio(); avisaNivel(id, r); }
+  return r;
+}
+/* Paga lo que ya se cumplió del siguiente nivel (Inglés y Habla se acreditan así): tras guardarlos y al abrir el perfil */
+function acreditaNiveles() {
+  let total = 0;
+  for (const id of ((P.d.niveles || {}).lenguajes || [])) { let r = 0; try { r = NV.acredita(P.d, id) || 0; } catch (e) { r = 0; } if (r > 0) { total += r; avisaNivel(id, r); } }
+  if (total > 0) P.cambio();
+  return total;
+}
 const asignados = () => { const n = P.d.niveles || {}; return [...(n.lenguajes || []), ...(n.herramientas || [])].map(id => (CATALOGO_RUTAS.find(x => x.id === id) || {}).motor).filter(Boolean); };
 /* El selector: lenguajes y herramientas por separado; Inglés y Habla van siempre. sel = { lenguajes, herramientas } */
 function eligeRutas(sel, alCambiar) {
@@ -880,6 +898,8 @@ function siguienteReto() {
 }
 function registra(ok) {
   const res = N.registraReto(P.d, D, { tema: reto.tema, tpl: reto.tipo === 'escribe' || reto.tipo === 'pieza' ? null : reto.spec.tpl, tarea: reto.tipo === 'escribe' ? reto.tarea.id : null, tipo: reto.tipo, lang: reto.lang, ok });
+  if (reto.tipo === 'escribe') practicaNivel(reto.tema, { tipo: 'escribe', id: reto.tarea.id, lang: reto.lang, codigo: (resultadoEscrito && resultadoEscrito.codigo) || '' });
+  else if (reto.tipo !== 'pieza' && reto.spec && reto.spec.tpl) practicaNivel(reto.tema, { tipo: 'reto', id: reto.spec.tpl, lang: reto.lang, semilla: reto.spec.seed, formato: reto.tipo, ok });
   if (!ok && reto.tipo !== 'escribe' && reto.tipo !== 'pieza') colaSesion.push({ tpl: reto.spec.tpl, lang: reto.lang, tipo: reto.tipo, seed: (reto.spec.seed + 104729) % 2147483647, tras: 0 });
   ultimoRes = res; trataPuntos(res, ok);
   if (ok && reto.tipo === 'pieza') ls.set('pieza-aciertos', ls.get('pieza-aciertos', 0) + 1);
@@ -1654,8 +1674,9 @@ function alLogro(x) {
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
 /* Perfil (se entra tocando la foto) */
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
+  abre: { tema: id => { temaAbierto = id; ir('ruta'); if (vista === 'ruta') PINTA.ruta(); }, unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
-PINTA.perfil = () => VPF.pinta();
+PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
 /* Lo de Estudio que antes solo vivía en el aparato ahora va en el perfil (d.estudio, se guarda en la cuenta).
    La primera vez que se lee una clave que aún está solo en el aparato, se pasa al perfil. */
@@ -1667,15 +1688,16 @@ const lsPerfil = {
   },
   set(k, v) { const e = P.d.estudio || (P.d.estudio = {}); if (v === null || v === undefined) delete e[k]; else e[k] = v; P.cambio(); }
 };
-const VS = window.VistaEstudio({ asignados: () => asignados(), D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+const VS = window.VistaEstudio({ asignados: () => asignados(), alPractica: (tema, m) => practicaNivel(tema, m), D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.estudio = () => VS.pinta();
-const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
+const trataPuntosIdioma = (r, ok) => { trataPuntos(r, ok); acreditaNiveles(); };   // Inglés y Habla también cuentan para los niveles
+const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos: trataPuntosIdioma, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
 PINTA.examen = () => VE.pinta();
 /* Los proyectos del laboratorio se guardan también en la cuenta (Supabase) si hay cuentas y se entró */
 const nubeProyectos = conCuentas ? { activa: () => !!C.sesion() && P.enNube, usuario: () => (C.sesion() || { user: {} }).user.id, listaProyectos: C.listaProyectos, leeProyecto: C.leeProyecto, guardaProyecto: C.guardaProyecto, borraProyecto: C.borraProyecto } : null;
 const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x), alLogro: x => alLogro(x), nube: nubeProyectos });
-const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos: trataPuntosIdioma, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.ingles = () => VI.pinta();
 
 /* ───────────── Arranque ───────────── */
