@@ -551,6 +551,10 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.getByRole('button', { name: 'Empezar desde cero' }).click(); await p.waitForSelector('.objetivo');
   const ejJava = await p.textContent('.ejemplo-estudio');
   ok('el ejemplo de Java se lee con lo que muestra, sin «Ejecutar»', /Lo que muestra/.test(ejJava) && /Hola, Java/.test(ejJava) && /no se ejecutan/.test(ejJava) && await p.locator('.ejemplo-estudio button').count() === 0, ejJava);
+  await p.selectOption('#cap-ir', '11'); await p.waitForSelector('.objetivo');
+  ok('el último capítulo de Java no ofrece una prueba que no existe: lleva a la chuleta', await p.getByRole('button', { name: /Ponte a prueba/ }).count() === 0 && await p.getByRole('button', { name: 'Repasar con la chuleta →' }).count() === 1);
+  await p.getByRole('button', { name: 'Repasar con la chuleta →' }).click(); await p.waitForSelector('table.chuleta');
+  ok('y la chuleta de Java se ve', /Chuleta de Java/.test(await p.textContent('#v-estudio h1')));
   await p.locator('#v-estudio .migas button', { hasText: 'Estudio' }).click(); await p.waitForSelector('.lenguajes-estudio');
   await p.locator('.lenguaje-estudio', { hasText: 'PSeInt' }).click(); await p.waitForSelector('.capitulos');
   ok('la guía de PSeInt tiene 12 capítulos', await p.locator('.capitulo').count() === 12);

@@ -87,7 +87,7 @@ raiz.VistaEstudio = function (ctx) {
       c.id === 'errores' ? h('section', { class: 'tarjeta' }, h('h2', null, 'Chuleta'), chuleta()) : null,
       h('div', { class: 'entre' },
         st.cap > 0 ? h('button', { class: 'btn', onclick: () => ir_('capitulo', { cap: st.cap - 1 }) }, `← Anterior: ${g.capitulos[st.cap - 1].titulo}`) : h('span'),
-        st.cap + 1 < g.capitulos.length ? h('button', { class: 'btn primario', onclick: () => ir_('capitulo', { cap: st.cap + 1 }) }, `${g.capitulos[st.cap + 1].titulo} →`) : h('button', { class: 'btn primario', onclick: () => empiezaPrueba() }, 'Ponte a prueba (sin puntos) →')));
+        st.cap + 1 < g.capitulos.length ? h('button', { class: 'btn primario', onclick: () => ir_('capitulo', { cap: st.cap + 1 }) }, `${g.capitulos[st.cap + 1].titulo} →`) : sinMotor(st.lang) ? h('button', { class: 'btn primario', onclick: () => ir_('chuleta') }, 'Repasar con la chuleta →') : h('button', { class: 'btn primario', onclick: () => empiezaPrueba() }, 'Ponte a prueba (sin puntos) →')));
   }
   /* Arriba de cada capítulo: anterior, ir a cualquier capítulo y siguiente (sin bajar hasta el final) */
   function navCapitulos(g) {
@@ -383,6 +383,7 @@ raiz.VistaEstudio = function (ctx) {
 
   /* ── Ponte a prueba: 10 preguntas de este lenguaje, con corrección al momento, sin puntos ── */
   function empiezaPrueba() {
+    if (sinMotor(st.lang)) { ir_('idioma'); return; }   // no hay preguntas de estos lenguajes
     if (esWeb(st.lang) && EW) { st.prueba = null; EW.empiezaEvaluacion(st.lang, st); ir_('prueba'); return; }
     st.webEval = null;
     const preguntas = []; let intentos = 0;
