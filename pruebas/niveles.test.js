@@ -114,6 +114,58 @@ function pruebaRubricasAvanzadas() {
   const suite = A.planNivel(10).proyecto.pasos[0];
   assert.equal(A.corrigeNivel(suite, 'def prueba(): return recorta(-5) == 0 and recorta(500) == 100 and recorta(50) == 50',
     'py', Motor).ok, false);
+  assert.equal(L.actividadExamenAvanzado({ avanzada: true, lang: 'py', seed: 1, nivel: '__proto__' }), null);
+}
+
+function pruebaVariacionLecturas(d, id, plan) {
+  const firma = examen => examen.preguntas.filter(q => q.area === 'lectura' && q.nueva).map(q => q.spec.id).sort().join(',');
+  const firmas = new Set(Array.from({ length: 24 }, (_, i) => firma(L.planExamen(d, id, i + 1))));
+  assert(firmas.size >= 8, id + ' nivel ' + plan.nivel);
+  assert.deepEqual(L.planExamen(d, id, plan.semilla), plan);
+}
+
+function pruebaRepasoLectura(datos, id, plan) {
+  const d = structuredClone(datos);
+  const i = plan.preguntas.findIndex(q => q.area === 'lectura' && q.nueva);
+  const enExamen = new Set(plan.preguntas.filter(q => q.area === 'lectura').map(q => q.spec.id));
+  const resultados = plan.preguntas.map((_, k) => k !== i);
+  assert.equal(L.registraExamen(d, plan, resultados).aprobado, false);
+  const repaso = L.repaso(d, id, i);
+  assert.equal(repaso.spec.nivel, plan.nivel);
+  assert(!enExamen.has(repaso.spec.id));
+  assert.deepEqual(L.repaso(d, id, i, true), repaso);
+  const hoy = N.hoyClave();
+  const manana = N.sumaDias(hoy, 1);
+  const pregunta = L.preguntaAvanzada(id, repaso.spec.nivel, repaso.spec.id, repaso.spec.seed);
+  const opcion = (pregunta.correcta + 1) % pregunta.opciones.length;
+  assert.deepEqual(L.repaso(d, id, i, { opcion, spec: plan.preguntas[i].spec }), repaso);
+  const fallo = L.repaso(d, id, i, { opcion, spec: repaso.spec });
+  assert.deepEqual(fallo, { ...repaso, resuelto: false, bloqueadaHasta: manana });
+  d.niveles = L.normaliza(JSON.parse(JSON.stringify(d.niveles)));
+  assert.deepEqual(L.repaso(d, id, i), { ...repaso, bloqueadaHasta: manana });
+  const importado = N.leeCodigoProgreso(N.codigoProgreso(d), D, I, J);
+  assert.deepEqual(L.repaso(importado, id, i), { ...repaso, bloqueadaHasta: manana });
+  assert.equal(L.repaso(d, id, i, { opcion: pregunta.correcta, spec: repaso.spec }).resuelto, undefined);
+  assert.equal(L.planExamen(d, id, plan.semilla + 1), null);
+
+  const Fecha = globalThis.Date;
+  const fechaManana = new Fecha(manana + 'T12:00:00');
+  try {
+    globalThis.Date = class extends Fecha {
+      constructor(...args) { super(...(args.length ? args : [fechaManana.getTime()])); }
+    };
+    const siguiente = L.repaso(d, id, i);
+    assert.equal(siguiente.bloqueadaHasta, null);
+    assert.notEqual(siguiente.spec.id, repaso.spec.id);
+    assert(!enExamen.has(siguiente.spec.id));
+    const { correcta } = L.preguntaAvanzada(id, siguiente.spec.nivel, siguiente.spec.id, siguiente.spec.seed);
+    assert.equal(L.repaso(d, id, i, { opcion: correcta, spec: repaso.spec }).resuelto, undefined);
+    assert.equal(L.repaso(d, id, i, { opcion: correcta, spec: siguiente.spec }).resuelto, true);
+  } finally {
+    globalThis.Date = Fecha;
+  }
+  assert.equal(L.repaso(d, id, i), null);
+  assert(L.planExamen(d, id, plan.semilla + 1));
 }
 
 function pruebaRutaAvanzada(datos, id) {
@@ -174,6 +226,8 @@ function pruebaRutaAvanzada(datos, id) {
     const plan = L.planExamen(d, id, 17);
     assert(plan, id + ' nivel ' + nivel);
     assert(N.duracionExamen(plan.preguntas) <= 60);
+    pruebaVariacionLecturas(d, id, plan);
+    pruebaRepasoLectura(d, id, plan);
     const bancoPractica = new Set(Array.from({ length: 8 }, (_, i) => A.planNivel(i + 6))
       .flatMap(p => [...p.proyecto.pasos, ...p.grupos.flatMap(g => [...g.tareas, ...g.preguntas])]).map(x => x.id));
     let indiceEscritura = -1;
@@ -181,7 +235,8 @@ function pruebaRutaAvanzada(datos, id) {
     for (const [i, q] of plan.preguntas.entries()) {
       if (q.area === 'ingles' || q.area === 'habla') continue;
       assert.equal(q.spec.lang, lang);
-      assert(!bancoPractica.has(q.spec.id || q.spec.tarea), q.spec.id || q.spec.tarea);
+      const clave = q.spec.id || q.spec.tarea || q.spec.tpl;
+      assert(clave && !bancoPractica.has(clave), clave);
       if (q.spec.avanzada && q.area === 'lectura') assert(L.preguntaAvanzada(id, q.spec.nivel, q.spec.id, q.spec.seed));
       if (q.area === 'escribe-av' || q.area === 'algoritmo') {
         const tarea = A.bancoExamenNivel(nivel).tareas.find(t => t.id === (q.spec.id || q.spec.tarea));
