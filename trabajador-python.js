@@ -43,6 +43,7 @@ class _Salida:
         self._tipo = tipo
         self._escribir = escribir
         self.total = 0
+        self.buffer = _Bytes(self)
 
     def write(self, s):
         if not isinstance(s, str):
@@ -72,6 +73,20 @@ class _Salida:
 
     def fileno(self):
         raise OSError("la consola del Dojo no tiene descriptor de archivo")
+
+
+class _Bytes:
+    """sys.stdout.buffer: escribe bytes (UTF-8) en la misma consola."""
+
+    def __init__(self, texto):
+        self._texto = texto
+
+    def write(self, b):
+        self._texto.write(bytes(b).decode("utf-8", "replace"))
+        return len(b)
+
+    def flush(self):
+        pass
 
 
 class _Entrada:
@@ -136,9 +151,38 @@ def _tipo(v):
     return TIPOS.get(type(v), type(v).__name__)
 
 
+_SEGUROS = (int, float, complex, bool, str, bytes, type(None), range)
+
+
+def _repr_seguro(v, prof=0):
+    """repr() sin llamar a código del alumno: los objetos de sus clases se muestran como <Clase>.
+    Así el paso a paso no cambia lo que hace el programa (un __repr__ propio podría imprimir o cambiar datos)."""
+    t = type(v)
+    if t in _SEGUROS:
+        return repr(v)
+    if prof > 3:
+        return "…"
+    if t in (list, tuple, set, frozenset):
+        elems = [_repr_seguro(x, prof + 1) for x in list(v)[:30]] + (["…"] if len(v) > 30 else [])
+        if t is list:
+            return "[" + ", ".join(elems) + "]"
+        if t is tuple:
+            return "(" + ", ".join(elems) + ("," if len(v) == 1 else "") + ")"
+        return ("{" + ", ".join(elems) + "}") if v else t.__name__ + "()"
+    if t is dict:
+        pares = [_repr_seguro(k, prof + 1) + ": " + _repr_seguro(x, prof + 1) for k, x in list(v.items())[:30]]
+        return "{" + ", ".join(pares + (["…"] if len(v) > 30 else [])) + "}"
+    if getattr(t, "__module__", "") in ("builtins", "fractions", "decimal", "datetime", "collections"):
+        try:
+            return repr(v)
+        except BaseException:
+            pass
+    return "<" + t.__name__ + ">"
+
+
 def _muestra(v):
     try:
-        r = repr(v)
+        r = _repr_seguro(v)
     except BaseException:
         r = "<" + type(v).__name__ + ">"
     return r if len(r) <= 120 else r[:117] + "..."
@@ -202,6 +246,9 @@ def _foto_base():
         "builtins": dict(builtins.__dict__),
         "recursion": sys.getrecursionlimit(),
         "path": list(sys.path),
+        "meta_path": list(sys.meta_path),
+        "path_hooks": list(sys.path_hooks),
+        "entorno": dict(__import__("os").environ),
         "cwd": __import__("os").getcwd(),
     }
 
@@ -245,6 +292,12 @@ def limpiar():
     builtins.__dict__.update(_BASE["builtins"])
     sys.setrecursionlimit(_BASE["recursion"])
     sys.path[:] = _BASE["path"]
+    sys.meta_path[:] = _BASE["meta_path"]
+    sys.path_hooks[:] = _BASE["path_hooks"]
+    sys.path_importer_cache.clear()
+    entorno = __import__("os").environ
+    entorno.clear()
+    entorno.update(_BASE["entorno"])
     sys.settrace(None)
     try:
         __import__("os").chdir(_BASE["cwd"])
@@ -377,10 +430,10 @@ def _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla
         resultado["error"] = {"clase": "SalidaExcesiva", "mensaje": "", "linea": None, "pila": [], "del_programa": False}
     except SystemExit as error:
         if error.code not in (None, 0):
+            # sys.exit("mensaje") escribe el mensaje y termina con código 1, como en CPython: no es un final bueno
             if isinstance(error.code, str):
                 errores.write(error.code + "\n")
-            else:
-                resultado["error"] = {"clase": "SystemExit", "mensaje": str(error.code), "linea": None, "pila": [], "del_programa": True}
+            resultado["error"] = {"clase": "SystemExit", "mensaje": str(error.code), "linea": None, "pila": [], "del_programa": True}
     except BaseException as error:
         resultado["error"] = _diagnostico(error, codigo)
         if con_traza:

@@ -32,13 +32,15 @@ function crearHilo() {
   return w;
 }
 /* Cada escucha devuelve cómo quitarla (en Node se acumularían). */
+/* Varias escuchas a la vez (la ejecución y la revisión de sintaxis): addEventListener, no onmessage. */
 function escucha(w, f) {
   if (enNode) { w.on('message', f); return () => w.off('message', f); }
-  w.onmessage = e => f(e.data); return () => {};
+  const g = e => f(e.data); w.addEventListener('message', g); return () => w.removeEventListener('message', g);
 }
 function escuchaFallo(w, f) {
   if (enNode) { const fx = c => c && f(new Error('El hilo de Python terminó (' + c + ').')); w.on('error', f); w.on('exit', fx); return () => { w.off('error', f); w.off('exit', fx); }; }
-  w.onerror = e => { if (e.preventDefault) e.preventDefault(); f(new Error(e.message || 'No se pudo abrir el hilo de Python.')); }; return () => {};
+  const g = e => { if (e.preventDefault) e.preventDefault(); f(new Error(e.message || 'No se pudo abrir el hilo de Python.')); };
+  w.addEventListener('error', g); return () => w.removeEventListener('error', g);
 }
 const termina = w => { try { w.terminate(); } catch (e) { /* ya cerrado */ } };
 
@@ -47,11 +49,11 @@ function nuevoHilo() {
   let w;
   try { w = crearHilo(); } catch (e) { return { w: null, listo: Promise.reject(e) }; }
   const listo = new Promise((resolve, reject) => {
-    const reloj = setTimeout(() => reject(new Error('Python tardó demasiado en cargar.')), MAX_CARGA_MS);
+    const reloj = setTimeout(() => { termina(w); reject(new Error('Python tardó demasiado en cargar.')); }, MAX_CARGA_MS);
     let q1, q2;
     const quita = () => { q1(); q2(); };
     q1 = escucha(w, m => {
-      if (m.tipo === 'listo') { clearTimeout(reloj); quita(); info = { listo: true, vivo: !!m.vivo, version: m.version }; resolve(info); }
+      if (m.tipo === 'listo') { clearTimeout(reloj); quita(); info = { listo: true, vivo: !!m.vivo, version: m.version, caido: false }; resolve(info); }
       else if (m.tipo === 'fallo') { clearTimeout(reloj); quita(); reject(new Error(m.mensaje)); }
     });
     q2 = escuchaFallo(w, e => { clearTimeout(reloj); quita(); reject(e); });
@@ -61,16 +63,20 @@ function nuevoHilo() {
   if (enNode && w.unref) w.unref();
   return { w, listo };
 }
-function precargar() { if (!reserva) reserva = nuevoHilo(); return reserva.listo.then(() => true, () => { reserva = null; return false; }); }
+function precargar() {
+  if (!reserva) reserva = nuevoHilo();
+  const h = reserva;   // si falla, solo se olvida ESTE hilo (puede haber ya otro de reemplazo)
+  return h.listo.then(() => true, () => { if (reserva === h) reserva = null; if (h.w) termina(h.w); info = Object.assign({}, info, { caido: true }); return false; });
+}
 function tira(h) { if (reserva === h) reserva = null; if (h.w) termina(h.w); }
 
 /* Las ejecuciones van en fila: el hilo atiende una cada vez. */
 let fila = Promise.resolve();
-function correrUna(codigo, { entradas = [], vivo = false, traza = false, maxPasos = 3000, semilla = 1 }, ev) {
-  let cerrado = false, h = null, suelta, quitar = () => {};
+function correrUna(codigo, { entradas = [], vivo = false, traza = false, maxPasos = 3000, semilla = 1, limiteMs = 0 }, ev) {
+  let cerrado = false, h = null, suelta, quitar = () => {}, reloj = null;
   const turno = new Promise(r => { suelta = r; });
   const antes = fila; fila = fila.then(() => turno);
-  const acaba = (romper) => { if (cerrado) return; cerrado = true; quitar(); if (h && romper) tira(h); if (h && h.w && enNode && h.w.unref) h.w.unref(); suelta(); };
+  const acaba = (romper) => { if (cerrado) return; cerrado = true; clearTimeout(reloj); quitar(); if (h && romper) tira(h); if (h && h.w && enNode && h.w.unref) h.w.unref(); suelta(); };
   antes.then(() => {
     if (cerrado) return suelta();
     ocupado++; turno.then(() => { ocupado--; });
@@ -89,9 +95,11 @@ function correrUna(codigo, { entradas = [], vivo = false, traza = false, maxPaso
       });
       const q2 = escuchaFallo(h.w, e => { if (cerrado) return; acaba(true); ev.fin({ error: { clase: 'ErrorInterno', mensaje: e.message, del_programa: false } }); });
       quitar = () => { q1(); q2(); };
+      /* Sin nadie que pulse Detener (comprobar, paso a paso, Estudio): un tope de tiempo cierra el hilo */
+      if (limiteMs > 0) reloj = setTimeout(() => { if (cerrado) return; acaba(true); if (!enNode) setTimeout(precargar, 300); ev.fin({ error: { clase: 'TiempoAgotado', mensaje: String(Math.round(limiteMs / 1000)), del_programa: false } }); }, limiteMs);
       h.w.postMessage({ tipo: 'correr', codigo: String(codigo), entradas: entradas.map(String), vivo, traza, maxPasos, semilla });
     }, e => {
-      if (cerrado) return; acaba(true);
+      if (cerrado) return; acaba(true); info = Object.assign({}, info, { caido: true });
       ev.fin({ error: { clase: 'CargaFallida', mensaje: 'No se pudo preparar Python. La primera vez necesitas conexión a internet. (' + (e && e.message || e) + ')', del_programa: false } });
     });
   });
@@ -144,7 +152,7 @@ function ejecutar(codigo, cb, opciones = {}) {
 function ejecutarConDatos(codigo, entradas, opciones = {}) {
   return new Promise(resolve => {
     const eventos = [];
-    correrUna(codigo, { entradas: entradas || [], vivo: false, traza: !!opciones.traza, maxPasos: opciones.maxPasos || 3000, semilla: opciones.semilla || 1 }, {
+    correrUna(codigo, { entradas: entradas || [], vivo: false, traza: !!opciones.traza, maxPasos: opciones.maxPasos || 3000, semilla: opciones.semilla || 1, limiteMs: opciones.limiteMs === undefined ? (opciones.traza ? 20000 : 10000) : opciones.limiteMs }, {
       cargando: opciones.cargando,
       eventos: n => juntaEventos(eventos, n),
       pide: () => {},

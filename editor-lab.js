@@ -143,7 +143,7 @@ function crear(op) {
     /* Pegar: se conserva el código, salvo espacios invisibles de chats y páginas web (U+00A0, ancho cero…) */
     const pegar = C.EditorView.domEventHandlers({ paste(e, v) {
       const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (!t) return false;
-      const limpio = t.replace(/\r\n?/g, '\n').replace(/[   ]/g, ' ').replace(/[​‌‍⁠﻿]/g, '');
+      const limpio = t.replace(/\r\n?/g, '\n').replace(/^[ \t\u00a0\u2007\u202f]+/gm, m => m.replace(/[\u00a0\u2007\u202f]/g, ' ')).replace(/[\u200b\u2060\ufeff]/g, '');
       if (limpio === t) return false;
       e.preventDefault(); v.dispatch(v.state.replaceSelection(limpio)); return true;
     } });

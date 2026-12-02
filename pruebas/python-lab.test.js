@@ -108,6 +108,22 @@ function enVivo(codigo, datos) {
   ok(PL.info.vivo ? texto(asin.eventos) === '42\n' : asin.error && asin.error.deQuien === 'laboratorio', 'asyncio funciona (o se explica como límite) ' + JSON.stringify(asin.error && asin.error.original));
   const hilo = await PL.ejecutarConDatos('import threading\nthreading.Thread(target=print).start()\n', []);
   ok(hilo.error && hilo.error.deQuien === 'laboratorio' && hilo.error.linea === 2, 'threading es límite del laboratorio ' + JSON.stringify(hilo.error));
+  // Hallazgos de la revisión de Codex (regresiones)
+  const bucle = await PL.ejecutarConDatos('while True:\n    pass\n', [], { limiteMs: 1500 });
+  ok(bucle.error && bucle.error.clase === 'TiempoAgotado' && bucle.error.tipo === 'recursos', 'un bucle infinito sin Detener se corta por tiempo ' + JSON.stringify(bucle.error && bucle.error.original));
+  const despues = await PL.ejecutarConDatos('print(1)\n', []);
+  ok(texto(despues.eventos) === '1\n', 'después del corte Python sigue atendiendo');
+  const terco = await PL.ejecutarConDatos('try:\n    while True:\n        pass\nexcept BaseException:\n    while True:\n        pass\n', [], { traza: true, limiteMs: 3000 });
+  ok(terco.error && terco.error.clase === 'TiempoAgotado', 'el paso a paso no se queda colgado aunque el programa capture el corte');
+  await PL.ejecutarConDatos('import os, sys\nos.environ["DOJO_MARCA"] = "42"\nsys.meta_path.clear()\n', []);
+  const estado2 = await PL.ejecutarConDatos('import os, sys\nprint(os.environ.get("DOJO_MARCA"), len(sys.meta_path) > 0)\nimport turtle\n', []);
+  ok(!estado2.error && texto(estado2.eventos) === 'None True\n', 'os.environ y sys.meta_path se restauran ' + texto(estado2.eventos) + JSON.stringify(estado2.error && estado2.error.original));
+  const salida1 = await PL.compruebaPruebas('import sys\nprint(42)\nsys.exit("fallo")\n', [{ entradas: [], salida: '42' }]);
+  ok(salida1 && !salida1[0].ok, 'sys.exit("fallo") no aprueba una prueba');
+  const efecto = await PL.ejecutarConDatos('class C:\n    def __repr__(self):\n        print("efecto")\n        return "C"\nx = C()\nprint("fin")\n', [], { traza: true });
+  ok(texto(efecto.eventos) === 'fin\n' && efecto.traza.some(p => p.vars.some(v => v.n === 'x' && v.v === '<C>')), 'el paso a paso no ejecuta __repr__ del alumno ' + texto(efecto.eventos));
+  const bytesOut = await PL.ejecutarConDatos('import sys\nsys.stdout.buffer.write("hola ñ\\n".encode())\n', []);
+  ok(!bytesOut.error && texto(bytesOut.eventos) === 'hola ñ\n', 'sys.stdout.buffer.write ' + JSON.stringify(bytesOut.error && bytesOut.error.original));
   const enorme = await PL.ejecutarConDatos('x = bytearray(3 * 10**9)\n', []);
   ok(enorme.error && enorme.error.tipo === 'recursos' && enorme.error.deQuien === 'laboratorio', 'objeto demasiado grande: recursos del laboratorio');
 

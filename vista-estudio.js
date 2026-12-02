@@ -415,9 +415,11 @@ raiz.VistaEstudio = function (ctx) {
       const codigo = ed.ta.value, entradas = datos.value.split('\n').filter(x => x !== '');
       /* Python: CPython real (python-lab.js); si no se puede cargar, el intérprete del Dojo */
       let r = null;
-      if (st.lang === 'py' && raiz.PythonLab) { consola.textContent = ''; consola.append(h('span', { class: 'fin' }, 'Ejecutando con Python…')); r = await raiz.PythonLab.correr(codigo, entradas); if (r.error && r.error.clase === 'CargaFallida') r = null; }
+      let conDojo = false;
+      if (st.lang === 'py' && raiz.PythonLab) { consola.textContent = ''; consola.append(h('span', { class: 'fin' }, 'Ejecutando con Python…')); r = await raiz.PythonLab.correr(codigo, entradas); if (r.error && r.error.clase === 'CargaFallida') { r = null; conDojo = true; } }
       if (!r) r = ejecuta(codigo, entradas);
       consola.textContent = '';
+      if (conDojo) consola.append(h('div', { class: 'aviso-codigo', role: 'note' }, 'Python completo no se pudo cargar: se usó el intérprete del Dojo, que entiende solo una parte de Python.'));
       if (r.salida) consola.append(r.salida);
       if (r.error) { consola.append(h('div', { class: 'err' }, r.error.linea ? `Error en la línea ${r.error.linea}: ` : 'Error: ', r.error.message, r.error.pista ? h('div', { class: 'tenue' }, r.error.pista) : null)); if (r.error.linea) ed.marca(r.error.linea); }
       consola.append(h('div', { class: 'fin' }, '— fin del programa —'));

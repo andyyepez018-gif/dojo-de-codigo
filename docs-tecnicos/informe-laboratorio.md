@@ -152,7 +152,7 @@ Cada resultado salió de ejecutar las pruebas en esta rama.
 
 | Suite | Resultado |
 | --- | --- |
-| python-lab | 53 bien |
+| python-lab | 60 bien |
 | retos-cpython | 343 bien (6 semillas por plantilla; con 12 semillas, 552 bien, 0 mal) |
 | compat-cpp | 16 bien |
 | compat-pseint | 9 bien |
@@ -248,6 +248,26 @@ Medido con `pruebas/lab-rendimiento.js`: Chromium sin ventana, en el PC de desar
   - `motor.js`, `ejecutor-web.js`, `trabajador-web.js`;
   - las suites `compat-*`;
   - `docs-tecnicos/auditoria-lenguajes.md` y `COLABORACION.md`.
+
+## 12 bis. Revisión cruzada (Codex revisó lo de Claude)
+
+Codex revisó el trabajo de Claude sin cambiar archivos y encontró 13 fallos, casi todos comprobados ejecutándolos. **Se corrigieron los 13.** Los 7 de Python tienen una prueba de regresión en `python-lab.test.js`.
+
+| Gravedad | Hallazgo | Corrección |
+| --- | --- | --- |
+| Alta | Comprobar un ejercicio y cambiar de ejercicio o de lenguaje mientras se corregía podía acreditar el ejercicio equivocado. | El resultado se aplica al ejercicio y al lenguaje que se comprobaron, y solo si siguen abiertos. No se puede comprobar dos veces a la vez. |
+| Alta | Un bucle infinito en Estudio, al comprobar o en el paso a paso bloqueaba la fila de Python. El programa podía además capturar el corte de los 3 000 pasos. | Tope de tiempo cuando nadie puede pulsar Detener: 10 s para ejecutar y 20 s para el paso a paso. Al vencer, se cierra el hilo y se carga otro. |
+| Alta | `os.environ`, `sys.meta_path` y similares pasaban de un programa al siguiente. | Se restauran `os.environ`, `sys.meta_path`, `sys.path_hooks` y la caché de importadores, además de lo que ya se restauraba. |
+| Media | Una precarga que fallaba podía olvidar un hilo sano y dejar hilos vivos. | Solo se olvida el hilo que falló, y se cierra. Una carga que vence también cierra su hilo. |
+| Media | Si una ejecución empezaba mientras se revisaba la sintaxis, el resultado de la revisión se perdía. | `addEventListener` en vez de `onmessage`: las dos escuchas conviven. |
+| Media | Sin JSPI, lo impreso antes de la pregunta puede cambiar al repetir el programa. | Documentado como límite (sección 11). `random` sigue fijo. |
+| Media | `sys.exit("fallo")` contaba como final bueno y podía aprobar una prueba. | Termina con error, como en CPython (código 1). |
+| Media | El paso a paso llamaba al `__repr__` del alumno: podía imprimir o cambiar datos. | Los objetos de las clases del alumno se muestran como `<Clase>`, sin ejecutar su código. |
+| Media | `sys.stdout.buffer` no existía y el error culpaba al alumno. | Añadido. |
+| Media | Sin conexión, la corrección con el intérprete del Dojo no se avisaba, y el tutor creía que se usó CPython. | Aviso en ejercicios, retos y Estudio. En Ejecutar, el aviso va en la zona de avisos. El tutor sabe qué motor se usó. |
+| Media | Al pegar se cambiaban espacios duros dentro de textos y se rompían emojis unidos (ZWJ). | Solo se tocan los espacios duros de la sangría. Los caracteres de unión de los emojis se respetan. |
+| Baja | `turtle.bgcolor()` borraba lo dibujado. | El fondo va en el marco: no tapa los trazos. La imagen PNG lo incluye. |
+| Baja | Un lector de pantalla podía volver a leer toda la consola en cada actualización. | Se anuncia solo el texto nuevo, en una región aparte. |
 
 ## 13. Recomendaciones
 

@@ -79,6 +79,7 @@ function explica(info, opciones = {}) {
   if (clase === 'CargaFallida') return da('interno', 'laboratorio', 'No se pudo preparar Python en este aparato.', msj || 'La primera vez necesitas conexión a internet. Después funciona sin ella.');
   if (clase === 'FaltaDato') return da('entrada', 'alumno', 'El programa pidió un dato y no había ninguno preparado.', 'Escribe los datos de entrada, uno por línea.');
   if (clase === 'SalidaExcesiva') return da('recursos', 'alumno', 'El programa escribió demasiado texto (más de 2 millones de caracteres) y se detuvo.', '¿Un bucle que no termina y que imprime en cada vuelta?');
+  if (clase === 'TiempoAgotado') return da('recursos', 'alumno', `El programa tardó demasiado (más de ${msj} s) y se detuvo.`, '¿Un bucle que no termina? Revisa la condición del while o que la variable del bucle cambie en cada vuelta.');
   if (clase === 'MemoryError') return da('recursos', 'alumno', 'El programa se quedó sin memoria.', '¿Una lista que crece sin parar?');
   if (clase === 'KeyboardInterrupt') return da('interrumpido', 'alumno', 'Detuviste el programa.', '');
   if (clase === 'SystemExit') return da('ejecucion', 'alumno', `El programa terminó con sys.exit(${msj}).`, 'Un código distinto de 0 indica que terminó con un problema.');

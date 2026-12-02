@@ -123,8 +123,8 @@ const calc = fs.readFileSync(path.join(__dirname, 'programas', 'calculadora_cien
   await pega('import turtle\nt = turtle.Turtle()\nt.speed(0)\nt.color("blue", "orange")\nt.begin_fill()\nfor i in range(36):\n    t.forward(150)\n    t.left(170)\nt.end_fill()\nturtle.done()\nprint("listo")\n');
   await p.locator('#btn-ejecutar').click(); await espera(/listo[\s\S]*fin del programa/);
   await pausa(800);
-  const pintado = await p.evaluate(() => { const c = document.querySelector('#panel-lienzo canvas'); if (!c) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 250 || d[i + 1] < 250 || d[i + 2] < 250) n++; return n; });
-  ok('turtle dibuja en el lienzo del laboratorio', pintado > 2000, pintado);
+  const pintado = await p.evaluate(() => { const c = document.querySelector('#panel-lienzo canvas'); if (!c) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0) n++; return n / (d.length / 4); });
+  ok('turtle dibuja en el lienzo del laboratorio (trazos, no todo el lienzo)', pintado > 0.01 && pintado < 0.9, pintado);
   ok('la consola no muestra los datos del dibujo', !/\["linea"/.test(await consola()));
   await foto('lab-py-04-turtle');
 

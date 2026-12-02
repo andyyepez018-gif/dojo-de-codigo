@@ -157,7 +157,7 @@ function editor({ valor, lang, alCambiar, alEjecutar, etiqueta, id }) {
      (espacio duro U+00A0, espacios de ancho cero): ningún lenguaje los acepta en el código y parecen espacios normales. */
   ta.addEventListener('paste', e => {
     const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (!t) return;
-    const limpio = t.replace(/\r\n?/g, '\n').replace(/[   ]/g, ' ').replace(/[​‌‍⁠﻿]/g, '');
+    const limpio = t.replace(/\r\n?/g, '\n').replace(/^[ \t\u00a0\u2007\u202f]+/gm, m => m.replace(/[\u00a0\u2007\u202f]/g, ' ')).replace(/[\u200b\u2060\ufeff]/g, '');
     if (limpio !== t) { e.preventDefault(); mete(limpio, ta.selectionStart, ta.selectionEnd); }
   });
   ta.addEventListener('keydown', e => {

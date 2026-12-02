@@ -21,7 +21,8 @@ function crear() {
     limpia();
   }
   function limpia() {
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = fondo; ctx.fillRect(0, 0, fondoCv.width, fondoCv.height); ctx.restore();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, fondoCv.width, fondoCv.height); ctx.restore();
+    marco.style.background = fondo;
   }
   function dibuja(op) {
     const [k] = op;
@@ -38,7 +39,7 @@ function crear() {
       ctx.font = `${fuente[2] && /bold/.test(fuente[2]) ? 'bold ' : ''}${fuente[2] && /italic/.test(fuente[2]) ? 'italic ' : ''}${Math.round((fuente[1] || 8) * 1.33)}px ${fuente[0] || 'Arial'}, sans-serif`;
       ctx.textAlign = alinea === 'center' ? 'center' : alinea === 'right' ? 'right' : 'left'; ctx.fillText(texto, x, -y); ctx.restore(); trazos++;
     }
-    else if (k === 'fondo') { fondo = op[1]; limpia(); }
+    else if (k === 'fondo') { fondo = op[1]; marco.style.background = fondo; }
     else if (k === 'limpia') limpia();
     else if (k === 'tamano') { ancho = Math.max(100, Math.min(1600, op[1] || 600)); alto = Math.max(100, Math.min(1200, op[2] || 450)); dimensiona(); }
     else if (k === 'velocidad') velocidad = Number(op[1]) || 0;
@@ -72,7 +73,7 @@ function crear() {
     reinicia() { raiz.cancelAnimationFrame(cuadro); cuadro = 0; cola = []; tortugas.clear(); fondo = '#ffffff'; velocidad = 6; animar = true; trazos = 0; ancho = 600; alto = 450; titulo = ''; dimensiona(); pintaTortugas(); },
     agrega(ops) { cola.push(...ops); if (!cuadro) cuadro = raiz.requestAnimationFrame(bucle); },
     termina() { /* dibuja lo que falte al momento */ while (cola.length) dibuja(cola.shift()); pintaTortugas(); },
-    png() { const c = h('canvas'); c.width = fondoCv.width; c.height = fondoCv.height; const x = c.getContext('2d'); x.drawImage(fondoCv, 0, 0); return c.toDataURL('image/png'); }
+    png() { const c = h('canvas'); c.width = fondoCv.width; c.height = fondoCv.height; const x = c.getContext('2d'); x.fillStyle = fondo; x.fillRect(0, 0, c.width, c.height); x.drawImage(fondoCv, 0, 0); return c.toDataURL('image/png'); }
   };
 }
 raiz.LienzoLab = { crear };
