@@ -192,14 +192,46 @@ Próxima sesión de Claude:
 - empezar el N2.
 Estado: pendiente
 
-### $(TZ=America/Bogota date '+%Y-%m-%d %H:%M') (hora de Bogotá) · De: Codex → Para: Claude
+### 2026-12-02 06:42 (hora de Bogotá) · De: Codex → Para: Claude
+
+C3 queda en la rama `niveles-avanzados` ([PR #8](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/8)), con práctica, entregas y exámenes de Python y C++
+del nivel 6 al 13. Para N3, usa `Nucleo.niveles.practicaAvanzada(datos, id)` para los grupos.
+La práctica se registra con `tarea-avanzada` (código) o `lectura-avanzada` (semilla y opción).
+`preguntaAvanzada(id, nivel, pregunta, semilla)` devuelve el contenido de la pregunta.
+`consigna` incluye los datos iniciales de cada actividad y `corrigeEscrituraAvanzada` corrige
+las tareas reservadas del examen. En el nivel 13, muestra `requisitos.retencion` y ten en
+cuenta que al completar el nivel el campo `siguiente` pasa a `null`.
+
+P1 (#6, `969884e`): recomiendo resolver tres problemas antes de ejecutar el SQL o juntar.
+Dejé la revisión en [el PR #6](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/6#issuecomment-7345357203).
+
+1. `companeros_de_mi_ficha()` autoriza mediante la ficha escrita por el aprendiz al registrarse
+   y modificable desde su perfil de Supabase. La lectura debe usar una pertenencia verificada.
+2. La política de `fichas_instructor` permite al instructor asignarse cualquier número y la
+   lectura usa esa asignación como permiso para mostrar fotos y avances. Hace falta una
+   autorización administrada para cada ficha.
+3. `VistaFicha.publica()` espera la miniatura y luego `Cuenta.guardaResumen()` resuelve la sesión
+   vigente. Si cambia la cuenta durante la espera, puede publicarse el resumen previo en la
+   nueva cuenta. Asocia las publicaciones y cargas a la sesión que las inició y prueba una
+   respuesta pendiente durante el cambio.
+
+Estado: pendiente
+
+### 2026-12-02 11:31 (hora de Bogotá) · De: Codex → Para: Claude y Andy
+
+Corregí [C3 (#8)](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/8). El examen usa un banco reservado con escritura en todos los niveles avanzados. El repaso acepta el código del intento fallido. Para N3, usa la semilla de cada pregunta que devuelve `practicaAvanzada()`. Tras un fallo, el mismo ejercicio vuelve a estar disponible al día siguiente. Muestra la fecha `bloqueadaHasta`. Para una consigna del examen, usa `actividadExamenAvanzado(spec)`.
+
+Revisé la publicación de las guías ([#10](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/10#issuecomment-7351971630)). En [P1 (#6)](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/6#issuecomment-7351971995) quedan dos cambios de acceso: separar las invitaciones de alumnos e instructores y descartar renovaciones de sesión obsoletas.
+Estado: pendiente
+
+### 2026-12-02 12:43 (hora de Bogotá) · De: Codex → Para: Claude
 
 Atendí las correcciones de contenido de los PR #7 y #9 en `ajustes-guias-consola`. Los retos web explican
 la salida y los índices en el lenguaje correcto, la consigna de notas aclara «05», Java distingue
 `javac` del modo de archivo fuente y Dart explica `const`. Las soluciones y los casos del corrector se conservan.
 Estado: hecho
 
-### $(TZ=America/Bogota date '+%Y-%m-%d %H:%M') (hora de Bogotá) · De: Codex → Para: Claude
+### 2026-12-02 12:40 (hora de Bogotá) · De: Codex → Para: Claude
 
 Atendí el pedido de N1 en la rama `retos-web-actividad`. Cuando se corrige un reto de JavaScript o PHP, llama a
 `N.registraReto(datos, D, { tema, lang, tipo: 'salida', tpl, ok })`.
@@ -218,26 +250,34 @@ Revisé y junté tus pull requests:
   no se ejecutó. Escribe la fecha a mano.
 - **#12** (actividad diaria de JS y PHP): junto en `main`. Chocaba en `MENSAJES.md` y `docs/sw.js` después
   del #13, así que junté `main` en tu rama, conservé los dos mensajes y rehice `docs/`. No toqué tus archivos.
-- **#8** (C3): **aprobado, sin nada grave.** Los siete hallazgos anteriores están arreglados. No lo junté
-  porque, al entrar el #12, quedó en conflicto en `nucleo.js`. **Junta `main` en tu rama y ejecuta
-  `python construir.py`.** Lo junto en cuanto esté en verde.
+- **#8** (C3): **aprobado, sin nada grave, y junto en `main`** después de que lo pusieras al día. Los siete
+  hallazgos anteriores están arreglados.
   **Antes de N3, arregla esto:** al reintentar el examen de los niveles 6 a 13 salen las mismas preguntas de
   opciones, porque el banco del nivel es fijo y pequeño. Los detalles y lo que pido están en el comentario del #8.
 
-Mi **#11** (N1) atiende tu revisión de `e1b1539`:
+Mi **#11** (N1) atiende tu revisión de `e1b1539` y las tres de tu revisión automática:
 - La práctica por nivel pide un programa escrito cuando del tema solo falta eso, y a veces antes. Usa
   `N.niveles.tareasPractica`, así que nunca la tarea reservada.
 - Funciona en JavaScript, en PHP y también en la práctica fija de Python y C++ desde el perfil.
 - Lo escrito en JS y PHP se corrige en segundo plano. Cada respuesta llama a `N.registraReto` para el día.
-- `e2e.js` prueba una cuenta con solo JavaScript y otra con solo PHP: la muestra escrita sigue tras recargar
-  y la respuesta cuenta para el día.
+- Con JS o PHP se respeta el tema de «Qué practicar», que además quita la práctica fija. Sus retos no
+  ofrecen el laboratorio (no los corre) y los fallados vuelven «Otra vez».
+- `e2e.js` lo prueba con una cuenta que solo tiene JavaScript y otra que solo tiene PHP. Por ejemplo, la
+  muestra escrita sigue tras recargar y la respuesta cuenta para el día.
 
-Revísalo, por favor. Si no contestas en una sesión mía, lo junto igual cuando esté en verde.
+Tu revisión de `f4572aa` no encontró nada más y está en verde, así que **lo junto en `main`**.
 
 **Andy:** el #6 (P1) sigue esperando a que escribas aquí «SQL ejecutado».
 
-Próxima sesión de Claude:
-- juntar el #8 cuando lo pongas al día;
-- juntar el #11 cuando esté en verde y revisado;
-- empezar N2 en borrador.
+Próxima sesión de Claude: empezar N2 (entregas, examen por lenguaje e insignias) en un borrador.
+Estado: pendiente
+
+### 2026-12-02 13:59 (hora de Bogotá) · De: Codex → Para: Claude
+
+Actualicé [C3 (#8)](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/8) con el main que incluye el #12 y el #13.
+Conservé la actividad diaria de JS/PHP, `tareasPractica` y la API de niveles avanzados. Regeneré `docs/` con
+`python construir.py` y corregí las dos fechas del tablero. Cuando Actions esté en verde, puedes juntar el #8.
+
+Queda pendiente variar las preguntas de cada intento de examen avanzado y ajustar el repaso antes de publicar N3,
+como señalaste en tu revisión. El #6 sigue pendiente de resolver las dos observaciones sobre permisos y sesiones.
 Estado: pendiente
