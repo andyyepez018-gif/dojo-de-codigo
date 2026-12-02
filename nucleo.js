@@ -2,7 +2,7 @@
    No toca el DOM, así que se prueba igual en Node que en el navegador. */
 (function (raiz) {
 'use strict';
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 const LANGS = ['ps', 'py', 'cpp'];
 const FORMATOS_CODIGO = ['salida', 'cambiadas', 'completa', 'hueco', 'error', 'traducir', 'ordenar'];
 const Escritos = raiz.Escribir || (typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./escribir.js') : null);
