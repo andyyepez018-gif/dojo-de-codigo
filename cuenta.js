@@ -141,11 +141,52 @@ async function borraProyecto(id, cuando) {
   await pide('/rest/v1/proyectos?on_conflict=usuario,id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
     cuerpo: { usuario: s.user.id, id, nombre: 'borrado', datos: {}, modificado: Number(cuando) || Date.now(), borrado: true } }).catch(sinTabla);
 }
+/* ── Panel del instructor y compañeros de ficha (P1) ──
+   Mientras Andy no ejecute el SQL nuevo en Supabase, estas funciones fallan con codigo 'sin_tabla' y la app no
+   muestra nada de esto. */
+const NO_EXISTE = ['42P01', '42883', '42703', 'PGRST202', 'PGRST204', 'PGRST205'];
+const sinPanel = e => { if (e && (NO_EXISTE.includes(e.codigo) || /does not exist|Could not find the (table|function)/i.test(e.message || ''))) e.codigo = 'sin_tabla'; throw e; };
+const RE_FICHA = /^[0-9]{4,10}$/;
+async function rpc(nombre, args) {
+  if (!sesion()) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  return pide('/rest/v1/rpc/' + nombre, { metodo: 'POST', token: await token(), cuerpo: args || {} }).catch(sinPanel);
+}
+/* 'aprendiz' o 'instructor' */
+async function miRol() { return (await rpc('mi_rol')) === 'instructor' ? 'instructor' : 'aprendiz'; }
+/* El resumen del avance que ven los compañeros de la ficha y su instructor (nunca el correo ni los proyectos) */
+async function guardaResumen({ companeros, instructor }) {
+  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  await pide('/rest/v1/resumenes?on_conflict=id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
+    cuerpo: { id: s.user.id, companeros: companeros || {}, instructor: instructor || {}, actualizado: new Date().toISOString() } }).catch(sinPanel);
+}
+const companeros = async () => (await rpc('companeros_de_mi_ficha')) || [];
+const misFichas = async () => (await rpc('mis_fichas')) || [];
+async function aprendicesDeFicha(numero) {
+  if (!RE_FICHA.test(String(numero || ''))) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
+  return (await rpc('aprendices_de_ficha', { numero: String(numero) })) || [];
+}
+async function agregaFicha(numero) {
+  const f = String(numero || '').trim(); if (!RE_FICHA.test(f)) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
+  const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  await pide('/rest/v1/fichas_instructor?on_conflict=instructor,ficha', { metodo: 'POST', token: await token(), prefer: 'resolution=ignore-duplicates,return=minimal',
+    cuerpo: { instructor: s.user.id, ficha: f } }).catch(sinPanel);
+}
+async function quitaFicha(numero) {
+  const f = String(numero || ''); if (!RE_FICHA.test(f)) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
+  if (!sesion()) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  await pide('/rest/v1/fichas_instructor?ficha=eq.' + f, { metodo: 'DELETE', token: await token(), prefer: 'return=minimal' }).catch(sinPanel);
+}
+/* true si el código valía y la cuenta ya es de instructor */
+async function canjeaCodigo(codigo) {
+  const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
+  if (c.length !== 12) throw new ErrorCuenta('El código tiene 12 letras y números, como ABCD-1234-EF56.', 'validacion');
+  return (await rpc('canjear_codigo_instructor', { clave: c })) === true;
+}
 async function borraCuenta() {
   await pide('/rest/v1/rpc/borrar_mi_cuenta', { metodo: 'POST', token: await token(), cuerpo: {} });
   guarda(CLAVE_SESION, null);
 }
 
-const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, validaRegistro, ErrorCuenta, MENSAJES };
+const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, miRol, guardaResumen, companeros, misFichas, aprendicesDeFicha, agregaFicha, quitaFicha, canjeaCodigo, validaRegistro, ErrorCuenta, MENSAJES };
 if (typeof module !== 'undefined' && module.exports) module.exports = Cuenta; else raiz.Cuenta = Cuenta;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -51,6 +51,7 @@ const P = {
       } else if (!dueno && pasarLocal) this.d = local;
       else if (!mio) { this.d = N.NUEVO(); }
       this.enNube = true; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
+      VF.revisa();   // ¿hay panel de la ficha? ¿aprendiz o instructor?
       if (!r || this.d === local || this.subirYa) { this.subirYa = false; await this.guardar(); }
     } catch (e) {
       if (e && e.codigo === 'sin_sesion') { await saleCuenta(true); return; }
@@ -63,7 +64,7 @@ const P = {
     if (this.enNube) {
       if (this.escribiendo) { this.otraVez = true; return; }
       this.escribiendo = true;
-      try { await C.guardaProgreso(JSON.parse(JSON.stringify(this.d))); this.pendiente = false; }
+      try { await C.guardaProgreso(JSON.parse(JSON.stringify(this.d))); this.pendiente = false; VF.publica(); }
       catch (e) { this.pendiente = true; if (e && e.codigo === 'sin_sesion') { this.escribiendo = false; await saleCuenta(true); return; } }
       finally { this.escribiendo = false; if (this.otraVez) { this.otraVez = false; this.guardar(); } }
       return;
@@ -181,7 +182,7 @@ async function saleCuenta(caducada) {
   /* Si la subida falló (sin conexión), lo no subido se guarda aparte para esa cuenta y se sube cuando vuelva a entrar */
   { const s = C.sesion(); if (s && P.pendiente) ls.set('progreso-pendiente-' + s.user.id, P.d); }
   await C.sale();
-  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta();
+  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta(); VF.olvida();
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();
   muestraAcceso('entrar', caducada ? 'Tu sesión caducó: vuelve a entrar.' : '');
 }
@@ -390,14 +391,15 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'ficha') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
+  if (v === 'ficha' && cambia) VF.entra();   // al entrar, la lista se pide de nuevo
   if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'ficha' ? VF.titulo() : 'Examen de ascenso');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -424,7 +426,8 @@ const CLAVE = {
   habla: () => VH.estado.modo + ':' + (VH.estado.abierto || ''),
   lab: () => lab.modo + ':' + (lab.ejercicio || ''),
   estudio: () => { const s = VS.estado; return [s.modo, s.lang, s.cap, s.personal, s.guiado, s.webEj, VA && VA.estado.item ? VA.estado.item.id : ''].join(':'); },
-  examen: () => VE.estado.fase || ''
+  examen: () => VE.estado.fase || '',
+  ficha: () => VF.llave(VF.toma())
 };
 /* Las secciones con historial propio: al abrir algo dentro queda un paso en el historial, y el botón atrás del
    móvil o del navegador vuelve a la pantalla anterior de la sección en vez de salir de ella (Estudio lleva el suyo
@@ -434,6 +437,7 @@ const CLAVE = {
    · Desde una pantalla de paso, ir a otra sitio sustituye esa entrada en vez de apilar encima.
    «pon» solo restaura pantallas que se pueden reconstruir; las de paso vuelven a la portada de la sección. */
 const FOTO = {
+  ficha: { toma: () => VF.toma(), llave: f => VF.llave(f), pon: f => VF.pon(f) },
   ruta: { toma: () => ({ tema: temaAbierto }), llave: f => f.tema || '', pon: f => { temaAbierto = (f && f.tema) || null; } },
   ingles: { toma: () => ({ modo: VI.estado.modo, abierta: VI.estado.abierta }),
     llave: f => f.modo === 'unidad' && f.abierta ? 'u:' + f.abierta : f.modo === 'inicio' ? '' : '~' + f.modo,
@@ -1602,12 +1606,13 @@ function tarjetaCuenta() {
   const borrar = h('button', { class: 'btn peligro-suave', id: 'borrar-cuenta', onclick: async () => {
     if (!borrarCuentaArmado) { borrarCuentaArmado = true; borrar.textContent = 'Se borran tu cuenta, tus datos y tu progreso para siempre. Toca otra vez'; setTimeout(() => { if (borrar.isConnected) { borrarCuentaArmado = false; borrar.textContent = 'Borrar mi cuenta'; } }, 4000); return; }
     borrarCuentaArmado = false; borrar.disabled = true;
-    try { await C.borraCuenta(); ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.d = N.NUEVO(); repintar(); pintaPie(); muestraAcceso('registro', ''); aviso('Tu cuenta y todos tus datos se borraron.', 5000); }
+    try { await C.borraCuenta(); VF.olvida(); ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.d = N.NUEVO(); repintar(); pintaPie(); muestraAcceso('registro', ''); aviso('Tu cuenta y todos tus datos se borraron.', 5000); }
     catch (e) { borrar.disabled = false; aviso(e && e.message ? e.message : 'No se pudo borrar la cuenta.', 5000); }
   } }, 'Borrar mi cuenta');
   return h('section', { class: 'tarjeta', id: 'tu-cuenta' }, h('h2', null, 'Tu cuenta'),
     h('dl', { class: 'datos-cuenta' }, h('dt', null, 'Nombre'), h('dd', null, s.user.nombre || '—'), h('dt', null, 'Correo'), h('dd', null, s.user.email), h('dt', null, 'Ficha del SENA'), h('dd', null, s.user.ficha || '—')),
     h('p', { class: 'tenue' }, P.pendiente ? 'Hay cambios sin subir (sin conexión): se suben solos cuando vuelva internet.' : 'Tu progreso está guardado en tu cuenta. Entra desde cualquier aparato con tu correo y tu contraseña.'),
+    VF.enCuenta(),
     h('div', { class: 'fila' }, h('button', { class: 'btn', onclick: () => saleCuenta() }, 'Cerrar sesión'), borrar));
 }
 function tarjetaPrivacidad() {
@@ -1652,8 +1657,12 @@ function alLogro(x) {
   const r = N.registraLogro(P.d, x); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r;
 }
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
+/* Tu ficha: compañeros y panel del instructor (vista-perfil.js; solo con cuenta y con el SQL del panel en Supabase) */
+const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : null,
+  alCambiar: () => { if (vista === 'plan') PINTA.plan(); else if (vista === 'perfil') VPF.pinta(); else if (vista === 'ficha') VF.pinta(); } });
+PINTA.ficha = () => VF.pinta();
 /* Perfil (se entra tocando la foto) */
-const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
+const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null, ficha: () => VF.enPerfil(),
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => VPF.pinta();
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
