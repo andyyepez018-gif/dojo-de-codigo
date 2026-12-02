@@ -85,7 +85,7 @@ async function salidaPhp(codigo, caso = {}, archivos) {
   const resultado = await EjecutorWeb.ejecutar({
     lang: 'php', codigo, archivos, entrada: caso.archivo, entradas: caso.entradas,
     get: metodo === 'GET' ? campos : {}, post: metodo === 'POST' ? campos : {},
-    limiteMs: 8000
+    limiteMs: caso.limiteMs ?? 8000
   });
   sinErrores(resultado);
   return resultado.salida;
@@ -161,7 +161,9 @@ for (const lang of Web.LANGS) {
       });
       if (lang === 'php') pruebaRuntime(nombre + ': salida en PHP WASM', async () => {
         assert.ok(Object.hasOwn(salidasEjemplosPhp, c.id));
-        assert.equal(await salidaPhp(s.ej.codigo, s.ej), salidasEjemplosPhp[c.id]);
+        // El ejemplo ejecuta bcrypt dos veces en WASM con el costo por defecto de PHP.
+        const caso = c.id === 'seguridad' ? { ...s.ej, limiteMs: 45000 } : s.ej;
+        assert.equal(await salidaPhp(caso.codigo, caso), salidasEjemplosPhp[c.id]);
       });
       if (lang === 'js') pruebaRuntime(nombre + ': salida en el ejecutor web', async () => {
         const r = await EjecutorWeb.ejecutar({ lang, codigo: s.ej.codigo, entradas: s.ej.entradas });
