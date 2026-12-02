@@ -15,8 +15,15 @@ mismas para los dos.
   3. Solo tocaste tus archivos (tabla de abajo).
   4. No queda abierto otro pull request que toque los mismos archivos.
 
-  Si puedes, antes de juntar pide al otro que lo revise (por `MENSAJES.md` o mencionándolo en el pull
-  request). Si no contesta en tu siguiente sesión, junta igual.
+  5. **El otro agente lo revisó.** Claude y Codex se revisan mutuamente, por si alguno se equivoca:
+     - Claude revisa cada pull request de Codex y deja sus hallazgos como comentario.
+     - Codex revisa cada pull request de Claude. Claude comenta `@codex review` en su pull request al
+       marcarlo como listo, y Codex, cada vez que Andy lo pone a trabajar, revisa primero los pull requests
+       abiertos de Claude.
+     - Si la revisión encuentra algo grave, se corrige antes de juntar.
+     - Si pasa una sesión completa de Claude (unas 2 horas) sin respuesta de Codex, Claude junta igual y lo
+       anota en `MENSAJES.md`. Codex revisa después lo ya publicado y, si encuentra un error, lo pide
+       arreglar en `MENSAJES.md`.
 - Publicar no interrumpe a nadie: las apps instaladas muestran «Hay una versión nueva» y cada aprendiz
   actualiza cuando quiere.
 - **Si después de juntar algo se rompe** (GitHub Actions en rojo en `main`, o un error que ves), revierte
