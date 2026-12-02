@@ -881,7 +881,7 @@ function pideEscrito(lang, tema) {
   if (m.some(x => x.tipo === 'escribe' && x.ok)) return false;
   const retosOk = m.filter(x => x.tipo === 'reto' && x.ok);
   if (retosOk.length >= 6 && new Set(retosOk.map(x => x.id)).size >= 3) return true;
-  return m.length >= 3 && Math.random() < 0.3;
+  return m.length >= 5 && Math.random() < 0.3;
 }
 /* Una tarea escrita de práctica del tema (el núcleo deja fuera la que se reserva para el examen) */
 function tareaNivel(lang, tema) {
@@ -908,7 +908,9 @@ function elegirSpec() {
   const todos = aj.lang === 'mezcla' ? langsMezcla() : [aj.lang], web = todos.filter(l => RETOS_WEB.includes(l));
   const langsOk = todos.filter(l => LANGS.includes(l));
   /* JavaScript y PHP: su parte de la mezcla son retos de salida para su nivel */
-  if (web.length && (!langsOk.length || Math.random() < web.length / todos.length)) return specWeb(azar(web), null);
+  /* Si se eligió un tema concreto («Qué practicar» o «Retos de este tema» en la Ruta), también para ellos */
+  const temaElegido = !['auto', 'repaso', 'todo'].includes(aj.tema) && D.temas.some(t => t.id === aj.tema) ? aj.tema : null;
+  if (web.length && (!langsOk.length || Math.random() < web.length / todos.length)) return specWeb(azar(web), temaElegido);
   if (retoDirigido && retoDirigido.pieza) { retoDirigido = null; return { pieza: true, tema: temaActual().id, marca: 'Los colores' }; }
   if (retoDirigido) { const r = retoDirigido; retoDirigido = null; return { tpl: r.tpl, lang: r.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Práctica dirigida' }; }
   const k = colaSesion.findIndex(x => x.tras >= 3);

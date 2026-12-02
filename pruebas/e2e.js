@@ -769,6 +769,16 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('con solo JavaScript elegido, los retos son de JavaScript', [...vistos].join() === 'JavaScript', [...vistos]);
     ok('y dejan muestras en su nivel', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).flat().length >= 4));
     await c.close();
+    // Con solo JavaScript, un tema elegido en «Qué practicar» manda también en sus retos
+    const temaJs = Dm.temas.find(t => t.id === 'operaciones');
+    const soloJsTema = Nm.normaliza(null, Dm, Im, Jm); soloJsTema.bienvenida = true; Nm.niveles.selecciona(soloJsTema, { lenguajes: ['js'], herramientas: [] }); soloJsTema.ajustes.tema = temaJs.id;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, soloJsTema));
+    await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
+    const cabs = [];
+    for (let i = 0; i < 4; i++) { cabs.push(await p.locator('.reto-cab').innerText()); await p.locator('.opcion').first().click(); await p.waitForSelector('.respuesta'); await p.locator('#siguiente').click(); await p.waitForSelector('.reto'); }
+    ok('con solo JavaScript, el tema elegido en «Qué practicar» se respeta', cabs.every(t => t.includes(temaJs.titulo) && /JavaScript/.test(t)), cabs);
+    ok('y sus muestras van a ese tema del nivel', await p.evaluate(id => Object.keys(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js.temas).join() === id, temaJs.id));
+    await c.close();
     // Escribir para el nivel (JavaScript y PHP): si del tema solo falta el programa escrito, la práctica lo pide.
     // Se corrige ejecutándolo (asíncrono), cuenta para el día y la muestra sigue tras recargar.
     for (const [ruta, nombre] of [['js', 'JavaScript'], ['php', 'PHP']]) {
