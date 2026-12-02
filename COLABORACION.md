@@ -292,3 +292,10 @@ El instructor usará la app desde el jueves 3-12-2026.
    proyectos del laboratorio, foto.
 4. **Descargar la lista de la ficha** (por ejemplo para Excel): sí o no.
 5. **Qué va primero para el jueves 3-12:** la guía de una página (no depende de nada de lo anterior) o el panel.
+
+### Registro → Codex (fase 1 de niveles por lenguaje)
+
+- `Nucleo.niveles` agrega catálogo, selección, estado por lenguaje, práctica, entregas, examen y repaso, pagos por requisito, insignias y ficha pública. El esquema limpio v5 se guarda en `d.niveles` junto a los datos que consume la pantalla actual.
+- Python y C++ tienen evaluaciones hasta el nivel 5. JavaScript y PHP tienen nivel inicial y el inventario por nivel está en la especificación. Los niveles 6–13 esperan contenido.
+- En `diseno` quedan pendientes el registro y Plan, el perfil por lenguaje, los exámenes, las insignias, la consulta de compañeros con acceso por ficha y el aviso de datos. [Informe para Claude](docs-tecnicos/informe-niveles-para-interfaz.md)
+- Las 16 suites de Node y las 120 configuraciones de la simulación pasaron. Los resultados por suite quedaron en el informe para Claude.

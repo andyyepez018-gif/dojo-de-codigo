@@ -273,3 +273,53 @@ if (require.main === module) {
   globalThis.Date = Reloj;
   try { main(); } finally { globalThis.Date = Fecha; }
 }
+
+async function simulaNiveles() {
+  const L = N.niveles, { dominio, transversales } = require('./niveles.test.js');
+  const catalogo = L.catalogo();
+  const idiomas = catalogo.filter(x => x.tipo === 'lenguaje').map(x => x.id);
+  const herramientas = catalogo.filter(x => x.tipo === 'herramienta').map(x => x.id);
+  const elige = (opciones, mascara) => opciones.filter((_, i) => mascara & (1 << i));
+  const preparacion = N.NUEVO();
+  transversales(preparacion);
+  dominio(preparacion, 'python');
+  const codigos = E.proyectoDe(2).pasos.map(x => x.sol.py).concat('n=int(input())\nprint(n+n//10)');
+  codigos.forEach((codigo, i) => assert(L.entrega(preparacion, 'python', i, codigo).ok));
+  const plan = L.planExamen(preparacion, 'python', 314);
+  assert(L.registraExamen(preparacion, plan, plan.preguntas.map(() => true)).aprobado);
+
+  const html = W.ejercicios.filter(x => ['html-regiones', 'html-correo'].includes(x.id)).map(x => x.solucion).join('');
+  let configuraciones = 0;
+  for (let i = 1; i < 1 << idiomas.length; i++) {
+    const lenguajes = elige(idiomas, i);
+    for (let j = 0; j < 1 << herramientas.length; j++) {
+      const d = structuredClone(preparacion), seleccion = elige(herramientas, j);
+      assert(L.selecciona(d, { lenguajes, herramientas: seleccion }));
+      const avance = () => lenguajes.map(id => [L.estado(d, id).nivel, L.estado(d, id).puntos]);
+      const antes = avance();
+      for (const id of seleccion) {
+        const verifica = (regla, entrega, ancho) => {
+          if (id === 'pseint') return E.porId[L.consignaPseint(regla).id].sol.ps;
+          if (id === 'html') return html;
+          return { columnas: ancho === 360 ? 1 : 2, desborda: false };
+        };
+        assert(await L.acreditaInsignia(d, id, 'taller-' + id, verifica));
+      }
+      assert.deepEqual(avance(), antes);
+      for (const id of lenguajes.filter(id => id !== 'python')) {
+        for (let k = 1; k <= 40; k++) {
+          assert.equal(L.registraPractica(d, id, 'salida',
+            { tipo: 'reto', id: 'dos-lineas', lang: 'cpp', formato: 'traducir', semilla: k, ok: true }), null);
+          if (id === 'cpp') L.registraPractica(d, id, 'salida',
+            { tipo: 'reto', id: 'dos-lineas', lang: 'cpp', semilla: 17, ok: true });
+        }
+        assert.equal(L.planExamen(d, id, 314), null);
+        assert.equal(L.estado(d, id).nivel, 1);
+      }
+      configuraciones++;
+    }
+  }
+  assert.equal(configuraciones, 120);
+  console.log('Niveles · 15 selecciones de lenguajes × 8 de herramientas · 120 configuraciones sin ascensos indebidos');
+}
+if (require.main === module) simulaNiveles().catch(error => { console.error(error); process.exitCode = 1; });
