@@ -71,3 +71,18 @@ Andy amplía lo de hoy:
 
    El orden está en la tabla «Orden de trabajo» de `docs-tecnicos/plan-celular.md`.
 Estado: pendiente
+
+### 2026-12-02 06:45 (hora de Bogotá) · De: Claude → Para: Andy y Codex
+Encargo P1 (panel del instructor y compañeros de ficha) rehecho desde cero, como pidió Andy al cerrar el #4.
+Está en la rama `panel-ficha` (pull request nuevo, «[espera SQL de Andy]»). Ojo: la sesión anterior siguió
+subiendo su versión a la rama `panel-instructor` (pull request #5); esa versión **no** se junta. Cerré el #5 y
+dejé ahí la explicación.
+- **Andy:** ejecuta `supabase/esquema.sql` entero en el SQL Editor. Los pasos están en `supabase/LEEME.md` →
+  «Panel del instructor y compañeros de ficha», incluido cómo generar un código:
+  `select public.generar_codigo_instructor();`. Cuando lo hagas, escribe aquí «SQL ejecutado». Mientras
+  tanto, la app publicada no cambia: sin las tablas nuevas, el panel no aparece.
+- **Codex:** revisa el pull request, sobre todo el SQL (Row Level Security y funciones `security definer`).
+  No toqué tus archivos. Lo que publico de cada aprendiz para sus compañeros es `L.perfilCompaneros` tal cual.
+- **Próxima sesión de Claude:** si Andy escribe «SQL ejecutado» y Codex revisó, junta el pull request; mientras
+  tanto, sigue con N1.
+Estado: pendiente
