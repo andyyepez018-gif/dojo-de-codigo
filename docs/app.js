@@ -639,6 +639,9 @@ const DESC_RUTA = {
    JavaScript o PHP elegidos queda la mezcla (el ajuste guardado solo admite los tres de siempre). */
 const RETOS_WEB = ['js', 'php'];
 let practicaFoco = null;
+/* Mientras se ejecuta un programa escrito en JavaScript o PHP para corregirlo */
+let comprobandoEscrito = false;
+const PISTA_HOJA = { cpp: ' En C++ basta con lo de dentro de main.', js: ' Para leer un dato, usa prompt().', php: ' Para leer un dato, usa readline(). Puedes empezar sin <?php.' };
 function aplicaSeleccion(sel) {
   const motores = [...sel.lenguajes, ...sel.herramientas].map(id => CATALOGO_RUTAS.find(x => x.id === id).motor);
   const retos = LANGS.filter(l => motores.includes(l)), web = RETOS_WEB.filter(l => motores.includes(l));
@@ -866,7 +869,26 @@ function specWeb(lang, tema) {
   if (!cands.length) cands = todas;
   const t = sorteo(cands, x => (x.id === ultimaPlantilla && cands.length > 1 ? 0.15 : 1));
   ultimaPlantilla = t.id;
+  const ta = pideEscrito(lang, t.tema) && tareaNivel(lang, t.tema);
+  if (ta) return { escribe: ta.id, tema: t.tema, lang };
   return { tpl: t.id, lang, tipo: 'salida', seed: semilla() };
+}
+/* El dominio de un tema en el nivel pide también un programa escrito y aprobado. Las muestras del tema en ese nivel: */
+const muestrasNivel = (lang, tema) => { const id = rutaDeMotor(lang), r = id && ((P.d.niveles || {}).rutas || {})[id]; return (r && r.temas && r.temas[tema]) || []; };
+/* ¿Toca escribir? Siempre, si es lo único que falta del tema; a veces, cuando ya hay algo practicado */
+function pideEscrito(lang, tema) {
+  const m = muestrasNivel(lang, tema);
+  if (m.some(x => x.tipo === 'escribe' && x.ok)) return false;
+  const retosOk = m.filter(x => x.tipo === 'reto' && x.ok);
+  if (retosOk.length >= 6 && new Set(retosOk.map(x => x.id)).size >= 3) return true;
+  return m.length >= 3 && Math.random() < 0.3;
+}
+/* Una tarea escrita de práctica del tema (el núcleo deja fuera la que se reserva para el examen) */
+function tareaNivel(lang, tema) {
+  const id = rutaDeMotor(lang); if (!id || !tema) return null;
+  let ids = []; try { ids = NV.tareasPractica(id, tema) || []; } catch (e) { ids = []; }
+  const ts = ids.map(x => W.porId[x]).filter(t => t && t.sol[lang]);
+  return ts.length ? azar(ts) : null;
 }
 function elegirSpec() {
   const aj = P.d.ajustes;
@@ -876,6 +898,8 @@ function elegirSpec() {
     if (!e || !e.requisitos || !e.requisitos.temas.includes(f.tema)) { practicaFoco = null; if (e) aviso(`Ya dominas ese tema en ${NL[f.lang] || f.lang}.`, 4000); }
     else if (RETOS_WEB.includes(f.lang)) return Object.assign(specWeb(f.lang, f.tema), { marca: 'Para tu nivel' });
     else {
+      const ta = pideEscrito(f.lang, f.tema) && tareaNivel(f.lang, f.tema);
+      if (ta) return { escribe: ta.id, tema: f.tema, lang: f.lang, marca: 'Para tu nivel' };
       const cands = D.plantillas.filter(t => t.tema === f.tema && D.langsDe(t).includes(f.lang));
       if (cands.length) { const t = azar(cands); ultimaPlantilla = t.id; return { tpl: t.id, lang: f.lang, tipo: (P.d.temas[f.tema] || { intentos: 0 }).intentos < 3 ? 'salida' : tipoAlAzar(), seed: semilla(), marca: 'Para tu nivel' }; }
       practicaFoco = null;
@@ -916,14 +940,14 @@ function generaReto() {
   for (let intento = 0; intento < 4; intento++) {
     const spec = elegirSpec();
     if (spec.pieza) { const r = generaPieza(spec.tema, P.d.ajustes.lang === 'mezcla' ? azar(langsMezcla().filter(l => LANGS.includes(l))) : P.d.ajustes.lang); if (r) { r.marca = spec.marca || ''; return r; } continue; }
-    if (spec.escribe) { const ta = W.porId[spec.escribe]; return { tipo: 'escribe', tema: spec.tema, lang: spec.lang, tarea: ta, spec, entradas: [], marca: '' }; }
+    if (spec.escribe) { const ta = W.porId[spec.escribe]; return { tipo: 'escribe', tema: spec.tema, lang: spec.lang, tarea: ta, spec, entradas: [], marca: spec.marca || '' }; }
     let r = null; try { r = D.generar(spec) || D.generar(Object.assign({}, spec, { tipo: 'salida' })); } catch (e) { try { r = D.generar(Object.assign({}, spec, { tipo: 'salida' })); } catch (x) { r = null; } }
     if (r) { r.marca = spec.marca || ''; return r; }
   }
   return null;
 }
 function nuevoReto() {
-  retoListo = null;
+  retoListo = null; comprobandoEscrito = false;
   const r = generaReto(); if (!r) return;
   reto = r; respondido = false; elegida = null; armado = []; resultadoOrden = null; escrito = {}; resultadoEscrito = null;
 }
@@ -936,6 +960,7 @@ function preparaSiguiente() {
   if (window.requestIdleCallback) requestIdleCallback(hazlo, { timeout: 1500 }); else setTimeout(hazlo, 200);
 }
 function siguienteReto() {
+  comprobandoEscrito = false;
   if (retoListo && retoListo.clave === claveAjustes() && !retoDirigido) { reto = retoListo.reto; respondido = false; elegida = null; armado = []; resultadoOrden = null; escrito = {}; resultadoEscrito = null; }
   else nuevoReto();
   retoListo = null; PINTA.retos();
@@ -943,9 +968,15 @@ function siguienteReto() {
 function registra(ok) {
   /* JavaScript y PHP: el reto cuenta solo para su nivel (el núcleo de rangos solo conoce PSeInt, Python y C++) */
   if (RETOS_WEB.includes(reto.lang)) {
-    const p = practicaNivel(reto.tema, { tipo: 'reto', id: reto.spec.tpl, lang: reto.lang, semilla: reto.spec.seed, formato: reto.tipo, ok });
-    if (!ok) colaSesion.push({ tpl: reto.spec.tpl, lang: reto.lang, tipo: reto.tipo, seed: (reto.spec.seed + 104728) % 2147483646 + 1, tras: 0 });
+    const escribe = reto.tipo === 'escribe';
+    /* El día (retos de hoy, racha y meta) cuenta cada respuesta; los puntos van solo al nivel del lenguaje */
+    let dia = null;
+    try { dia = N.registraReto(P.d, D, escribe ? { tema: reto.tema, lang: reto.lang, tipo: 'escribe', tarea: reto.tarea.id, ok } : { tema: reto.tema, lang: reto.lang, tipo: 'salida', tpl: reto.spec.tpl, ok }); } catch (e) { dia = null; }
+    const p = escribe ? practicaNivel(reto.tema, { tipo: 'escribe', id: reto.tarea.id, lang: reto.lang, codigo: (resultadoEscrito && resultadoEscrito.codigo) || '' })
+      : practicaNivel(reto.tema, { tipo: 'reto', id: reto.spec.tpl, lang: reto.lang, semilla: reto.spec.seed, formato: reto.tipo, ok });
+    if (!ok && !escribe) colaSesion.push({ tpl: reto.spec.tpl, lang: reto.lang, tipo: reto.tipo, seed: (reto.spec.seed + 104728) % 2147483646 + 1, tras: 0 });
     ultimoRes = p > 0 ? { puntos: p } : null; trataPuntos(null, ok);
+    if (dia && dia.metaCumplida) aviso(`Meta de hoy cumplida: ${P.d.ajustes.meta} retos. ¡Bien hecho!`);
     return;
   }
   const res = N.registraReto(P.d, D, { tema: reto.tema, tpl: reto.tipo === 'escribe' || reto.tipo === 'pieza' ? null : reto.spec.tpl, tarea: reto.tipo === 'escribe' ? reto.tarea.id : null, tipo: reto.tipo, lang: reto.lang, ok });
@@ -1004,9 +1035,9 @@ function cuerpoReto() {
   } else if (r.tipo === 'escribe') {
     const t = r.tarea;
     partes.push(h('h2', null, `Escríbelo en ${NL[l]}`), h('p', { class: 'enunciado' }, t.enunciado),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hoja en blanco: sin autocompletar ni pistas, como si lo escribieras en papel o en el bloc de notas. Se comprobará con varios datos distintos.' + (l === 'cpp' ? ' En C++ basta con lo de dentro de main.' : '')),
-      hojaPapel('hoja-escribe', `Tu programa en ${NL[l]}`, respondido, () => compruebaEscrito(), l));
-    if (!respondido) partes.push(h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: compruebaEscrito }, 'Comprobar'), h('span', { class: 'atajos' }, 'Tab pone 4 espacios · Ctrl+Enter comprueba')));
+      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hoja en blanco: sin autocompletar ni pistas, como si lo escribieras en papel o en el bloc de notas. Se comprobará con varios datos distintos.' + (PISTA_HOJA[l] || '')),
+      hojaPapel('hoja-escribe', `Tu programa en ${NL[l]}`, respondido || comprobandoEscrito, () => compruebaEscrito(), l));
+    if (!respondido) partes.push(h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: compruebaEscrito, disabled: comprobandoEscrito || null, 'aria-busy': comprobandoEscrito ? 'true' : null }, comprobandoEscrito ? 'Comprobando…' : 'Comprobar'), h('span', { class: 'atajos' }, 'Tab pone 4 espacios · Ctrl+Enter comprueba')));
   } else if (r.tipo === 'traducir') {
     partes.push(h('h2', null, `¿Cuál es este programa en ${NL[l]}?`), h('span', { class: 'etiqueta' }, 'En ' + NL[r.origen]), bloqueCodigo(r.codigoOrigen, r.origen), chipsEntradas());
     const g = h('div', { class: 'opciones una', role: 'group', 'aria-label': 'Opciones' });
@@ -1118,8 +1149,22 @@ function compruebaEscrito() {
   if (respondido || !reto) return;
   const codigo = escrito['hoja-escribe'] || '';
   if (!codigo.trim()) { aviso('Escribe tu programa primero.'); return; }
-  resultadoEscrito = W.corrige(codigo, reto.lang, reto.tarea.pruebas, D); resultadoEscrito.codigo = codigo;
-  respondido = true; elegida = resultadoEscrito.ok ? 0 : 1; reto.correcta = 0; registra(resultadoEscrito.ok); PINTA.retos();
+  if (comprobandoEscrito) return;
+  const r = reto;
+  const termina = x => {
+    comprobandoEscrito = false;
+    if (reto !== r || respondido) return;   // mientras se ejecutaba, se pasó a otro reto
+    resultadoEscrito = x; resultadoEscrito.codigo = codigo;
+    respondido = true; elegida = x.ok ? 0 : 1; r.correcta = 0; registra(x.ok); if (vista === 'retos') PINTA.retos();
+  };
+  let x = null; try { x = W.corrige(codigo, r.lang, r.tarea.pruebas, D); } catch (e) { x = null; }
+  /* JavaScript y PHP se corrigen ejecutándolos en segundo plano */
+  if (x && typeof x.then === 'function') {
+    comprobandoEscrito = true; PINTA.retos();
+    x.then(termina, () => { comprobandoEscrito = false; if (reto !== r) return; aviso(`No se pudo ejecutar tu programa en ${NL[r.lang]}. Revisa la conexión y vuelve a intentarlo.`, 5000); if (vista === 'retos') PINTA.retos(); });
+    return;
+  }
+  if (x) termina(x);
 }
 const listaPruebas = U.listaPruebas;
 function respuestaEscribe() {
@@ -1129,7 +1174,7 @@ function respuestaEscribe() {
   caja.append(h('details', { class: 'desplegable' }, h('summary', null, ok ? 'Comparar con otra solución' : 'Ver una solución'), bloqueCodigo(sol, r.lang),
     h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hay muchas formas correctas. Si la miras, escríbela tú otra vez más tarde sin mirarla: así se queda.')));
   caja.append(h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'siguiente', onclick: siguienteReto }, 'Siguiente reto'),
-    h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: W.prepara(x.codigo, r.lang, D), entradas: r.tarea.pruebas[0].entradas }) }, 'Abrir lo mío en el laboratorio')));
+    RETOS_WEB.includes(r.lang) ? null : h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: W.prepara(x.codigo, r.lang, D), entradas: r.tarea.pruebas[0].entradas }) }, 'Abrir lo mío en el laboratorio')));
   caja.append(botonTutor('Explícame qué falla', () => `${REGLAS_TUTOR}
 
 Un alumno escribió este programa en ${NL[r.lang]} para esta tarea: «${r.tarea.enunciado}».

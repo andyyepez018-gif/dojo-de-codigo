@@ -521,6 +521,29 @@ ok('R38 · días importados sin XP quedan en cero; los débitos registrados se c
 const meta = limpio({ ...guardado(8), ajustes: { meta: 10 } });
 const serie = Array.from({ length: 10 }, () => N.registraReto(meta, D, { ...facil, ok: true }));
 ok('R39 · alcanzar la meta avisa sin bonificación', serie.at(-1).metaCumplida && serie.reduce((s, x) => s + x.puntos, 0) === 10);
+for (const lang of ['js', 'php']) {
+  const base = limpio({ ...guardado(8), ajustes: { meta: 10 }, dias: { [ayer]: { retos: 5 } } });
+  N.niveles.selecciona(base, { lenguajes: [lang] });
+  const antes = structuredClone(base);
+  const reto = { tema: 'salida', tpl: D.plantillasNivel(lang)[0].id, lang, tipo: 'salida', ok: true };
+  const idsPractica = N.niveles.tareasPractica(lang, 'salida');
+  ok(lang + ' · la pantalla puede elegir escritura de práctica sin usar la tarea reservada',
+    isDeepStrictEqual(idsPractica, ['menu']) && N.niveles.tareasPractica(lang, 'inventado').length === 0);
+  const escritura = { tema: 'salida', lang, tipo: 'escribe', tarea: idsPractica[0], ok: false };
+  for (const invalido of [{ ...reto, tpl: 'inventado' }, { ...reto, tema: 'variables' }, { ...reto, tipo: 'traducir' },
+    { ...reto, ok: undefined }, { ...escritura, tarea: 'inventada' }]) N.registraReto(base, D, invalido);
+  ok(lang + ' · solo se registran retos o tareas del catálogo con una respuesta', isDeepStrictEqual(base, antes));
+  const resultados = Array.from({ length: 11 }, (_, i) => N.registraReto(base, D, i % 2 ? escritura : reto));
+  const hoyWeb = N.leeDia(base);
+  ok(lang + ' · aciertos y fallos cuentan para la meta y la racha', hoyWeb.retos === 11 && hoyWeb.aciertos === 6 &&
+    N.racha(base) === 2 && isDeepStrictEqual(resultados.flatMap((x, i) => x.metaCumplida ? [i + 1] : []), [10]));
+  ok(lang + ' · la actividad no cambia los cinturones, los puntos ni el progreso de nivel',
+    resultados.every(r => r.puntos === 0 && r.cinturon === 0 && r.cambio === null) &&
+    isDeepStrictEqual({ ...base, dias: antes.dias }, antes));
+  const recargado = limpio(JSON.parse(JSON.stringify(base)));
+  ok(lang + ' · la actividad se conserva al recargar', N.leeDia(recargado).retos === 11 &&
+    N.totales(recargado).retos === 16 && N.racha(recargado) === 2);
+}
 const inglesBase = limpio(guardado(8));
 ok('R40 · empieza en la primera unidad', N.unidadActual(inglesBase, I).id === 'u1' && !N.unidadesDominadas(inglesBase, I));
 ok('R41 · acierto, fallo y actividad de inglés', N.registraIngles(inglesBase, I, itemFacil).puntos === 8 &&

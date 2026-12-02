@@ -665,7 +665,10 @@ const html = [
 
 // Las variantes de consola reutilizan los datos, los casos y las familias de la ruta común.
 const consolaWeb = {
-  'dos-lineas': [p => `console.log("${p.a}");\nconsole.log("${p.b}");`, p => `echo "${p.a}\\n";\necho "${p.b}\\n";`],
+  'dos-lineas': [p => `console.log("${p.a}");\nconsole.log("${p.b}");`, p => `echo "${p.a}\\n";\necho "${p.b}\\n";`,
+    (_, lang) => lang === 'js'
+      ? 'Cada llamada a console.log muestra el texto y baja de línea. Las comillas delimitan el texto.'
+      : 'Cada echo muestra su texto. El salto de línea escrito al final de cada cadena separa las dos salidas.'],
   'sin-salto': [p => `console.log("${p.a}" + "${p.b}");`, p => `echo "${p.a}";\necho "${p.b}\\n";`,
     'Al unir los textos no se añade ningún espacio entre ellos.'],
   'texto-o-cuenta': [p => `console.log("${p.n} + ${p.m}");\nconsole.log(${p.n} + ${p.m});`, p => `echo "${p.n} + ${p.m}\\n";\necho ${p.n} + ${p.m};`],
@@ -702,7 +705,8 @@ const consolaWeb = {
   'range-cero': [p => `for (let i = 0; i < ${p.n}; i++) console.log(i);`, p => `for ($i = 0; $i < ${p.n}; $i++) echo "$i\\n";`,
     p => `El contador empieza en 0 y la condición i < ${p.n} deja fuera el valor ${p.n}.`],
   factorial: [p => `let f = 1;\nfor (let i = 1; i <= ${p.n}; i++) f *= i;\nconsole.log(f);`, p => `$f = 1;\nfor ($i = 1; $i <= ${p.n}; $i++) $f *= $i;\necho $f;`],
-  indice: [p => `const a = [${p.x}, ${p.y}, ${p.z}];\nconsole.log(a[1]);`, p => `$a = [${p.x}, ${p.y}, ${p.z}];\necho $a[1];`],
+  indice: [p => `const a = [${p.x}, ${p.y}, ${p.z}];\nconsole.log(a[1]);`, p => `$a = [${p.x}, ${p.y}, ${p.z}];\necho $a[1];`,
+    p => `El primer elemento está en a[0] y vale ${p.x}. La posición a[1] contiene el segundo valor, ${p.y}.`],
   'suma-lista': [p => `const a = [${p.v.join(', ')}];\nlet suma = 0;\nfor (const x of a) suma += x;\nconsole.log(suma);`, p => `$a = [${p.v.join(', ')}];\n$suma = 0;\nforeach ($a as $x) $suma += $x;\necho $suma;`],
   mayor: [p => `const a = [${p.v.join(', ')}];\nlet m = a[0];\nfor (const x of a) if (x > m) m = x;\nconsole.log(m);`, p => `$a = [${p.v.join(', ')}];\n$m = $a[0];\nforeach ($a as $x) if ($x > $m) $m = $x;\necho $m;`],
   agregar: [p => `const a = [${p.x}, ${p.y}];\na.push(${p.z});\nconsole.log(a.length, a[a.length - 1]);`, p => `$a = [${p.x}, ${p.y}];\n$a[] = ${p.z};\necho count($a), " ", $a[count($a) - 1];`,
