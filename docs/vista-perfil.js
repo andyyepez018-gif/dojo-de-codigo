@@ -184,7 +184,7 @@ raiz.VistaFicha = function (ctx) {
   const NV = N.niveles, CAT = NV.catalogo();
   /* «gen» cambia al salir de la cuenta: lo que llegue tarde de la cuenta anterior se descarta */
   const st = { gen: 0, rol: null, miFicha: '', revisando: false, sinPanel: false, fichas: null, ficha: null, numero: '', aprendices: null, detalle: null,
-    companeros: null, cargando: false, error: '', armado: null, publicado: '', publicando: false, otraVez: false, foto: { de: '', mini: '' } };
+    companeros: null, cargando: false, error: '', armado: null, compartir: null, publicado: '', publicando: false, otraVez: false, foto: { de: '', mini: '' } };
   const hay = () => !!(cuenta && cuenta.sesion && cuenta.sesion());
   const yo = () => { const s = hay() && cuenta.sesion(); return s ? s.user.id : ''; };
   /* Botones que piden tocar dos veces (quitar, salir…): el primero arma, el segundo hace */
@@ -241,7 +241,7 @@ raiz.VistaFicha = function (ctx) {
   }
   function olvida() {
     Object.assign(st, { gen: st.gen + 1, rol: null, miFicha: '', revisando: false, sinPanel: false, fichas: null, ficha: null, numero: '', aprendices: null, detalle: null,
-      companeros: null, cargando: false, error: '', armado: null, publicado: '' });
+      companeros: null, cargando: false, error: '', armado: null, compartir: null, publicado: '' });
   }
 
   /* ── Piezas ── */
@@ -307,6 +307,7 @@ raiz.VistaFicha = function (ctx) {
       ayuda ? h('p', { class: 'tenue chico', id: id + '-ayuda' }, ayuda) : null, error, h('div', { class: 'fila' }, btn));
   }
   const validaCodigoFicha = v => v.replace(/[^0-9A-Za-z]/g, '').length === 8 ? '' : 'El código de la ficha tiene 8 letras y números, como K7PM-2QXA.';
+  const validaCodigoInstructores = v => v.replace(/[^0-9A-Za-z]/g, '').length === 10 ? '' : 'El código para instructores tiene 10 letras y números, como H4XR7-M2QPN.';
   const validaNumero = v => /^[0-9]{4,10}$/.test(v) ? '' : 'La ficha son solo números (entre 4 y 10 cifras).';
 
   /* ── Aprendiz: sus compañeros ── */
@@ -351,7 +352,7 @@ raiz.VistaFicha = function (ctx) {
     if (st.error) el.append(estado(st.error, true));
     if (st.fichas === null) { if (!st.error) el.append(estado('Cargando tus fichas…')); return; }
     const lista = st.fichas.length ? h('ul', { class: 'lista-fichas', 'aria-label': 'Tus fichas' }, ...st.fichas.map(f => {
-      const n = Number(f.aprendices) || 0, kc = 'codigo:' + f.id, kd = 'dejar:' + f.id;
+      const n = Number(f.aprendices) || 0, kc = 'codigo:' + f.id, kd = 'dejar:' + f.id, ki = 'instructores:' + f.id;
       return h('li', { class: 'ficha-instructor' },
         h('button', { class: 'abrir-ficha', type: 'button', onclick: () => abreFicha(f) }, h('b', null, 'Ficha ' + f.numero), h('span', { class: 'tenue' }, n === 1 ? '1 aprendiz' : `${n} aprendices`)),
         h('p', { class: 'codigo-ficha' }, h('span', { class: 'tenue' }, 'Código para tus aprendices: '), h('b', { class: 'num' }, f.codigo)),
@@ -361,22 +362,32 @@ raiz.VistaFicha = function (ctx) {
             armado(kc) ? 'Toca otra vez' : 'Cambiar el código'),
           h('button', { class: 'btn plano chico' + (armado(kd) ? ' peligro-suave' : ''), type: 'button', 'aria-label': armado(kd) ? `Toca otra vez para dejar la ficha ${f.numero}` : `Dejar la ficha ${f.numero}`,
             onclick: () => dosVeces(kd, async () => { if (await accion(() => cuenta.dejaFicha(f.id))) { aviso(`Dejaste la ficha ${f.numero}.`); st.fichas = null; cargaFichas(); } }) },
-            armado(kd) ? 'Toca otra vez' : 'Dejar la ficha')));
+            armado(kd) ? 'Toca otra vez' : 'Dejar la ficha')),
+        /* El código para otro instructor va aparte: el de los aprendices nunca da acceso de instructor */
+        h('details', { class: 'desplegable compartir-ficha', open: st.compartir === f.id, ontoggle: e => { if (e.target.open) st.compartir = f.id; else if (st.compartir === f.id) st.compartir = null; } },
+          h('summary', null, 'Compartir la ficha con otro instructor'),
+          h('p', { class: 'tenue chico' }, 'Dale este código solo a otro instructor de la ficha: con él ve a tus aprendices, como tú. No se lo des a los aprendices.'),
+          h('p', { class: 'codigo-instructores' }, h('span', { class: 'tenue' }, 'Código para instructores: '), h('b', { class: 'num' }, f.codigo_instructores || '')),
+          h('div', { class: 'fila' },
+            h('button', { class: 'btn plano chico', type: 'button', 'aria-label': armado(ki) ? `Toca otra vez para cambiar el código para instructores de la ficha ${f.numero}` : `Cambiar el código para instructores de la ficha ${f.numero}`,
+              onclick: () => dosVeces(ki, async () => { const x = await accion(() => cuenta.nuevoCodigoInstructores(f.id)); if (x) { f.codigo_instructores = x.r; aviso(`Código nuevo para instructores de la ficha ${f.numero}: ${x.r}. El anterior ya no sirve.`, 5000); pinta(); } }) },
+              armado(ki) ? 'Toca otra vez' : 'Cambiar el código para instructores'))));
     })) : h('p', { class: 'tenue' }, 'Todavía no tienes fichas. Crea la primera abajo.');
     const s = cuenta.sesion();
     const crear = formulario({ id: 'nueva-ficha', etiqueta: 'Número de la ficha', boton: 'Crear la ficha', numerico: true, max: 10, placeholder: 'Por ejemplo, 2834567',
       valor: st.fichas.length ? '' : (s && s.user.ficha) || '', valida: validaNumero,
       ayuda: 'El Dojo te da un código para la ficha. Tus aprendices entran en ella escribiéndolo en Plan → Tu cuenta.',
       enviar: async (v, error, btn) => { if (await accion(() => cuenta.creaFicha(v), error, btn)) { aviso(`Ficha ${v} creada.`); st.fichas = null; cargaFichas(); } } });
-    const unirse = formulario({ id: 'codigo-otra-ficha', etiqueta: 'Código de la ficha', boton: 'Entrar en la ficha', placeholder: 'K7PM-2QXA', max: 12, valida: validaCodigoFicha,
+    const unirse = formulario({ id: 'codigo-otra-ficha', etiqueta: 'Código para instructores', boton: 'Compartir la ficha', placeholder: 'H4XR7-M2QPN', max: 14, valida: validaCodigoInstructores,
+      ayuda: 'Son 10 letras y números. El código de 8 que usan los aprendices no sirve aquí.',
       enviar: async (v, error, btn) => {
-        const x = await accion(() => cuenta.uneFicha(v), error, btn); if (!x) return;
-        if (!x.r) { error.textContent = 'Ese código no es de ninguna ficha.'; error.hidden = false; return; }
+        const x = await accion(() => cuenta.comparteFicha(v), error, btn); if (!x) return;
+        if (!x.r) { error.textContent = 'Ese código no es de ninguna ficha. Pídele al otro instructor el código para instructores.'; error.hidden = false; return; }
         aviso(`Ya compartes la ficha ${x.r}.`); st.fichas = null; cargaFichas();
       } });
     el.append(h('section', { class: 'tarjeta' }, h('h2', null, 'Fichas'), lista),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Crear una ficha'), crear),
-      h('section', { class: 'tarjeta' }, h('h2', null, '¿Otro instructor ya creó la ficha?'), h('p', { class: 'tenue' }, 'Escribe el código que le dio el Dojo y la compartís: los dos veis a los mismos aprendices.'), unirse));
+      h('section', { class: 'tarjeta' }, h('h2', null, '¿Otro instructor ya creó la ficha?'), h('p', { class: 'tenue' }, 'Pídele el código para instructores (lo ve en su panel, en «Compartir la ficha con otro instructor») y escríbelo aquí. Así los dos ven a los mismos aprendices.'), unirse));
   }
   function abreFicha(f) { st.ficha = f.id; st.numero = f.numero; st.detalle = null; cargaAprendices(f.id); }
   const aFichas = () => { st.ficha = null; st.numero = ''; st.detalle = null; st.aprendices = null; st.error = ''; pinta(); };

@@ -62,15 +62,31 @@ function ponSesion(d) {
   const s = { access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (Number(d.expires_in) || 3600) * 1000, user: { id: d.user.id, email: d.user.email, nombre: (d.user.user_metadata || {}).nombre || '', ficha: (d.user.user_metadata || {}).ficha || '' } };
   guarda(CLAVE_SESION, s); return s;
 }
-let renovando = null;
+/* Renovar la sesión cuando está a punto de caducar. La renovación va atada a la sesión que la pidió: si mientras
+   llega la respuesta se sale o se entra con otra cuenta (en esta pestaña o en otra), la respuesta no se guarda (no
+   vuelve la cuenta anterior) y un error tardío no cierra la sesión nueva. */
+let renovando = null;   // { rt: el refresh_token de la sesión que se renueva, promesa }
 async function token() {
   const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
   if (s.expira - Date.now() > 60000) return s.access_token;
-  if (!renovando) renovando = pide('/auth/v1/token?grant_type=refresh_token', { metodo: 'POST', cuerpo: { refresh_token: s.refresh_token } })
-    .then(d => ponSesion(d).access_token)
-    .catch(e => { if (e.codigo !== 'red') guarda(CLAVE_SESION, null); throw e; })
-    .finally(() => { renovando = null; });
-  return renovando;
+  if (renovando && renovando.rt === s.refresh_token) return renovando.promesa;
+  const rt = s.refresh_token, de = s.user.id, yo = { rt, promesa: null };
+  const vigente = () => { const a = sesion(); return a && a.refresh_token === rt ? a : null; };
+  yo.promesa = pide('/auth/v1/token?grant_type=refresh_token', { metodo: 'POST', cuerpo: { refresh_token: rt } })
+    .then(d => {
+      if (vigente()) return ponSesion(d).access_token;
+      const a = sesion();
+      if (a && a.user.id === de) return a.access_token;   // la misma cuenta ya renovó en otra pestaña (o volvió a entrar)
+      throw new ErrorCuenta('La sesión cambió.', a ? 'otra_cuenta' : 'sin_sesion');
+    }, e => {
+      if (vigente()) { if (e.codigo !== 'red') guarda(CLAVE_SESION, null); throw e; }   // solo se cierra la sesión que falló al renovarse
+      const a = sesion();
+      if (a && a.user.id === de && a.expira - Date.now() > 60000) return a.access_token;   // otra pestaña ya la renovó
+      throw e;
+    })
+    .finally(() => { if (renovando === yo) renovando = null; });
+  renovando = yo;
+  return yo.promesa;
 }
 
 /* ── Registrarse, entrar y salir ── */
@@ -169,21 +185,28 @@ async function guardaResumen({ companeros, instructor }, de) {
     cuerpo: { id: de, companeros: companeros || {}, instructor: instructor || {}, actualizado: new Date().toISOString() } }).catch(sinPanel);
 }
 const companeros = async () => (await rpc('companeros_de_mi_ficha')) || [];
-/* Instructor: [{ id, numero, codigo, aprendices }] */
+/* Instructor: [{ id, numero, codigo, codigo_instructores, aprendices }] */
 const misFichas = async () => (await rpc('mis_fichas')) || [];
 const aprendicesDeFicha = async ficha => (await rpc('aprendices_de_ficha', { cual: id(ficha) })) || [];
 async function creaFicha(numero) {
   const f = String(numero || '').trim(); if (!RE_FICHA.test(f)) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
   return rpc('crear_ficha', { num: f });
 }
-/* Con el código de la ficha que da el instructor: el número de la ficha, o '' si el código no existe */
+/* Aprendiz, con el código de la ficha que da el instructor: el número de la ficha, o '' si el código no existe */
 async function uneFicha(codigo) {
   const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
   if (c.length !== 8) throw new ErrorCuenta('El código de la ficha tiene 8 letras y números, como K7PM-2QXA.', 'validacion');
   const r = await rpc('unirme_a_ficha', { clave: c }); return r ? String(r) : '';
 }
+/* Instructor, con el código para instructores de una ficha que creó otro: el número de la ficha, o '' si no existe */
+async function comparteFicha(codigo) {
+  const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
+  if (c.length !== 10) throw new ErrorCuenta('El código para instructores tiene 10 letras y números, como H4XR7-M2QPN.', 'validacion');
+  const r = await rpc('compartir_ficha', { clave: c }); return r ? String(r) : '';
+}
 const saleDeFicha = () => rpc('salir_de_mi_ficha');
 const nuevoCodigo = async ficha => String((await rpc('nuevo_codigo_ficha', { cual: id(ficha) })) || '');
+const nuevoCodigoInstructores = async ficha => String((await rpc('nuevo_codigo_instructores', { cual: id(ficha) })) || '');
 const sacaDeFicha = (ficha, quien) => { const q = String(quien || ''); if (!/^[0-9A-Za-z-]{1,64}$/.test(q)) throw new ErrorCuenta('Ese aprendiz no existe.', 'validacion'); return rpc('sacar_de_ficha', { cual: id(ficha), quien: q }); };
 const dejaFicha = ficha => rpc('dejar_ficha', { cual: id(ficha) });
 /* true si el código valía y la cuenta ya es de instructor */
@@ -197,6 +220,6 @@ async function borraCuenta() {
   guarda(CLAVE_SESION, null);
 }
 
-const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, miPanel, guardaResumen, companeros, misFichas, aprendicesDeFicha, creaFicha, uneFicha, saleDeFicha, nuevoCodigo, sacaDeFicha, dejaFicha, canjeaCodigo, validaRegistro, ErrorCuenta, MENSAJES };
+const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, miPanel, guardaResumen, companeros, misFichas, aprendicesDeFicha, creaFicha, uneFicha, comparteFicha, saleDeFicha, nuevoCodigo, nuevoCodigoInstructores, sacaDeFicha, dejaFicha, canjeaCodigo, validaRegistro, ErrorCuenta, MENSAJES };
 if (typeof module !== 'undefined' && module.exports) module.exports = Cuenta; else raiz.Cuenta = Cuenta;
 })(typeof window !== 'undefined' ? window : globalThis);

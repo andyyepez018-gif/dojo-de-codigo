@@ -49,7 +49,10 @@ cualquiera podría poner el de otra ficha. Por eso:
    compañeros, y el instructor lo ve a él.
 4. Si el código se filtra, el instructor lo cambia (el viejo deja de servir) y saca de la ficha a quien no sea de
    ella.
-5. Si la ficha tiene más de un instructor, el segundo escribe el mismo código en su panel y la comparten.
+5. Si la ficha tiene más de un instructor, el segundo la comparte con **otro código, el código para instructores**
+   (10 letras y números, por ejemplo `H4XR7-M2QPN`). El primer instructor lo ve en su panel, en «Compartir la ficha
+   con otro instructor», y se lo pasa solo al otro instructor. **El código de los aprendices nunca da acceso de
+   instructor**, aunque quien lo escriba tenga una cuenta de instructor.
 
 ### 1. Ejecutar el SQL nuevo (una sola vez)
 
@@ -68,7 +71,8 @@ Qué crea:
     de su ficha.
 
   Nunca lleva el correo ni los proyectos del laboratorio.
-- **`fichas`**: cada ficha creada por un instructor, con su número y su código.
+- **`fichas`**: cada ficha creada por un instructor, con su número, su código para los aprendices y su código para
+  instructores.
 - **`ficha_instructores`** y **`ficha_aprendices`**: quién está en cada ficha. Cada aprendiz está en una sola.
   Cada instructor puede tener hasta 30.
 - **`codigos_instructor`**: los códigos de instructor, de un solo uso.
@@ -93,8 +97,13 @@ la base de datos que comprueban el rol y la ficha.
 5. En su panel pulsa **«Crear la ficha»** (el número de su ficha ya viene escrito). El Dojo le da el **código de
    la ficha** para sus aprendices.
 
-No confundas los dos códigos: el **de instructor** (12 letras y números) lo generas tú y sirve una vez; el **de
-ficha** (8 letras y números) lo da el Dojo al instructor para sus aprendices.
+No confundas los códigos:
+
+| Código | Largo | Quién lo da | Para qué |
+|---|---|---|---|
+| **De instructor** | 12 letras y números | Tú, desde el SQL Editor | Que una cuenta pase a instructor. Sirve una vez. |
+| **De la ficha** | 8 letras y números | El Dojo, al instructor | Que los aprendices entren en la ficha. |
+| **Para instructores** | 10 letras y números | El Dojo, al instructor | Que otro instructor comparta la ficha. |
 
 ### 3. Consultas útiles (en el SQL Editor)
 
@@ -104,10 +113,10 @@ Quién es instructor y quién aprendiz:
 select nombre, ficha, rol from public.perfiles order by rol desc, ficha, nombre;
 ```
 
-Las fichas, su código, sus instructores y cuántos aprendices tienen:
+Las fichas, sus códigos, sus instructores y cuántos aprendices tienen:
 
 ```sql
-select f.numero, f.codigo,
+select f.numero, f.codigo, f.codigo_instructores,
        (select string_agg(p.nombre, ', ') from public.ficha_instructores i join public.perfiles p on p.id = i.instructor where i.ficha = f.id) as instructores,
        (select count(*) from public.ficha_aprendices a where a.ficha = f.id) as aprendices
 from public.fichas f order by f.numero;
@@ -144,7 +153,10 @@ En cuanto deja de ser instructor, deja de ver las fichas.
     `companeros`.
   - `mis_fichas()` y `aprendices_de_ficha(ficha)`: solo para instructores, y solo de las fichas que crearon o
     comparten.
-  - `nuevo_codigo_ficha`, `sacar_de_ficha` y `dejar_ficha`: solo el instructor de esa ficha.
+  - `unirme_a_ficha(código)`: solo para aprendices, con el código de la ficha.
+  - `compartir_ficha(código)`: solo para instructores, con el código para instructores.
+  - `nuevo_codigo_ficha`, `nuevo_codigo_instructores`, `sacar_de_ficha` y `dejar_ficha`: solo el instructor de esa
+    ficha.
 - Ninguna de esas funciones devuelve correos.
 - `supabase/prueba-panel.sql` comprueba todo esto en un PostgreSQL local (no se ejecuta en Supabase). Uso, desde
   la raíz del repositorio, en una base de datos vacía:

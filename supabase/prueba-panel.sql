@@ -73,6 +73,11 @@ do $$ begin
 end $$;
 select set_config('prueba.ficha', public.crear_ficha('2834567')::text, false);
 select set_config('prueba.codigo', (select codigo from public.mis_fichas()), false);
+select set_config('prueba.codigo_instr', (select codigo_instructores from public.mis_fichas()), false);
+do $$ begin
+  assert current_setting('prueba.codigo') ~ '^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$', 'código de aprendices raro: ' || current_setting('prueba.codigo');
+  assert current_setting('prueba.codigo_instr') ~ '^[A-HJ-NP-Z2-9]{5}-[A-HJ-NP-Z2-9]{5}$', 'código para instructores raro: ' || current_setting('prueba.codigo_instr');
+end $$;
 :otro
 do $$ begin
   assert public.canjear_codigo_instructor(current_setting('prueba.cod1')) = false, 'un código gastado valió otra vez';
@@ -105,6 +110,10 @@ end $$;
 do $$ begin
   assert (select count(*) from public.companeros_de_mi_ficha()) = 0, 'Eva ve a la ficha solo por escribir su número';
   assert public.unirme_a_ficha('ZZZZ-ZZZZ') is null, 'un código de ficha inventado valió';
+  -- un aprendiz con el código para instructores no consigue nada
+  begin perform public.compartir_ficha(current_setting('prueba.codigo_instr')); raise exception 'Eva usó el código para instructores'; exception when invalid_parameter_value then null; end;
+  assert public.unirme_a_ficha(current_setting('prueba.codigo_instr')) is null, 'el código para instructores sirvió como código de aprendiz';
+  assert (select count(*) from public.companeros_de_mi_ficha()) = 0, 'Eva entró en la ficha con el código para instructores';
 end $$;
 
 -- 5. Cada instructor ve solo sus fichas
@@ -123,6 +132,7 @@ do $$ begin
   assert (select count(*) from public.aprendices_de_ficha(current_setting('prueba.ficha')::uuid)) = 0, 'el otro instructor ve la ficha de Luis';
   begin perform public.nuevo_codigo_ficha(current_setting('prueba.ficha')::uuid); raise exception 'cambió el código de una ficha ajena'; exception when invalid_parameter_value then null; end;
   begin perform public.sacar_de_ficha(current_setting('prueba.ficha')::uuid, '00000000-0000-4000-8000-00000000000a'); raise exception 'sacó a alguien de una ficha ajena'; exception when invalid_parameter_value then null; end;
+  begin perform public.nuevo_codigo_instructores(current_setting('prueba.ficha')::uuid); raise exception 'cambió el código para instructores de una ficha ajena'; exception when invalid_parameter_value then null; end;
 end $$;
 
 -- 6. Cambiar el código y sacar a alguien
@@ -139,10 +149,29 @@ do $$ begin assert public.unirme_a_ficha(current_setting('prueba.codigo_viejo'))
 :beto
 do $$ begin assert (select count(*) from public.companeros_de_mi_ficha()) = 0, 'Beto, fuera de la ficha, sigue viendo compañeros'; end $$;
 
--- 7. Otro instructor comparte la ficha con su código; al irse los dos, la ficha desaparece
+-- 7. Otro instructor comparte la ficha con el código para instructores (el de los aprendices no le sirve);
+--    al irse los dos, la ficha desaparece
 :otro
 do $$ begin
-  assert public.unirme_a_ficha(current_setting('prueba.codigo')) = '2834567', 'el otro instructor no pudo compartir la ficha';
+  -- un instructor con el código de los aprendices no consigue nada
+  begin perform public.unirme_a_ficha(current_setting('prueba.codigo')); raise exception 'un instructor entró con el código de los aprendices'; exception when invalid_parameter_value then null; end;
+  assert public.compartir_ficha(current_setting('prueba.codigo')) is null, 'el código de los aprendices sirvió para compartir la ficha';
+  assert (select count(*) from public.aprendices_de_ficha(current_setting('prueba.ficha')::uuid)) = 0, 'con el código de los aprendices, el otro instructor ve la ficha';
+  assert (select count(*) from public.mis_fichas() where id = current_setting('prueba.ficha')::uuid) = 0, 'con el código de los aprendices, la ficha sale en mis_fichas';
+end $$;
+-- Luis cambia el código para instructores: el viejo deja de servir
+:luis
+select set_config('prueba.codigo_instr_viejo', current_setting('prueba.codigo_instr'), false);
+select set_config('prueba.codigo_instr', public.nuevo_codigo_instructores(current_setting('prueba.ficha')::uuid), false);
+do $$ begin
+  assert current_setting('prueba.codigo_instr') <> current_setting('prueba.codigo_instr_viejo'), 'el código para instructores no cambió';
+  assert (select codigo_instructores from public.mis_fichas() where id = current_setting('prueba.ficha')::uuid) = current_setting('prueba.codigo_instr'), 'mis_fichas no da el código nuevo';
+  assert (select codigo from public.mis_fichas() where id = current_setting('prueba.ficha')::uuid) = current_setting('prueba.codigo'), 'cambiar el de instructores cambió el de aprendices';
+end $$;
+:otro
+do $$ begin
+  assert public.compartir_ficha(current_setting('prueba.codigo_instr_viejo')) is null, 'el código para instructores viejo sigue valiendo';
+  assert public.compartir_ficha(lower(current_setting('prueba.codigo_instr'))) = '2834567', 'el otro instructor no pudo compartir la ficha';
   assert (select array_agg(nombre) from public.aprendices_de_ficha(current_setting('prueba.ficha')::uuid)) = array['Ana Torres'], 'el instructor que comparte no ve a Ana';
   assert (select count(*) from public.companeros_de_mi_ficha()) = 0, 'un instructor sale como compañero';
 end $$;
@@ -167,6 +196,13 @@ do $$ begin
   assert public.unirme_a_ficha(current_setting('prueba.codigo_otro')) = '2834567', 'Beto no entró en la ficha del otro instructor';
   assert public.canjear_codigo_instructor(current_setting('prueba.cod3')) = true, 'Beto no pudo canjear';
   assert (select public.mi_panel() ->> 'ficha') is null, 'Beto, ya instructor, sigue como aprendiz de una ficha';
+  -- con el rol de instructor y solo el código de aprendiz de esa ficha, no ve nada de ella
+  begin perform public.unirme_a_ficha(current_setting('prueba.codigo_otro')); raise exception 'Beto, instructor, usó el código de aprendiz'; exception when invalid_parameter_value then null; end;
+  assert public.compartir_ficha(current_setting('prueba.codigo_otro')) is null, 'el código de aprendiz le sirvió a Beto para compartir la ficha';
+  assert (select count(*) from public.mis_fichas()) = 0, 'Beto tiene fichas sin el código para instructores';
+  assert (select count(*) from public.aprendices_de_ficha(current_setting('prueba.ficha_otro')::uuid)) = 0, 'Beto ve a los aprendices de la ficha';
+  begin perform public.sacar_de_ficha(current_setting('prueba.ficha_otro')::uuid, '00000000-0000-4000-8000-00000000000c'); raise exception 'Beto sacó a Fede'; exception when invalid_parameter_value then null; end;
+  begin perform public.nuevo_codigo_ficha(current_setting('prueba.ficha_otro')::uuid); raise exception 'Beto cambió el código'; exception when invalid_parameter_value then null; end;
 end $$;
 
 -- 9. Sin cuenta (anon) no se llama a nada
@@ -175,6 +211,7 @@ set role anon;
 do $$ begin
   begin perform public.mi_panel(); raise exception 'anon llamó a mi_panel'; exception when insufficient_privilege then null; end;
   begin perform public.unirme_a_ficha('ABCD-EFGH'); raise exception 'anon llamó a unirme_a_ficha'; exception when insufficient_privilege then null; end;
+  begin perform public.compartir_ficha('ABCDE-FGHJK'); raise exception 'anon llamó a compartir_ficha'; exception when insufficient_privilege then null; end;
   begin perform 1 from public.resumenes; raise exception 'anon leyó resúmenes'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;

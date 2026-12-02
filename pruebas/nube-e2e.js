@@ -15,14 +15,14 @@ async function espera(p, fn, arg, ms = 15000) { const fin = Date.now() + ms; whi
    Con panel.sinPanel = true responde como Supabase antes de que Andy ejecute ese SQL (no existen ni las tablas ni las
    funciones). */
 const FUNCIONES_PANEL = ['mi_panel', 'companeros_de_mi_ficha', 'mis_fichas', 'aprendices_de_ficha', 'canjear_codigo_instructor', 'crear_ficha', 'unirme_a_ficha',
-  'salir_de_mi_ficha', 'nuevo_codigo_ficha', 'sacar_de_ficha', 'dejar_ficha'];
+  'salir_de_mi_ficha', 'nuevo_codigo_ficha', 'sacar_de_ficha', 'dejar_ficha', 'compartir_ficha', 'nuevo_codigo_instructores'];
 async function panelFalso(c, sb, panel) {
   sb.panel = sb.panel || panel; const P = sb.panel;
   for (const k of ['roles', 'resumenes', 'fichas', 'miembros', 'codigos']) P[k] = P[k] || new Map(); P.subidas = P.subidas || [];
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type, prefer', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS' };
   const json = (route, status, body) => route.fulfill({ status, headers: Object.assign({ 'Content-Type': 'application/json' }, cors), body: body === undefined ? '' : JSON.stringify(body) });
-  const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', codigoNuevo = () => Array.from({ length: 8 }, () => LETRAS[Math.floor(Math.random() * 32)]).join('');
-  const conGuion = k => k.slice(0, 4) + '-' + k.slice(4);
+  const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', codigoNuevo = (n = 8) => Array.from({ length: n }, () => LETRAS[Math.floor(Math.random() * 32)]).join('');
+  const conGuion = k => k.length === 10 ? k.slice(0, 5) + '-' + k.slice(5) : k.slice(0, 4) + '-' + k.slice(4);
   await c.route(new RegExp('/rest/v1/(rpc/(' + FUNCIONES_PANEL.join('|') + ')|resumenes)'), async route => {
     const req = route.request(), u = new globalThis.URL(req.url()), ruta = u.pathname, metodo = req.method();
     if (metodo === 'OPTIONS' || sb.caerRed) return route.fallback();
@@ -41,7 +41,7 @@ async function panelFalso(c, sb, panel) {
     if (fin === 'mi_panel') return json(route, 200, { rol: rol(yo), ficha: P.miembros.has(yo) ? P.fichas.get(P.miembros.get(yo)).numero : null });
     if (fin === 'companeros_de_mi_ficha') return json(route, 200, rol(yo) !== 'aprendiz' || !P.miembros.has(yo) ? [] : aprendices(P.miembros.get(yo)).filter(id => id !== yo).map(id => ({ nombre: nombre(id), resumen: (P.resumenes.get(id) || {}).companeros || {} })));
     if (fin === 'mis_fichas') return json(route, 200, rol(yo) !== 'instructor' ? [] : [...P.fichas.entries()].filter(([, f]) => f.instructores.has(yo)).sort((a, b) => a[1].numero.localeCompare(b[1].numero))
-      .map(([id, f]) => ({ id, numero: f.numero, codigo: conGuion(f.codigo), aprendices: aprendices(id).length })));
+      .map(([id, f]) => ({ id, numero: f.numero, codigo: conGuion(f.codigo), codigo_instructores: conGuion(f.codigoInstr), aprendices: aprendices(id).length })));
     if (fin === 'aprendices_de_ficha') {
       const f = String(cuerpo.cual || ''); if (!instruyo(f)) return json(route, 200, []);
       return json(route, 200, aprendices(f).map(id => { const r = P.resumenes.get(id) || {}; return { id, nombre: nombre(id), companeros: r.companeros || {}, instructor: r.instructor || {}, actualizado: r.actualizado || null }; }));
@@ -55,13 +55,20 @@ async function panelFalso(c, sb, panel) {
     if (fin === 'crear_ficha') {
       if (rol(yo) !== 'instructor') return error(400, 'Solo los instructores crean fichas.');
       if (!/^[0-9]{4,10}$/.test(String(cuerpo.num || ''))) return error(400, 'La ficha son solo números (entre 4 y 10 cifras).');
-      const id = require('crypto').randomUUID(); P.fichas.set(id, { numero: cuerpo.num, codigo: codigoNuevo(), instructores: new Set([yo]) }); return json(route, 200, id);
+      const id = require('crypto').randomUUID(); P.fichas.set(id, { numero: cuerpo.num, codigo: codigoNuevo(), codigoInstr: codigoNuevo(10), instructores: new Set([yo]) }); return json(route, 200, id);
     }
+    /* El código de los aprendices nunca da acceso de instructor: los instructores comparten con el código para instructores */
     if (fin === 'unirme_a_ficha') {
+      if (rol(yo) === 'instructor') return error(400, 'Ese es el código para los aprendices. Para compartir la ficha, usa el código para instructores.');
       const e = [...P.fichas.entries()].find(([, f]) => f.codigo === limpio(cuerpo.clave)); if (!e) return json(route, 200, null);
-      if (rol(yo) === 'instructor') e[1].instructores.add(yo); else P.miembros.set(yo, e[0]);
-      return json(route, 200, e[1].numero);
+      P.miembros.set(yo, e[0]); return json(route, 200, e[1].numero);
     }
+    if (fin === 'compartir_ficha') {
+      if (rol(yo) !== 'instructor') return error(400, 'Solo los instructores comparten fichas.');
+      const e = [...P.fichas.entries()].find(([, f]) => f.codigoInstr === limpio(cuerpo.clave)); if (!e) return json(route, 200, null);
+      e[1].instructores.add(yo); return json(route, 200, e[1].numero);
+    }
+    if (fin === 'nuevo_codigo_instructores') { if (!instruyo(cuerpo.cual)) return error(400, 'No es una de tus fichas.'); const f = P.fichas.get(cuerpo.cual); f.codigoInstr = codigoNuevo(10); return json(route, 200, conGuion(f.codigoInstr)); }
     if (fin === 'salir_de_mi_ficha') { P.miembros.delete(yo); return json(route, 204); }
     if (fin === 'nuevo_codigo_ficha') { if (!instruyo(cuerpo.cual)) return error(400, 'No es una de tus fichas.'); const f = P.fichas.get(cuerpo.cual); f.codigo = codigoNuevo(); return json(route, 200, conGuion(f.codigo)); }
     if (fin === 'sacar_de_ficha') { if (!instruyo(cuerpo.cual)) return error(400, 'No es una de tus fichas.'); if (P.miembros.get(cuerpo.quien) === cuerpo.cual) P.miembros.delete(cuerpo.quien); return json(route, 204); }
@@ -267,6 +274,32 @@ async function sinFallosAxe(p, nombre) {
   await Ana.p.goto(URL + '#ficha'); await Ana.p.waitForSelector('.lista-companeros, #salir-ficha');
   ok('el instructor no sale entre los compañeros de Ana', !/Profe/.test(await Ana.p.locator('#v-ficha').innerText()));
 
+  console.log('7b. Otro instructor comparte la ficha con el código para instructores; el de los aprendices no le sirve');
+  await Profe.p.goto(URL + '#plan'); await Profe.p.goto(URL + '#ficha'); await Profe.p.waitForSelector('.abrir-ficha');
+  const filaF = Profe.p.locator('.lista-fichas li', { hasText: '2834567' });
+  await filaF.locator('.compartir-ficha summary').click();
+  const codigoI = (await filaF.locator('.codigo-instructores b').innerText()).trim();
+  ok('la ficha tiene un código para instructores (10 letras y números) distinto del de los aprendices', /^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(codigoI) && codigoI.replace('-', '') !== codigo.replace('-', ''), [codigo, codigoI]);
+  await sinFallosAxe(Profe.p, 'compartir la ficha con otro instructor');
+  const Marta = await aparato(sp, conPanel); await registra(Marta.p, 'Profe Marta', 'marta@correo.com');
+  sp.panel.codigos.set('ABCDEF123456', null);
+  await Marta.p.goto(URL + '#plan'); await Marta.p.waitForSelector('#codigo-instructor', { state: 'attached', timeout: 10000 }).catch(() => {});
+  await Marta.p.locator('#codigo-instructor').evaluate(e => e.closest('details').open = true);
+  await Marta.p.fill('#codigo-instructor', 'ABCD-EF12-3456'); await Marta.p.locator('#tu-cuenta button[type=submit]', { hasText: 'Usar el código' }).click();
+  await espera(Marta.p, () => location.hash === '#ficha' && !!document.querySelector('#codigo-otra-ficha'));
+  await Marta.p.fill('#codigo-otra-ficha', codigo); await Marta.p.getByRole('button', { name: 'Compartir la ficha' }).click();
+  ok('el código de los aprendices no sirve en «¿Otro instructor ya creó la ficha?»', await espera(Marta.p, () => /10 letras y números/.test(document.querySelector('#codigo-otra-ficha')?.closest('form').querySelector('.error-campo')?.innerText || '')));
+  const conCodigoAprendiz = await Marta.p.evaluate(c => Cuenta.uneFicha(c).then(r => 'entró: ' + r, e => e.message), codigo);
+  ok('y el servidor no deja a un instructor entrar con el código de los aprendices', /código para instructores/.test(conCodigoAprendiz) && ![...sp.panel.fichas.values()].some(f => f.instructores.has(idDe('marta@correo.com'))) && !sp.panel.miembros.has(idDe('marta@correo.com')), conCodigoAprendiz);
+  await Marta.p.fill('#codigo-otra-ficha', 'ZZZZZ-ZZZZZ'); await Marta.p.getByRole('button', { name: 'Compartir la ficha' }).click();
+  ok('un código para instructores que no existe se explica', await espera(Marta.p, () => /no es de ninguna ficha/.test(document.querySelector('#codigo-otra-ficha')?.closest('form').querySelector('.error-campo')?.innerText || '')));
+  await Marta.p.fill('#codigo-otra-ficha', codigoI.toLowerCase()); await Marta.p.getByRole('button', { name: 'Compartir la ficha' }).click();
+  ok('con el código para instructores comparte la ficha y ve a su aprendiz', await espera(Marta.p, () => /Ficha 2834567[\s\S]*1 aprendiz/.test(document.querySelector('.lista-fichas')?.innerText || '')));
+  const ki = filaF.getByRole('button', { name: /código para instructores de la ficha 2834567/ }); await ki.click(); await ki.click();
+  ok('«Cambiar el código para instructores» (dos toques) da otro y deja el de los aprendices', await espera(Profe.p, ([ci, ca]) => {
+    const li = [...document.querySelectorAll('.lista-fichas li')].find(x => /2834567/.test(x.innerText)); const b = li && li.querySelector('.codigo-instructores b'), a = li && li.querySelector('.codigo-ficha b');
+    return !!b && /^[A-Z2-9]{5}-[A-Z2-9]{5}$/.test(b.innerText.trim()) && b.innerText.trim() !== ci && !!a && a.innerText.trim() === ca; }, [codigoI, codigo]));
+
   console.log('8. Cambiar de cuenta con el resumen a medio subir no lo sube en la cuenta nueva');
   /* La foto de Ana tarda en reducirse: mientras, Ana sale y entra Dani en el mismo aparato */
   await Ana.p.evaluate(() => {
@@ -323,6 +356,51 @@ async function sinFallosAxe(p, nombre) {
     deEva.map(x => ({ nombre: (x.cuerpo.companeros || {}).nombre, foto: !!(x.cuerpo.instructor || {}).foto })));
   ok('y la cuenta de Beto conserva su progreso', /Beto Secreto/.test(JSON.stringify(sp.progreso.get(beto) || {})) && !/Eva Cambiada/.test(JSON.stringify(sp.progreso.get(beto) || {})));
   await T2.close();
+
+  console.log('10. Una renovación de la sesión que llega tarde no cambia la cuenta que entró mientras tanto');
+  const R = await aparato(sp, conPanel); await registra(R.p, 'Rita Mora', 'rita@correo.com');
+  const rita = idDe('rita@correo.com'), retenidas = []; let fallar = false;
+  /* La renovación queda esperando hasta que la prueba la suelta (con su respuesta de verdad o con un error) */
+  await R.c.route(/\/auth\/v1\/token\?grant_type=refresh_token/, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    await new Promise(r => retenidas.push(r));
+    if (fallar) return route.fulfill({ status: 400, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }) });
+    return route.fallback();
+  });
+  const aPuntoDeCaducar = () => { const x = JSON.parse(localStorage.getItem('dojo-sesion')); x.expira = Date.now() + 5000; localStorage.setItem('dojo-sesion', JSON.stringify(x)); };
+  const pidePerfil = () => { window.__pedido = Cuenta.perfil().then(() => 'bien', e => e.codigo || e.message); };
+  const quienEs = () => { const x = JSON.parse(localStorage.getItem('dojo-sesion') || 'null'); return x && x.user ? x.user.id : null; };
+  const esperaRetenida = async () => { for (let k = 0; k < 50 && !retenidas.length; k++) await pausa(100); return retenidas.length > 0; };
+  /* a) Rita pide algo con la sesión a punto de caducar; mientras se renueva, sale y entra Dani en la misma pestaña */
+  await R.p.evaluate(aPuntoDeCaducar); await R.p.evaluate(pidePerfil);
+  ok('la sesión de Rita, a punto de caducar, pide renovarse', await esperaRetenida());
+  await R.p.evaluate(() => Cuenta.sale().then(() => Cuenta.entra({ correo: 'dani@correo.com', clave: 'clave1234' })));
+  retenidas.splice(0).forEach(r => r());
+  const pedidoA = await R.p.evaluate(() => window.__pedido);
+  ok('al llegar tarde la renovación de Rita, la sesión sigue siendo la de Dani', await R.p.evaluate(quienEs) === dani, await R.p.evaluate(quienEs));
+  ok('y lo que pidió Rita no se hace con la cuenta de Dani', pedidoA !== 'bien', pedidoA);
+  /* b) Ahora la sesión de Dani está a punto de caducar y su renovación falla tarde, cuando ya entró Rita */
+  fallar = true;
+  await R.p.evaluate(aPuntoDeCaducar); await R.p.evaluate(pidePerfil);
+  ok('la sesión de Dani pide renovarse', await esperaRetenida());
+  await R.p.evaluate(() => Cuenta.entra({ correo: 'rita@correo.com', clave: 'clave1234' }));
+  retenidas.splice(0).forEach(r => r());
+  await R.p.evaluate(() => window.__pedido);
+  ok('un fallo tardío de la renovación de Dani no cierra la sesión de Rita', await R.p.evaluate(quienEs) === rita, await R.p.evaluate(quienEs));
+  /* c) Si la renovación falla y la sesión es la misma que la pidió, sí se cierra (como antes) */
+  await R.p.evaluate(aPuntoDeCaducar); await R.p.evaluate(pidePerfil);
+  await esperaRetenida(); retenidas.splice(0).forEach(r => r());
+  const pedidoC = await R.p.evaluate(() => window.__pedido);
+  ok('si falla la renovación de la sesión abierta, se cierra esa sesión', await R.p.evaluate(quienEs) === null && pedidoC !== 'bien', [await R.p.evaluate(quienEs), pedidoC]);
+  /* d) Otra pestaña de la misma cuenta ya renovó: se usa esa sesión, sin pisarla con la respuesta vieja */
+  fallar = false;
+  await R.p.evaluate(() => Cuenta.entra({ correo: 'rita@correo.com', clave: 'clave1234' }));
+  await R.p.evaluate(aPuntoDeCaducar); await R.p.evaluate(pidePerfil);
+  await esperaRetenida();
+  const otraPestana = await R.p.evaluate(() => Cuenta.entra({ correo: 'rita@correo.com', clave: 'clave1234' }).then(x => x.refresh_token));
+  retenidas.splice(0).forEach(r => r());
+  const pedidoD = await R.p.evaluate(() => window.__pedido), rtFinal = await R.p.evaluate(() => JSON.parse(localStorage.getItem('dojo-sesion')).refresh_token);
+  ok('si la misma cuenta ya renovó en otra pestaña, el pedido sale bien y se queda la sesión más nueva', pedidoD === 'bien' && rtFinal === otraPestana, [pedidoD, rtFinal, otraPestana]);
 
   ok('sin errores de JavaScript', errores.length === 0, errores);
   console.log(`\n${bien} bien, ${mal} mal`); await b.close(); process.exit(mal ? 1 : 0);
