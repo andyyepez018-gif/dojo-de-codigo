@@ -23,7 +23,7 @@ const ls = {
   set(k, v) { try { if (v === null || v === undefined) localStorage.removeItem('dojo-' + k); else localStorage.setItem('dojo-' + k, JSON.stringify(v)); } catch (e) { /* sin almacenamiento */ } }
 };
 const mmss = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const NL = { ps: 'PSeInt', py: 'Python', cpp: 'C++', html: 'HTML', css: 'CSS', js: 'JavaScript', php: 'PHP' };
+const NL = { ps: 'PSeInt', py: 'Python', cpp: 'C++', html: 'HTML', css: 'CSS', js: 'JavaScript', php: 'PHP', java: 'Java', csharp: 'C#', dart: 'Dart' };
 const reduceMovimiento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function aviso(texto, ms = 3400) {
@@ -44,6 +44,12 @@ Object.assign(KW, {
   php: new Set('echo print function fn return new class extends implements interface trait public private protected static const readonly enum match try catch finally throw true false null array as use namespace require require_once include include_once declare abstract final self parent instanceof'.split(' ')),
   css: new Set('important media supports layer container import keyframes from to and not only screen print root'.split(' '))
 });
+/* Java, C# y Dart (guías de solo lectura: todavía no se ejecutan en el Dojo) */
+Object.assign(KW, {
+  java: new Set('public private protected static final class interface extends implements new return void int long double float boolean char String var import package try catch finally throw throws true false null this super'.split(' ')),
+  csharp: new Set('public private protected internal static readonly const class struct interface new return void int long double float decimal bool char string var using namespace try catch finally throw true false null this base out ref'.split(' ')),
+  dart: new Set('void int double num bool String var final const class extends implements new return import try catch on finally throw true false null this super late required dynamic List Map'.split(' '))
+});
 const FN = {
   ps: new Set('raiz rc abs trunc redon azar aleatorio longitud mayusculas minusculas subcadena concatenar convertiranumero convertiratexto'.split(' ')),
   py: new Set('print input int float str len range abs round max min sum sorted list dict type enumerate reversed'.split(' ')),
@@ -62,6 +68,16 @@ const CTL = {
 Object.assign(CTL, {
   js: new Set('if else for while do switch case default break continue return'.split(' ')),
   php: new Set('if else elseif foreach for while do switch case default break continue return endif endforeach endwhile'.split(' '))
+});
+Object.assign(FN, {
+  java: new Set('main println print printf nextLine nextInt parseInt parseDouble length charAt substring equals toUpperCase toLowerCase format Scanner'.split(' ')),
+  csharp: new Set('Main WriteLine Write ReadLine Parse TryParse Length Substring ToUpper ToLower Format Console'.split(' ')),
+  dart: new Set('main print readLineSync parse tryParse length substring toUpperCase toLowerCase toString stdin'.split(' '))
+});
+Object.assign(CTL, {
+  java: new Set('if else for while do switch case default break continue return'.split(' ')),
+  csharp: new Set('if else for foreach in while do switch case default break continue return'.split(' ')),
+  dart: new Set('if else for in while do switch case default break continue return'.split(' '))
 });
 const normaliza = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const RE = {
@@ -282,7 +298,8 @@ async function copia(texto) {
 }
 
 /* ── Marca de cada lenguaje: un cuadradito con sus letras y su color, igual en Estudio, Laboratorio y Hoy ── */
-const MARCA_LANG = { ps: ['PS', '#22704F'], py: ['Py', '#2C5F96'], cpp: ['C++', '#6A4BA0'], html: ['HTML', '#B3471E'], css: ['CSS', '#0E7490'], js: ['JS', '#7A5D00'], php: ['PHP', '#555E9E'] };
+const MARCA_LANG = { ps: ['PS', '#22704F'], py: ['Py', '#2C5F96'], cpp: ['C++', '#6A4BA0'], html: ['HTML', '#B3471E'], css: ['CSS', '#0E7490'], js: ['JS', '#7A5D00'], php: ['PHP', '#555E9E'],
+  java: ['Java', '#9C3F12'], csharp: ['C#', '#3B6B2A'], dart: ['Dart', '#0B5C8A'] };
 function marcaLang(l, clase) {
   const m = MARCA_LANG[l]; if (!m) return null;
   return h('span', { class: 'marca-lenguaje' + (clase ? ' ' + clase : ''), style: `--c:${m[1]}`, 'aria-hidden': 'true' }, m[0]);

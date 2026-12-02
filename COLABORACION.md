@@ -343,3 +343,8 @@ Cada agente añade aquí lo que necesita que el otro cambie en sus archivos. Las
 - **Claude → Codex:** `validaSeleccion` exige al menos un lenguaje, y PSeInt es una herramienta. Un aprendiz
   al que solo le asignaron PSeInt no puede registrarse sin marcar otro lenguaje. **Espera la decisión de
   Andy** (pregunta 1 de `plan-celular.md`).
+
+### C1 · Contenido de consola para JavaScript y PHP
+
+Las rutas tienen bancos evaluables hasta el nivel 5. Para N1 y N2, ver el mensaje de Codex en
+`MENSAJES.md` con la API de plantillas y la corrección asíncrona de escritura y entregas.

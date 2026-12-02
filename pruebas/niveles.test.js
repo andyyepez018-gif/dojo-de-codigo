@@ -12,18 +12,62 @@ function transversales(d) {
   for (const b of J.bloques) d.jerga.bloques[b.id] = { ultimos: Array(8).fill(1), intentos: 8, aciertos: 8 };
 }
 
-function dominio(d, id) {
-  const lang = id === 'python' ? 'py' : 'cpp';
+async function dominio(d, id) {
+  const lang = L.catalogo().find(x => x.id === id).motor;
   const { temas } = L.estado(d, id).requisitos;
   for (const tema of temas) {
-    const familias = D.plantillas.filter(x => x.tema === tema && D.langsDe(x).includes(lang));
+    const familias = D.plantillasNivel(lang).filter(x => x.tema === tema);
     const escritura = E.tareas.filter(x => x.tema === tema)[1];
+    await L.registraPractica(d, id, tema, { tipo: 'escribe', id: escritura.id, lang, codigo: escritura.sol[lang] });
     for (let vuelta = 0; vuelta < 120 && L.estado(d, id).requisitos.temas.includes(tema); vuelta++) {
       const t = familias[vuelta % familias.length];
       L.registraPractica(d, id, tema, { tipo: 'reto', id: t.id, lang, semilla: 42851 * (vuelta + 1), ok: true });
-      L.registraPractica(d, id, tema, { tipo: 'escribe', id: escritura.id, lang, codigo: escritura.sol[lang] });
     }
     assert(!L.estado(d, id).requisitos.temas.includes(tema), id + ' · ' + tema);
+  }
+}
+
+async function pruebaRutasWeb() {
+  const d = N.NUEVO();
+  assert(L.selecciona(d, { lenguajes: ['js', 'php'] }));
+  transversales(d);
+  for (const id of ['js', 'php']) {
+    assert.equal(L.catalogo().find(x => x.id === id).maximo, 5);
+    for (const tema of D.temas) {
+      const familias = D.plantillasNivel(id).filter(x => x.tema === tema.id);
+      assert.equal(familias.length, 4);
+      for (const plantilla of familias) {
+        for (const seed of [8, 513]) {
+          const reto = D.generar({ tpl: plantilla.id, lang: id, tipo: 'salida', seed });
+          const resultado = await E.corrige(reto.codigo, id, [{ entradas: reto.entradas, salida: reto.salida }], D);
+          assert(resultado.ok, JSON.stringify({ id, plantilla: plantilla.id, seed, resultado }));
+        }
+      }
+      for (const tarea of E.tareas.filter(t => t.tema === tema.id)) {
+        assert((await E.corrige(tarea.sol[id], id, tarea.pruebas, D)).ok, tarea.id + ' ' + id);
+      }
+    }
+    for (let nivel = 2; nivel <= 5; nivel++) {
+      await dominio(d, id);
+      const proyecto = E.proyectosWeb[nivel];
+      assert.equal(L.consigna(d, id).id, proyecto.id);
+      assert.equal(L.planExamen(d, id, 100), null);
+      for (const [i, paso] of proyecto.pasos.entries()) {
+        const resultado = await L.entrega(d, id, i, paso.sol[id]);
+        assert(resultado?.ok, JSON.stringify({ id, nivel, i, resultado }));
+      }
+      const plan = L.planExamen(d, id, 100);
+      assert(plan);
+      for (const q of plan.preguntas.filter(x => x.tema)) {
+        assert.equal(q.spec.lang, id);
+        if (q.area === 'codigo') assert(D.generar(q.spec));
+        if (q.area === 'escribe') assert(E.porId[q.spec.tarea].sol[id]);
+      }
+      assert(L.registraExamen(d, plan, plan.preguntas.map(() => true)).aprobado);
+      d.niveles = L.normaliza(d.niveles);
+      assert.equal(L.estado(d, id).nivel, nivel);
+      assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
+    }
   }
 }
 
@@ -165,6 +209,7 @@ function pruebaRutaAvanzada(datos, id) {
 }
 
 async function prueba() {
+  await pruebaRutasWeb();
   pruebaRubricasAvanzadas();
   assert.equal(L.catalogo().find(x => x.id === 'python').niveles.length, 13);
   assert.deepEqual(L.validaSeleccion({ lenguajes: ['ps', 'cpp', 'cpp', {}, '__proto__', 'js'], herramientas: ['pseint', 'py'] }),
@@ -183,11 +228,7 @@ async function prueba() {
   let d = N.NUEVO();
   assert.equal(L.selecciona(d, { lenguajes: [], herramientas: ['html'] }), false);
   assert(L.selecciona(d, { lenguajes: ['python', 'cpp', 'js', 'php'], herramientas: ['html', 'css', 'pseint'] }));
-  for (const id of ['js', 'php']) {
-    assert(L.catalogo().find(x => x.id === id).niveles.slice(1).every(x => !x.disponible));
-    assert.equal(L.estado(d, id).requisitos, null);
-  }
-  dominio(d, 'python');
+  await dominio(d, 'python');
   assert.equal(L.estado(d, 'python').puntos, 200);
   assert.equal(L.planExamen(d, 'python', 10), null);
   transversales(d);
@@ -207,7 +248,7 @@ async function prueba() {
   for (const id of ['python', 'cpp']) {
     const lang = id === 'python' ? 'py' : 'cpp';
     for (let nivel = 2; nivel <= 5; nivel++) {
-      dominio(d, id);
+      await dominio(d, id);
       const proyecto = E.proyectos.find(x => x.id === L.consigna(d, id).id);
       const codigos = proyecto.pasos.map(x => x.sol[lang]);
       if (extras[nivel]) codigos.push(extras[nivel][lang]);

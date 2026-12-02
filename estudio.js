@@ -647,8 +647,316 @@ cpp.capitulos.push(
   [X('Se sobrescribe el total de un título', 'La asignación reemplaza los movimientos anteriores.', 'Acumula con +=.'), X('El informe conserva el orden alfabético del mapa', 'Se imprimieron sus entradas directamente.', 'Pasa las filas al vector y ordénalas con el comparador.')], 'arreglos'))
 );
 
-const guias = { ps, py, cpp };
+/* Guías de consola. Los ejemplos de lectura llevan código y salida de referencia para que la
+   vista pueda mostrarlos sin enviarlos al intérprete del Dojo. */
+const javaConsola = (codigo, funciones = '', lee = false) =>
+  (lee ? 'import java.util.Scanner;\n\n' : '') + 'public class Main {\n' +
+  (funciones ? funciones + '\n\n' : '') + '    public static void main(String[] args) {\n' +
+  codigo.split('\n').map(linea => '        ' + linea).join('\n') + '\n    }\n}';
+const csharpConsola = (codigo, funciones = '', lista = false) =>
+  'using System;\n' + (lista ? 'using System.Collections.Generic;\n' : '') + '\nclass Program {\n' +
+  (funciones ? funciones + '\n\n' : '') + '    static void Main() {\n' +
+  codigo.split('\n').map(linea => '        ' + linea).join('\n') + '\n    }\n}';
+const dartConsola = (codigo, funciones = '', lee = false) =>
+  (lee ? "import 'dart:io';\n\n" : '') + (funciones ? funciones + '\n\n' : '') + 'void main() {\n' +
+  codigo.split('\n').map(linea => '  ' + linea).join('\n') + '\n}';
+
+const temasConsola = [
+  ['empezar', 'Tu primer programa', 'Identificar dónde empieza el programa y mostrar un saludo.'],
+  ['mostrar', 'Mostrar en pantalla', 'Mostrar resultados en una línea o en varias.'],
+  ['variables', 'Variables y tipos', 'Guardar y modificar valores con un tipo adecuado.'],
+  ['operaciones', 'Operaciones y división', 'Calcular con enteros, restos y decimales.'],
+  ['leer', 'Pedir datos', 'Leer una línea y convertirla antes de calcular.'],
+  ['decisiones', 'Decisiones', 'Elegir una respuesta y comprobar el punto de corte.'],
+  ['mientras', 'Repetir mientras', 'Avanzar hacia una condición de salida.'],
+  ['para', 'Repetir contando', 'Controlar inicio, final y paso de un recorrido.'],
+  ['arreglos', 'Colecciones', 'Guardar una serie de valores y recorrerla.'],
+  ['funciones', 'Funciones', 'Separar un cálculo y usar su resultado más de una vez.'],
+  ['texto', 'Trabajar con texto', 'Consultar, transformar y comparar cadenas.'],
+  ['errores', 'Errores y entradas inválidas', 'Distinguir un error de sintaxis de un dato inválido y manejarlo.']
+];
+function guiaConsola(lang, nombre, intro, lecciones) {
+  const capitulos = temasConsola.map(([id, titulo, objetivo], i) => {
+    const { pasos, codigo, salida, entradas, terminos, error, ejercicio } = lecciones[i];
+    const ejemplo = { ...E(codigo, '', entradas), salida, ejecutable: false };
+    return C(id, titulo, objetivo, [
+      { ...S('Cómo se hace', pasos), ejemploEstatico: ejemplo },
+      S('Comprueba lo aprendido', ejercicio)
+    ], terminos.map(t => W(...t)), [X(...error)]);
+  });
+  const chuleta = capitulos.map(c => [c.titulo, c.palabras.map(p => p.ejemplo).join('\n')]);
+  return { lang, nombre, intro, capitulos, chuleta, ejecutable: false };
+}
+
+const java = guiaConsola('java', 'Java',
+  'Aprende desde cero con programas de consola. Para probarlos, usa un JDK 17 o posterior. Guarda cada ejemplo en Main.java y ejecuta java Main.java.', [
+  {
+    pasos: ['Java agrupa los métodos dentro de clases. El archivo Main.java contiene la clase pública Main.', 'El método main es el punto de entrada. static permite que Java lo llame sin crear un objeto y void indica que el método no devuelve un valor.'],
+    codigo: javaConsola('// Este comentario no se ejecuta.\nSystem.out.println("Hola, Java");'), salida: 'Hola, Java',
+    terminos: [['class', 'Declara una clase, que agrupa código.', 'public class Main { }'], ['main', 'Método que arranca el programa.', 'public static void main(String[] args)'], ['//', 'Comentario hasta el final de la línea.', '// Un saludo']],
+    error: ['Java no encuentra la clase pública', 'El nombre del archivo y el de la clase no coinciden.', 'Guarda public class Main en Main.java.'],
+    ejercicio: 'Cambia el saludo por tu nombre. Mantén igual la firma de main y vuelve a ejecutar el archivo.'
+  },
+  {
+    pasos: ['System.out es la salida de consola. println muestra un valor y salta de línea. print deja el cursor en la misma línea.', 'Las comillas delimitan texto. Cuando combinas texto con una suma, agrupa la suma para que se calcule primero.'],
+    codigo: javaConsola('System.out.print("Total: ");\nSystem.out.println(3 + 4);\nSystem.out.println("3 + 4");'), salida: 'Total: 7\n3 + 4',
+    terminos: [['print', 'Muestra texto sin salto final.', 'System.out.print("Total: ");'], ['println', 'Muestra un valor y salta de línea.', 'System.out.println(7);']],
+    error: ['Aparece Total: 34', 'El primer + ya convirtió la expresión en texto.', 'Usa "Total: " + (3 + 4).'],
+    ejercicio: 'Imprime dos etiquetas con su valor, una por línea. En una etiqueta calcula el valor antes de unirlo al texto.'
+  },
+  {
+    pasos: ['int guarda enteros, double permite fracciones y boolean representa true o false. String guarda texto.', 'Declara el tipo antes del nombre. Puedes reasignar una variable compatible. Marca con final un valor que debe conservarse.'],
+    codigo: javaConsola('String nombre = "Ana";\nint puntos = 8;\nfinal int meta = 10;\npuntos += 2;\nboolean logro = puntos >= meta;\nSystem.out.println(nombre + ": " + logro);'), salida: 'Ana: true',
+    terminos: [['int', 'Tipo entero de 32 bits con signo.', 'int puntos = 8;'], ['final', 'Impide reasignar la variable.', 'final int meta = 10;']],
+    error: ['No se puede asignar 3.5 a int', '3.5 tiene parte decimal y es double.', 'Declara double para conservar la fracción.'],
+    ejercicio: 'Guarda un saldo entero, añade 5 y calcula si alcanzó una meta. Repite con un saldo inicial que quede por debajo.'
+  },
+  {
+    pasos: ['Con dos operandos enteros, / descarta la parte fraccionaria hacia cero. % da el resto de esa división.', 'Para obtener un decimal, convierte un operando a double antes de dividir. Usa paréntesis para agrupar.'],
+    codigo: javaConsola('int total = 17, personas = 5;\nSystem.out.println(total / personas);\nSystem.out.println(total % personas);\nSystem.out.println((double) total / personas);'), salida: '3\n2\n3.4',
+    terminos: [['%', 'Resto de la división.', '17 % 5'], ['(double)', 'Convierte un valor a double.', '(double) total / personas']],
+    error: ['El resultado decimal ya perdió su fracción', 'La división se hizo con enteros antes de la conversión.', 'Convierte total antes de dividir.'],
+    ejercicio: 'Reparte 23 fichas entre 4 personas. Comprueba el resultado con cociente por divisor más resto.'
+  },
+  {
+    pasos: ['Scanner puede leer System.in. nextLine recoge los caracteres hasta el salto de línea y devuelve un String.', 'trim elimina espacios de los extremos. Integer.parseInt convierte el texto de un entero a int. En el capítulo de errores se maneja la entrada inválida.'],
+    codigo: javaConsola('Scanner entrada = new Scanner(System.in);\nString nombre = entrada.nextLine();\nint edad = Integer.parseInt(entrada.nextLine().trim());\nSystem.out.println(nombre + " tendrá " + (edad + 1));', '', true), entradas: ['Luz', '19'], salida: 'Luz tendrá 20',
+    terminos: [['nextLine()', 'Lee una línea de texto.', 'String nombre = entrada.nextLine();'], ['parseInt', 'Convierte texto a entero o lanza una excepción.', 'Integer.parseInt("19")']],
+    error: ['nextLine devuelve una cadena vacía al mezclar lecturas', 'nextInt deja el salto de línea pendiente.', 'Lee con nextLine y convierte explícitamente.'],
+    ejercicio: 'Lee dos enteros en líneas distintas. Muestra su suma. Prueba con 0 y con un valor negativo.'
+  },
+  {
+    pasos: ['if ejecuta su bloque si la condición es true. else se ejecuta si es false.', 'En el ejemplo, una nota igual a 5 entra en la primera rama porque la comparación es inclusiva.'],
+    codigo: javaConsola('int nota = 5;\nif (nota >= 5) {\n    System.out.println("Aprobado");\n} else {\n    System.out.println("Por reforzar");\n}'), salida: 'Aprobado',
+    terminos: [['>=', 'Compara incluyendo el límite.', 'nota >= 5'], ['&&', 'Exige que ambas condiciones sean ciertas.', 'nota >= 0 && nota <= 10']],
+    error: ['Con 5 dice Por reforzar', 'La condición nota > 5 excluye el 5.', 'Prueba con 4, 5 y 6 al elegir el operador.'],
+    ejercicio: 'Añade una rama previa que rechace notas fuera de 0 a 10. Prueba el 0, el 10 y el 11.'
+  },
+  {
+    pasos: ['while revisa su condición antes de cada vuelta. Si ya es falsa al comenzar, el bloque se ejecuta cero veces.', 'En cada vuelta se muestra el contador y después se reduce. Así la condición se volverá falsa.'],
+    codigo: javaConsola('int quedan = 3;\nwhile (quedan > 0) {\n    System.out.println(quedan);\n    quedan--;\n}\nSystem.out.println("Listo");'), salida: '3\n2\n1\nListo',
+    terminos: [['while', 'Repite mientras la condición se cumpla.', 'while (quedan > 0) { quedan--; }'], ['--', 'Resta una unidad.', 'quedan--;']],
+    error: ['El conteo no termina', 'El contador se mantiene igual o crece.', 'Comprueba qué instrucción lo acerca a cero.'],
+    ejercicio: 'Empieza en 0 y luego en 1. Comprueba cuántas veces aparece el número antes del mensaje final.'
+  },
+  {
+    pasos: ['El for reúne inicio, condición y actualización. La condición se comprueba antes del cuerpo.', 'Aquí i empieza en 1. i <= 4 incluye el 4 y la actualización i++ permite llegar al siguiente valor.'],
+    codigo: javaConsola('int suma = 0;\nfor (int i = 1; i <= 4; i++) {\n    suma += i;\n}\nSystem.out.println(suma);'), salida: '10',
+    terminos: [['for', 'Organiza un recorrido contado.', 'for (int i = 0; i < 4; i++) { }'], ['+=', 'Suma al acumulador y guarda el resultado.', 'suma += i;']],
+    error: ['El total parece quedarse corto', 'Una condición i < 4 excluye el último valor.', 'Usa <= cuando 4 sea un valor por incluir.'],
+    ejercicio: 'Suma solo los pares de 2 a 8 cambiando el inicio y el paso del bucle.'
+  },
+  {
+    pasos: ['Un arreglo int[] guarda una cantidad fija de enteros. El primer índice es 0 y el último es longitud menos uno.', 'El for mejorado entrega cada valor sin que tengas que calcular su índice. Usa un for con índice cuando necesites cambiar posiciones.'],
+    codigo: javaConsola('int[] datos = {3, 1, 4};\nint suma = 0;\nfor (int valor : datos) {\n    suma += valor;\n}\nSystem.out.println(datos[0]);\nSystem.out.println(suma);'), salida: '3\n8',
+    terminos: [['int[]', 'Declara un arreglo de enteros.', 'int[] datos = {3, 1, 4};'], ['length', 'Cantidad de posiciones del arreglo.', 'datos.length']],
+    error: ['ArrayIndexOutOfBoundsException al acceder al último elemento', 'Se usó length como índice.', 'Comprueba que length sea positivo y usa length - 1.'],
+    ejercicio: 'Recorre un arreglo de cuatro números y cuenta los positivos. Prueba también con el arreglo vacío.'
+  },
+  {
+    pasos: ['Declara un método static dentro de Main para llamarlo desde main. Escribe el tipo de retorno antes del nombre.', 'Los parámetros reciben los datos. return devuelve el resultado al lugar que hizo la llamada.'],
+    codigo: javaConsola('System.out.println(area(3, 4));\nSystem.out.println(area(0, 5));',
+      '    static int area(int base, int altura) {\n        return base * altura;\n    }'), salida: '12\n0',
+    terminos: [['parámetro', 'Variable que recibe un dato de la llamada.', 'static int area(int base, int altura)'], ['return', 'Devuelve el resultado y termina el método.', 'return base * altura;']],
+    error: ['El método declarado int no compila', 'Un camino del método termina sin devolver un valor.', 'Añade return en todos los caminos.'],
+    ejercicio: 'Escribe un método perimetro y llámalo para un rectángulo de 4 por 6 y otro de 3 por 3.'
+  },
+  {
+    pasos: ['String no se modifica en el sitio. trim y toUpperCase devuelven otras cadenas.', 'equals compara el contenido de dos cadenas. El operador == compara si son el mismo objeto.'],
+    codigo: javaConsola('String original = " sol ";\nString limpia = original.trim();\nSystem.out.println(limpia.toUpperCase(java.util.Locale.ROOT));\nSystem.out.println(limpia.equals("sol"));\nSystem.out.println(limpia.length());'), salida: 'SOL\ntrue\n3',
+    terminos: [['equals', 'Compara el contenido de dos cadenas.', 'limpia.equals("sol")'], ['trim', 'Devuelve una cadena sin espacios simples en los extremos.', 'original.trim()']],
+    error: ['Dos textos iguales parecen distintos', 'Se compararon las referencias con ==.', 'Usa equals para comprobar el contenido.'],
+    ejercicio: 'Quita los espacios de dos entradas y compara su contenido. Prueba un caso idéntico y otro distinto.'
+  },
+  {
+    pasos: ['La compilación detecta sintaxis inválida. Una excepción en ejecución puede ocurrir aunque el programa compile.', 'Captura NumberFormatException alrededor de la conversión. Maneja ese caso sin esconder errores de otras partes.'],
+    codigo: javaConsola('Scanner entrada = new Scanner(System.in);\ntry {\n    int n = Integer.parseInt(entrada.nextLine().trim());\n    System.out.println(n * 2);\n} catch (NumberFormatException error) {\n    System.out.println("Escribe un entero");\n}', '', true), entradas: ['azul'], salida: 'Escribe un entero',
+    terminos: [['try', 'Rodea la operación que puede fallar.', 'try { Integer.parseInt(texto); }'], ['catch', 'Maneja una excepción del tipo indicado.', 'catch (NumberFormatException error) { }']],
+    error: ['Un texto inesperado termina el programa', 'parseInt lanzó NumberFormatException y nadie la manejó.', 'Define qué salida mostrar ante ese error de entrada.'],
+    ejercicio: 'Prueba con 4, con «azul» y con una línea vacía. Verifica qué rama se ejecuta en cada caso.'
+  }
+]);
+
+const csharp = guiaConsola('csharp', 'C#',
+  'Aprende con programas de consola. Instalado el SDK de .NET 8 o posterior, crea un proyecto con dotnet new console, sustituye Program.cs por un ejemplo y usa dotnet run.', [
+  {
+    pasos: ['En esta guía usamos una clase Program y un método Main explícito. .NET comienza por ese método estático.', 'using System permite usar Console sin escribir el nombre completo System.Console. Los comentarios con // se leen en el código y no se ejecutan.'],
+    codigo: csharpConsola('// Primer programa.\nConsole.WriteLine("Hola, C#");'), salida: 'Hola, C#',
+    terminos: [['using System', 'Permite usar los nombres de ese espacio de nombres.', 'using System;'], ['Main', 'Método que arranca el programa.', 'static void Main()']],
+    error: ['El proyecto conserva otro programa de inicio', 'Quedó código de nivel superior del proyecto inicial junto al Main del ejemplo.', 'Reemplaza el contenido completo de Program.cs.'],
+    ejercicio: 'Cambia el saludo y añade una segunda línea con lo que quieres aprender.'
+  },
+  {
+    pasos: ['WriteLine muestra y luego salta de línea. Write muestra sin saltar.', 'Una cadena con $ antes de las comillas acepta expresiones dentro de llaves. La expresión se evalúa y su resultado se incorpora a la salida.'],
+    codigo: csharpConsola('Console.Write("Total: ");\nConsole.WriteLine(3 + 4);\nConsole.WriteLine($"El doble de 5 es {5 * 2}");'), salida: 'Total: 7\nEl doble de 5 es 10',
+    terminos: [['Console.Write', 'Muestra texto sin salto final.', 'Console.Write("Total: ");'], ['$"..."', 'Interpola expresiones en una cadena.', '$"Total: {3 + 4}"']],
+    error: ['Se ven las llaves y el nombre de la variable', 'La cadena carece del prefijo $.', 'Coloca $ inmediatamente antes de las comillas.'],
+    ejercicio: 'Muestra una línea con dos números interpolados y una segunda línea con su suma.'
+  },
+  {
+    pasos: ['int representa enteros, bool condiciones y string texto. El tipo string se escribe en minúscula en C#.', 'Una variable puede cambiar. const indica un valor conocido durante la compilación y que no se reasigna.'],
+    codigo: csharpConsola('string nombre = "Ana";\nint puntos = 8;\nconst int meta = 10;\npuntos += 2;\nbool logro = puntos >= meta;\nConsole.WriteLine($"{nombre}: {(logro ? "sí" : "no")}");'), salida: 'Ana: sí',
+    terminos: [['bool', 'Valor true o false.', 'bool logro = puntos >= meta;'], ['const', 'Declara un valor fijo en la compilación.', 'const int meta = 10;']],
+    error: ['El compilador rechaza un valor «12» en una variable int', 'Las comillas crean texto.', 'Escribe 12 sin comillas si ya sabes el número.'],
+    ejercicio: 'Declara un precio y una cantidad. Muestra el total y si supera un presupuesto fijo.'
+  },
+  {
+    pasos: ['La división de enteros descarta la parte fraccionaria hacia cero. % calcula el resto.', 'Convierte un operando a double para dividir con decimales. El resultado usa el formato regional cuando se imprime sin especificar una cultura.'],
+    codigo: csharpConsola('int total = 17, personas = 5;\nConsole.WriteLine(total / personas);\nConsole.WriteLine(total % personas);\nConsole.WriteLine(((double)total / personas).ToString(System.Globalization.CultureInfo.InvariantCulture));'), salida: '3\n2\n3.4',
+    terminos: [['/', 'Divide según el tipo de sus operandos.', 'total / personas'], ['(double)', 'Convierte a coma flotante de doble precisión.', '(double)total / personas']],
+    error: ['Guardar 17 / 5 en double produce 3', 'El cálculo de enteros se hizo antes de guardar el valor.', 'Convierte un operando antes de dividir.'],
+    ejercicio: 'Calcula cuántas cajas de 6 botellas llenas con 29 botellas. Muestra también cuántas sobran.'
+  },
+  {
+    pasos: ['Console.ReadLine recoge una línea. Devuelve null si ya no hay entrada.', 'int.TryParse intenta convertirla y devuelve true si pudo. out int n declara el lugar donde queda el valor convertido.'],
+    codigo: csharpConsola('string? texto = Console.ReadLine();\nif (int.TryParse(texto, out int n)) {\n    Console.WriteLine(n * 2);\n} else {\n    Console.WriteLine("Escribe un entero");\n}'), entradas: ['12'], salida: '24',
+    terminos: [['ReadLine()', 'Lee una línea o devuelve null al final de la entrada.', 'Console.ReadLine()'], ['out', 'Permite recibir un valor calculado por el método.', 'int.TryParse(texto, out int n)']],
+    error: ['La aplicación usa el cero como si la conversión fuera válida', 'Se leyó el resultado sin verificar el bool de TryParse.', 'Usa n dentro de la rama de conversión correcta.'],
+    ejercicio: 'Ejecuta el ejemplo con 0, -3 y «tres». Comprueba que solo el último recibe el mensaje de error.'
+  },
+  {
+    pasos: ['if comprueba una condición booleana. else if añade otra posibilidad y else cubre lo restante.', 'Comprueba primero las notas inválidas. El valor 5 cumple >= 5.'],
+    codigo: csharpConsola('int nota = 5;\nif (nota < 0 || nota > 10) {\n    Console.WriteLine("Nota inválida");\n} else if (nota >= 5) {\n    Console.WriteLine("Aprobado");\n} else {\n    Console.WriteLine("Por reforzar");\n}'), salida: 'Aprobado',
+    terminos: [['else if', 'Prueba otra condición cuando la anterior fue falsa.', 'else if (nota >= 5) { }'], ['||', 'Basta con que una condición sea cierta.', 'nota < 0 || nota > 10']],
+    error: ['11 aparece como aprobado', 'Se comprobó solo el umbral de aprobación.', 'Rechaza primero valores fuera de 0 a 10.'],
+    ejercicio: 'Prueba con -1, 4, 5, 10 y 11. Anota cuál de las tres ramas atiende cada valor.'
+  },
+  {
+    pasos: ['while repite su bloque mientras la condición sea verdadera. La condición se revisa antes de entrar.', 'Acumula el valor antes de reducirlo para incluir el número actual. Al llegar a 0, se imprime la suma.'],
+    codigo: csharpConsola('int n = 4, suma = 0;\nwhile (n > 0) {\n    suma += n;\n    n--;\n}\nConsole.WriteLine(suma);'), salida: '10',
+    terminos: [['while', 'Repite con la condición al principio.', 'while (n > 0) { n--; }'], ['n--', 'Disminuye n en una unidad.', 'n--;']],
+    error: ['La suma no incluye el número inicial', 'Se decrementó antes de sumar.', 'Suma el valor actual antes de cambiarlo.'],
+    ejercicio: 'Ejecuta con n igual a 0, 1 y 5. Anticipa el número de vueltas y la suma.'
+  },
+  {
+    pasos: ['Usa un for cuando conoces el intervalo de índices. Declara el contador cerca de donde lo vas a usar.', 'i < 3 hace que el contador pase por 0, 1 y 2. Ese recorrido encaja con tres elementos indexados desde cero.'],
+    codigo: csharpConsola('for (int i = 0; i < 3; i++) {\n    Console.WriteLine($"{i}: {i * i}");\n}'), salida: '0: 0\n1: 1\n2: 4',
+    terminos: [['for', 'Organiza inicio, condición y paso.', 'for (int i = 0; i < 3; i++) { }'], ['i++', 'Incrementa el contador.', 'i++;']],
+    error: ['Se imprimen cuatro líneas', 'i <= 3 incluye el 3.', 'Deja i < 3 para recorrer tres posiciones desde 0.'],
+    ejercicio: 'Imprime los cuadrados de 1 a 5. Haz una segunda versión que recorra el intervalo al revés.'
+  },
+  {
+    pasos: ['List<int> guarda enteros y puede crecer con Add. Un arreglo int[] tiene longitud fija.', 'foreach recorre sus valores en orden. Count devuelve la cantidad de elementos actuales de la lista.'],
+    codigo: csharpConsola('var datos = new List<int> { 3, 1 };\ndatos.Add(4);\nint suma = 0;\nforeach (int valor in datos) {\n    suma += valor;\n}\nConsole.WriteLine($"{datos.Count}: {suma}");', '', true), salida: '3: 8',
+    terminos: [['List<int>', 'Lista de enteros que puede crecer.', 'var datos = new List<int>();'], ['foreach', 'Recorre los elementos sin manejar índices.', 'foreach (int valor in datos) { }']],
+    error: ['El recorrido se interrumpe al añadir un elemento', 'Se modificó el tamaño de la lista dentro de foreach.', 'Termina el recorrido antes de cambiar la lista.'],
+    ejercicio: 'Añade un número negativo a una lista y cuenta cuántos números positivos quedan.'
+  },
+  {
+    pasos: ['Un método puede calcular un resultado sin preguntar ni imprimir nada. Así puedes comprobarlo con entradas distintas.', 'El método del ejemplo recibe dos int y devuelve otro int. Main decide cómo mostrar el resultado.'],
+    codigo: csharpConsola('Console.WriteLine(Area(3, 4));\nConsole.WriteLine(Area(0, 5));',
+      '    static int Area(int ancho, int alto) {\n        return ancho * alto;\n    }'), salida: '12\n0',
+    terminos: [['static', 'Permite llamar al método desde Main sin crear un objeto.', 'static int Area(int ancho, int alto)'], ['return', 'Devuelve un valor al código que llamó.', 'return ancho * alto;']],
+    error: ['La llamada no coincide con el método', 'Falta un argumento o es de un tipo incompatible.', 'Compara la llamada con la firma y el orden de los parámetros.'],
+    ejercicio: 'Añade un método Maximo que reciba dos enteros. Prueba valores iguales y dos negativos.'
+  },
+  {
+    pasos: ['Trim devuelve el texto sin espacios en los extremos. ToUpperInvariant transforma a mayúsculas con reglas independientes de la configuración regional.', 'StringComparison.Ordinal compara caracteres de forma exacta. Usa OrdinalIgnoreCase cuando el contrato admita diferencias de mayúsculas.'],
+    codigo: csharpConsola('string limpia = " sol ".Trim();\nConsole.WriteLine(limpia.ToUpperInvariant());\nConsole.WriteLine(string.Equals(limpia, "sol", StringComparison.Ordinal) ? "sí" : "no");\nConsole.WriteLine(limpia.Length);'), salida: 'SOL\nsí\n3',
+    terminos: [['Trim()', 'Quita espacios de los extremos en el resultado.', '" sol ".Trim()'], ['Length', 'Longitud de la cadena en unidades UTF-16.', 'limpia.Length']],
+    error: ['Trim no parece tener efecto', 'Las cadenas son inmutables y se ignoró el resultado.', 'Guarda el texto devuelto por Trim.'],
+    ejercicio: 'Compara una palabra ingresada con una referencia, primero en modo exacto y luego ignorando mayúsculas.'
+  },
+  {
+    pasos: ['Para datos ingresados por personas, valida sin excepción cuando puedas. Aquí se usa la excepción para mostrar cómo manejar texto rechazado por int.Parse.', 'FormatException señala un formato inválido. Un entero demasiado grande puede producir OverflowException.'],
+    codigo: csharpConsola('string texto = Console.ReadLine() ?? "";\ntry {\n    Console.WriteLine(int.Parse(texto));\n} catch (FormatException) {\n    Console.WriteLine("Formato inválido");\n} catch (OverflowException) {\n    Console.WriteLine("Número fuera de rango");\n}'), entradas: ['sol'], salida: 'Formato inválido',
+    terminos: [['??', 'Elige el valor de la derecha si el izquierdo es null.', 'Console.ReadLine() ?? ""'], ['catch', 'Maneja el tipo de excepción especificado.', 'catch (FormatException) { }']],
+    error: ['Un número enorme termina el programa', 'Se capturó solo el formato inválido.', 'Maneja OverflowException o usa TryParse.'],
+    ejercicio: 'Prueba con 8, «sol» y un entero de 20 cifras. Identifica qué salida corresponde a cada error.'
+  }
+]);
+
+const dart = guiaConsola('dart', 'Dart',
+  'Aprende con programas de consola en Dart 3 o posterior. Guarda cada ejercicio en un archivo como main.dart y usa dart run main.dart. Estos ejemplos de consola usan dart:io cuando leen entradas.', [
+  {
+    pasos: ['La ejecución comienza en main. void indica que la función no devuelve un valor.', 'Escribe las instrucciones entre llaves. Las comillas simples y dobles son válidas para el texto.'],
+    codigo: dartConsola("// Este comentario no se ejecuta.\nprint('Hola, Dart');"), salida: 'Hola, Dart',
+    terminos: [['void main()', 'Punto de entrada de un programa de consola.', 'void main() { }'], ['print', 'Muestra un valor y un salto de línea.', "print('Hola');"]],
+    error: ['Dart no encuentra main', 'La función de entrada carece del nombre exacto o quedó dentro de otra función.', 'Declara void main() al nivel del archivo.'],
+    ejercicio: 'Cambia el texto del ejemplo. Declara una segunda instrucción que imprima el nombre de tu ficha o curso.'
+  },
+  {
+    pasos: ['print imprime un valor con salto de línea. stdout.write permite mostrar algo sin salto.', 'Con ${...} puedes incorporar el valor de una expresión en una cadena. Para una variable simple basta $nombre.'],
+    codigo: dartConsola("stdout.write('Total: ');\nprint(3 + 4);\nprint('El doble de 5 es ${5 * 2}');", '', true), salida: 'Total: 7\nEl doble de 5 es 10',
+    terminos: [['stdout.write', 'Muestra en consola sin añadir un salto.', "stdout.write('Total: ');"], ['${...}', 'Inserta el resultado de una expresión en el texto.', "'Total: ${3 + 4}'"]],
+    error: ['stdout no está disponible', 'stdout pertenece a dart:io.', "Añade import 'dart:io'; al comienzo del archivo."],
+    ejercicio: 'Crea un total interpolado y cambia los sumandos. Comprueba que la etiqueta y el resultado siguen en la misma línea.'
+  },
+  {
+    pasos: ['int guarda enteros, double admite decimales y bool guarda true o false. String es texto.', 'var deja que Dart infiera el tipo, pero ese tipo sigue aplicándose al reasignar. final permite asignar una sola vez.'],
+    codigo: dartConsola("final nombre = 'Ana';\nvar puntos = 8;\nconst meta = 10;\npuntos += 2;\nbool logro = puntos >= meta;\nprint('$nombre: $logro');"), salida: 'Ana: true',
+    terminos: [['var', 'Infiere el tipo a partir del valor inicial.', 'var puntos = 8;'], ['final', 'Impide asignar otro valor después.', "final nombre = 'Ana';"]],
+    error: ['Se intenta asignar texto a un entero inferido', 'var puntos = 8 infirió int.', 'Mantén el tipo o declara otra variable para el texto.'],
+    ejercicio: 'Declara una variable para el precio y otra para la cantidad. Calcula el total y si supera una meta.'
+  },
+  {
+    pasos: ['En Dart, / devuelve un double. ~/ divide y descarta la parte fraccionaria hacia cero.', 'El operador % obtiene el módulo. Los tres cálculos del ejemplo parten de los mismos dos enteros positivos.'],
+    codigo: dartConsola("const total = 17, personas = 5;\nprint(total ~/ personas);\nprint(total % personas);\nprint(total / personas);"), salida: '3\n2\n3.4',
+    terminos: [['~/', 'División con cociente entero.', '17 ~/ 5'], ['/', 'División con resultado double.', '17 / 5']],
+    error: ['El compilador no deja guardar 17 / 5 en int', 'El resultado tiene tipo double.', 'Usa ~/ cuando el contrato pide el cociente entero.'],
+    ejercicio: 'Reparte 23 unidades entre 4. Imprime cuánto recibe cada persona y cuánto queda.'
+  },
+  {
+    pasos: ['stdin.readLineSync() lee una línea y devuelve String?. El signo ? indica que al terminar la entrada podría devolver null.', 'Usa ?? para disponer de un texto alternativo e int.tryParse para convertir. Un resultado null indica que la conversión falló.'],
+    codigo: dartConsola("final texto = stdin.readLineSync() ?? '';\nfinal n = int.tryParse(texto.trim());\nif (n != null) {\n  print(n * 2);\n} else {\n  print('Escribe un entero');\n}", '', true), entradas: ['12'], salida: '24',
+    terminos: [['String?', 'Texto que también admite null.', 'String? linea = stdin.readLineSync();'], ['int.tryParse', 'Convierte texto a int o devuelve null.', "int.tryParse('12')"]],
+    error: ['No se puede multiplicar un int? sin comprobarlo', 'El posible null no es un entero.', 'Verifica n != null antes de usar n en el cálculo.'],
+    ejercicio: 'Da como entrada -3, 0 y «tres». Comprueba que cero pasa la prueba de null.'
+  },
+  {
+    pasos: ['if elige un bloque según una condición booleana. else cubre el resultado contrario.', 'Comprueba primero que la nota esté entre 0 y 10. Una nota exactamente igual a 5 se aprueba.'],
+    codigo: dartConsola("const nota = 5;\nif (nota < 0 || nota > 10) {\n  print('Nota inválida');\n} else if (nota >= 5) {\n  print('Aprobado');\n} else {\n  print('Por reforzar');\n}"), salida: 'Aprobado',
+    terminos: [['if', 'Ejecuta su bloque si la condición es true.', 'if (nota >= 5) { }'], ['||', 'Indica que al menos una condición debe cumplirse.', 'nota < 0 || nota > 10']],
+    error: ['5 aparece como Por reforzar', 'La comparación > no incluye el punto de corte.', 'Usa >= para incluir el 5.'],
+    ejercicio: 'Prueba cinco valores: -1, 4, 5, 10 y 11. Anota cuáles son rechazados.'
+  },
+  {
+    pasos: ['while revisa la condición al comienzo de cada vuelta. El ejemplo reduce quedan para detenerse.', 'El mensaje final está fuera del bucle. Se imprime incluso si el contador empieza en cero.'],
+    codigo: dartConsola("var quedan = 3;\nwhile (quedan > 0) {\n  print(quedan);\n  quedan--;\n}\nprint('Listo');"), salida: '3\n2\n1\nListo',
+    terminos: [['while', 'Repite mientras su condición sea verdadera.', 'while (quedan > 0) { quedan--; }'], ['--', 'Resta una unidad.', 'quedan--;']],
+    error: ['No termina nunca', 'La condición no cambia o el contador va en la dirección opuesta.', 'Verifica que disminuya y que la condición use > 0.'],
+    ejercicio: 'Empieza en 0, 1 y 4. Después cambia el programa para acumular e imprimir una suma.'
+  },
+  {
+    pasos: ['for es apropiado si sabes cómo contar las vueltas. Este for incluye los valores de 1 a 4.', 'Declara suma antes del bucle para que conserve el acumulado entre vueltas y esté disponible al final.'],
+    codigo: dartConsola("var suma = 0;\nfor (var i = 1; i <= 4; i++) {\n  suma += i;\n}\nprint(suma);"), salida: '10',
+    terminos: [['for', 'Agrupa los tres pasos del contador.', 'for (var i = 1; i <= 4; i++) { }'], ['+=', 'Agrega al valor que ya contiene una variable.', 'suma += i;']],
+    error: ['Solo se conserva el último valor', 'El acumulador vuelve a declararse y empezar dentro de cada vuelta.', 'Decláralo antes del for.'],
+    ejercicio: 'Suma los múltiplos de 3 entre 3 y 12. Usa un paso de 3 y confirma los cuatro valores incluidos.'
+  },
+  {
+    pasos: ['List<int> conserva los valores en su orden. El primer índice es 0.', 'final fija la variable, pero una lista mutable admite add. El bucle for in recorre los elementos sin manejar índices.'],
+    codigo: dartConsola("final datos = <int>[3, 1];\ndatos.add(4);\nvar suma = 0;\nfor (final valor in datos) {\n  suma += valor;\n}\nprint('${datos.length}: $suma');"), salida: '3: 8',
+    terminos: [['<int>[]', 'Crea una lista de enteros.', 'final datos = <int>[];'], ['add', 'Añade un elemento a una lista que puede crecer.', 'datos.add(4);']],
+    error: ['Intentar añadir a una lista const falla', 'Una lista const es inmutable.', 'Crea una lista mutable con un literal sin const.'],
+    ejercicio: 'Guarda cuatro números y cuenta los que sean mayores que 0. Prueba con la lista vacía.'
+  },
+  {
+    pasos: ['Una función puede declararse fuera de main. Los tipos de los parámetros y del retorno describen su contrato.', 'return entrega el valor al código que llama. Una misma función sirve para varias entradas.'],
+    codigo: dartConsola("print(area(3, 4));\nprint(area(0, 5));", "int area(int ancho, int alto) {\n  return ancho * alto;\n}"), salida: '12\n0',
+    terminos: [['int area(…)', 'Declara una función que devuelve un int.', 'int area(int ancho, int alto)'], ['return', 'Devuelve el valor al llamador.', 'return ancho * alto;']],
+    error: ['No hay retorno en uno de los caminos', 'Una función int debe devolver un entero en todos los caminos normales.', 'Incluye un return después de la condición si hace falta.'],
+    ejercicio: 'Escribe una función doble y otra que compruebe si un número es par. Llámalas con 0 y con -3.'
+  },
+  {
+    pasos: ['Las cadenas no se modifican en el sitio. trim y toUpperCase devuelven nuevas cadenas.', '== compara el contenido de String. length cuenta unidades UTF-16. Para obtener el número de puntos de código usa runes.length.'],
+    codigo: dartConsola("final limpia = ' sol '.trim();\nprint(limpia.toUpperCase());\nprint(limpia == 'sol');\nprint(limpia.length);"), salida: 'SOL\ntrue\n3',
+    terminos: [['trim()', 'Elimina espacios en los extremos del resultado.', "' sol '.trim()"], ['==', 'Para cadenas, compara su contenido.', "limpia == 'sol'"]],
+    error: ['Sigue apareciendo el texto anterior', 'Se ignoró la cadena devuelta por trim.', 'Guarda el resultado y usa esa variable al mostrarlo.'],
+    ejercicio: 'Compara una entrada con una palabra de referencia. Añade una segunda comparación que normalice las mayúsculas.'
+  },
+  {
+    pasos: ['int.parse lanza FormatException si el texto incumple el formato esperado. Un bloque on puede manejar esa excepción concreta.', 'En un programa interactivo, int.tryParse también permite manejar entradas inválidas mediante null. El ejemplo muestra la alternativa con excepción.'],
+    codigo: dartConsola("final linea = stdin.readLineSync() ?? '';\ntry {\n  print(int.parse(linea.trim()));\n} on FormatException {\n  print('Escribe un entero');\n}", '', true), entradas: ['sol'], salida: 'Escribe un entero',
+    terminos: [['try', 'Intenta el bloque que podría fallar.', 'try { int.parse(texto); }'], ['on FormatException', 'Atiende solo ese tipo de excepción.', 'on FormatException { }']],
+    error: ['La aplicación termina al leer una palabra', 'El formato inválido lanzó una excepción sin manejar.', 'Usa tryParse o captura FormatException cerca de la conversión.'],
+    ejercicio: 'Prueba con 42, con una línea vacía y con «sol». Cambia el ejemplo a tryParse y conserva la misma salida.'
+  }
+]);
+
+const guias = { ps, py, cpp, java, csharp, dart };
 const LANGS = ['ps', 'py', 'cpp'];
+const LANGS_GUIAS = Object.keys(guias);
 /* Para ejecutar un ejemplo: en C++, si no hay main, se completa (con los include que haga falta) */
 function prepara(codigo, lang, D) { return lang === 'cpp' && !/\bmain\s*\(/.test(codigo) ? D.completo(codigo, 'cpp') : codigo; }
 /* Todas las palabras de una guía, en orden alfabético, para el diccionario */
@@ -657,6 +965,6 @@ function diccionario(lang) {
   g.capitulos.forEach(c => c.palabras.forEach(w => out.push(Object.assign({ capitulo: c.id, tituloCapitulo: c.titulo }, w))));
   return out.sort((a, b) => a.palabra.localeCompare(b.palabra, 'es'));
 }
-const Estudio = { guias, LANGS, prepara, diccionario, corrigeMatriz, buscaEnOrden, MATRIZ_EJ, MATRIZ_EXTRA };
+const Estudio = { guias, LANGS, LANGS_GUIAS, prepara, diccionario, corrigeMatriz, buscaEnOrden, MATRIZ_EJ, MATRIZ_EXTRA };
 if (typeof module !== 'undefined' && module.exports) module.exports = Estudio; else raiz.Estudio = Estudio;
 })(typeof window !== 'undefined' ? window : globalThis);

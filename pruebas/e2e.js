@@ -542,7 +542,20 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   const puntosAhora = async () => Number((await p.textContent('#rango-lateral .rango-texto small')).replace(/\D/g, ''));
   let puntosEst0 = null;
   await p.goto(URL + '#estudio'); await p.waitForSelector('.lenguajes-estudio'); puntosEst0 = await puntosAhora();
-  ok('Estudio está en el menú y ofrece los lenguajes de programación y los web', await p.locator('#menu-lateral a[href="#estudio"]').count() === 1 && await p.locator('.lenguaje-estudio').count() === require('../estudio.js').LANGS.length + require('../web.js').LANGS.length);
+  const LECTURA = require('../estudio.js').LANGS_GUIAS.filter(l => !require('../estudio.js').LANGS.includes(l));
+  ok('Estudio está en el menú y ofrece los lenguajes de programación, los web y los de solo lectura', await p.locator('#menu-lateral a[href="#estudio"]').count() === 1 && await p.locator('.lenguaje-estudio').count() === require('../estudio.js').LANGS.length + require('../web.js').LANGS.length + LECTURA.length);
+  /* Java, C# y Dart: guías para leer, sin nada que necesite ejecutarlos */
+  ok('«Más lenguajes, para leer» trae Java, C# y Dart con su logo', LECTURA.length === 3 && await p.locator('.lenguajes-estudio.lectura .lenguaje-estudio .marca-lenguaje').count() === 3 && /Java/.test(await p.textContent('.lenguajes-estudio.lectura')) && /C#/.test(await p.textContent('.lenguajes-estudio.lectura')) && /Dart/.test(await p.textContent('.lenguajes-estudio.lectura')));
+  await p.locator('.lenguajes-estudio.lectura .lenguaje-estudio', { hasText: 'Java' }).click(); await p.waitForSelector('.capitulos');
+  ok('la guía de Java no ofrece laboratorio, «Cómo armar» ni «Ponte a prueba»', /Guía de Java/.test(await p.textContent('#v-estudio h1')) && await p.getByRole('button', { name: 'Laboratorio libre' }).count() === 0 && await p.locator('#v-estudio .armar-acceso').count() === 0 && await p.locator('#v-estudio .tarjeta.acceso', { hasText: 'Ponte a prueba' }).count() === 0 && await p.locator('#v-estudio .tarjeta.acceso', { hasText: 'Diccionario' }).count() === 1);
+  await p.getByRole('button', { name: 'Empezar desde cero' }).click(); await p.waitForSelector('.objetivo');
+  const ejJava = await p.textContent('.ejemplo-estudio');
+  ok('el ejemplo de Java se lee con lo que muestra, sin «Ejecutar»', /Lo que muestra/.test(ejJava) && /Hola, Java/.test(ejJava) && /no se ejecutan/.test(ejJava) && await p.locator('.ejemplo-estudio button').count() === 0, ejJava);
+  await p.selectOption('#cap-ir', '11'); await p.waitForSelector('.objetivo');
+  ok('el último capítulo de Java no ofrece una prueba que no existe: lleva a la chuleta', await p.getByRole('button', { name: /Ponte a prueba/ }).count() === 0 && await p.getByRole('button', { name: 'Repasar con la chuleta →' }).count() === 1);
+  await p.getByRole('button', { name: 'Repasar con la chuleta →' }).click(); await p.waitForSelector('table.chuleta');
+  ok('y la chuleta de Java se ve', /Chuleta de Java/.test(await p.textContent('#v-estudio h1')));
+  await p.locator('#v-estudio .migas button', { hasText: 'Estudio' }).click(); await p.waitForSelector('.lenguajes-estudio');
   await p.locator('.lenguaje-estudio', { hasText: 'PSeInt' }).click(); await p.waitForSelector('.capitulos');
   ok('la guía de PSeInt tiene 12 capítulos', await p.locator('.capitulo').count() === 12);
   await p.getByRole('button', { name: 'Empezar desde cero' }).click(); await p.waitForSelector('.objetivo');

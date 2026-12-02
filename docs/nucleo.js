@@ -1162,8 +1162,8 @@ const NIVEL_TITULOS = [
 const REGISTRO_NIVELES = new Map([
   ['python', { nombre: 'Python', tipo: 'lenguaje', motor: 'py', maximo: 13, servidor: true }],
   ['cpp', { nombre: 'C++', tipo: 'lenguaje', motor: 'cpp', maximo: 13, servidor: false }],
-  ['js', { nombre: 'JavaScript', tipo: 'lenguaje', motor: 'js', maximo: 1, servidor: false }],
-  ['php', { nombre: 'PHP', tipo: 'lenguaje', motor: 'php', maximo: 1, servidor: true }],
+  ['js', { nombre: 'JavaScript', tipo: 'lenguaje', motor: 'js', maximo: 5, servidor: false }],
+  ['php', { nombre: 'PHP', tipo: 'lenguaje', motor: 'php', maximo: 5, servidor: true }],
   ['html', { nombre: 'HTML', tipo: 'herramienta', motor: 'html' }],
   ['css', { nombre: 'CSS', tipo: 'herramienta', motor: 'css' }],
   ['pseint', { nombre: 'PSeInt', tipo: 'herramienta', motor: 'ps' }]
@@ -1210,8 +1210,9 @@ const casosNivel = (enunciado, casos) => ({
 });
 const bancoNivel = () => catalogo('Avanzado', './avanzado.js');
 const motorLocal = () => catalogo('Motor', './motor.js');
-function proyectoNivel(n) {
+function proyectoNivel(n, id) {
   if (n > 5) return bancoNivel().planNivel(n).proyecto;
+  if (id === 'js' || id === 'php') return Escritos.proyectosWeb[n];
   const proyecto = Escritos.proyectoDe(RANGOS[n - 1].proyectoId);
   const pasos = [...proyecto.pasos];
   if (n === 2) pasos.push(casosNivel(
@@ -1246,13 +1247,13 @@ function practicaValida(D, lang, tema, muestra) {
       !!Escritos.porId[muestra.id].sol[lang] && muestra.id !== tareaReservada(tema, lang)?.id;
   }
   return muestra.tipo === 'reto' && propias(D.porId, muestra.id) && D.porId[muestra.id].tema === tema &&
-    D.langsDe(D.porId[muestra.id]).includes(lang) && Number.isInteger(muestra.semilla) &&
+    D.plantillasNivel(lang).includes(D.porId[muestra.id]) && Number.isInteger(muestra.semilla) &&
     muestra.semilla > 0 && muestra.semilla < 0x80000000;
 }
 function claveMuestra(D, lang, m) {
   if (m.tipo === 'escribe') return 'escribe:' + m.id;
   const t = D.porId[m.id], parametros = t.gen(D.rng(m.semilla));
-  return JSON.stringify([m.id, t[lang](parametros), t.entradas?.(parametros)]);
+  return JSON.stringify([m.id, D.codigoNivel(t, lang, parametros), t.entradas?.(parametros)]);
 }
 function anotaMuestra(lista, m, D, lang) {
   const clave = claveMuestra(D, lang, m);
@@ -1301,7 +1302,7 @@ function normalizaNiveles(d) {
     }
     const max = REGISTRO_NIVELES.get(id).maximo;
     for (let n = 2; n <= max; n++) {
-      const p = proyectoNivel(n);
+      const p = proyectoNivel(n, id);
       if (n > 5) {
         const grupos = bancoNivel().planNivel(n).grupos;
         const permitidos = grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id);
@@ -1390,7 +1391,7 @@ function estadoNivel(d, id) {
   const { D, I, J } = datosNivel(), cupos = RANGOS[siguiente - 1].examen;
   const temas = siguiente > 5 ? gruposPendientes(ruta, siguiente).map(g => g.id) : dominioNivel(ruta, temasNivel(D, siguiente));
   const retencion = siguiente === 13 ? retencionNivel(d, ruta) : null;
-  const p = proyectoNivel(siguiente), pasos = ruta.entregas[siguiente]?.length || 0;
+  const p = proyectoNivel(siguiente, id), pasos = ruta.entregas[siguiente]?.length || 0;
   const unidades = I.unidades.slice(0, cupos.unidades).filter(u => !estadoUnidad(d, I, u.id).dominada).map(u => u.id);
   const bloques = J.bloques.slice(0, cupos.bloques).filter(b => !estadoBloque(d, J, b.id).dominado).map(b => b.id);
   const requisitos = { temas, entrega: { id: p.id, pasos, total: p.pasos.length }, unidades, bloques,
@@ -1430,8 +1431,20 @@ function registraPracticaNivel(d, id, tema, muestra) {
   if (muestra.tipo === 'escribe') {
     if (!practicaValida(D, lang, tema, { ...muestra, ok: false }) || typeof muestra.codigo !== 'string') return null;
     const tarea = Escritos.porId[muestra.id];
-    muestra = { ...muestra, ok: Escritos.corrige(muestra.codigo, lang, tarea.pruebas, D).ok };
+    const correccion = Escritos.corrige(muestra.codigo, lang, tarea.pruebas, D);
+    if (correccion instanceof Promise) {
+      return correccion.then(({ ok }) => {
+        const actual = estadoNivel(d, id);
+        if (actual?.siguiente.nivel !== e.siguiente.nivel || !actual.requisitos) return null;
+        return guardaPracticaNivel(d, id, tema, { ...muestra, ok }, D, lang);
+      });
+    }
+    muestra = { ...muestra, ok: correccion.ok };
   } else if (!practicaValida(D, lang, tema, muestra)) return null;
+  return guardaPracticaNivel(d, id, tema, muestra, D, lang);
+}
+
+function guardaPracticaNivel(d, id, tema, muestra, D, lang) {
   const ruta = d.niveles.rutas[id] ||= rutaVacia();
   if (muestra.tipo === 'reto' && disponibleNivel(id, 13)) guardaRetencionNivel(ruta, muestra.id, muestra.ok);
   if (!anotaMuestra(ruta.temas[tema] ||= [], muestra, D, lang)) return 0;
@@ -1495,7 +1508,7 @@ function registraAvanzada(d, id, nivel, tema, muestra) {
 function consignaNivel(d, id) {
   const e = estadoNivel(d, id);
   if (!e?.requisitos) return null;
-  const p = proyectoNivel(e.siguiente.nivel);
+  const p = proyectoNivel(e.siguiente.nivel, id);
   const resultado = { id: p.id, titulo: p.titulo, pasos: p.pasos.map(x => x.enunciado) };
   if (e.siguiente.nivel <= 5) return resultado;
   return { ...resultado, actividades: p.pasos.map(x => ({ id: x.id, inicio: x.inicio?.[motorNivel(id)] || '',
@@ -1505,14 +1518,25 @@ function consignaNivel(d, id) {
 function entregaNivel(d, id, paso, codigo) {
   const e = estadoNivel(d, id), pendiente = e?.requisitos?.entrega;
   if (!pendiente || paso !== pendiente.pasos || paso >= pendiente.total || typeof codigo !== 'string') return null;
-  const p = proyectoNivel(e.siguiente.nivel);
+  const p = proyectoNivel(e.siguiente.nivel, id);
   const lang = motorNivel(id);
-  const { ok, resultados } = e.siguiente.nivel > 5
+  const resultado = e.siguiente.nivel > 5
     ? bancoNivel().corrigeNivel(p.pasos[paso], codigo, lang, motorLocal())
     : Escritos.corrige(codigo, lang, p.pasos[paso].pruebas, datosNivel().D);
+  if (resultado instanceof Promise) {
+    return resultado.then(correccion => {
+      const actual = estadoNivel(d, id);
+      if (actual?.siguiente.nivel !== e.siguiente.nivel || actual.requisitos?.entrega.pasos !== paso) return null;
+      return guardaEntregaNivel(d, id, e.siguiente.nivel, correccion);
+    });
+  }
+  return guardaEntregaNivel(d, id, e.siguiente.nivel, resultado);
+}
+
+function guardaEntregaNivel(d, id, nivel, { ok, resultados }) {
   if (!ok) return { ok, resultados, puntos: 0 };
   const ruta = d.niveles.rutas[id] ||= rutaVacia();
-  (ruta.entregas[e.siguiente.nivel] ||= []).push(true);
+  (ruta.entregas[nivel] ||= []).push(true);
   return { ok, resultados, puntos: acreditaNivel(d, id) };
 }
 
@@ -1528,7 +1552,7 @@ function preguntasNivel(id, nivel, semilla) {
     if (!q.tema) return q;
     const t = temas.find(t => t.id === q.tema);
     if (q.area === 'escribe') return { ...q, spec: { ...q.spec, tarea: tareaReservada(t.id, lang).id, lang } };
-    const tpl = r.pick(D.plantillas.filter(p => p.tema === t.id && D.langsDe(p).includes(lang)));
+    const tpl = r.pick(D.plantillasNivel(lang).filter(p => p.tema === t.id));
     // La práctica usa semillas en el espacio bajo y el examen en el alto.
     const seed = 0x80000000 + q.spec.seed;
     return { ...q, nueva: temas.indexOf(t) >= anterior, spec: { tpl: tpl.id, lang, tipo: 'salida', seed } };
