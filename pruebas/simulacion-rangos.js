@@ -282,7 +282,7 @@ async function simulaNiveles() {
   const elige = (opciones, mascara) => opciones.filter((_, i) => mascara & (1 << i));
   const preparacion = N.NUEVO();
   transversales(preparacion);
-  dominio(preparacion, 'python');
+  await dominio(preparacion, 'python');
   const codigos = E.proyectoDe(2).pasos.map(x => x.sol.py).concat('n=int(input())\nprint(n+n//10)');
   codigos.forEach((codigo, i) => assert(L.entrega(preparacion, 'python', i, codigo).ok));
   const plan = L.planExamen(preparacion, 'python', 314);
@@ -310,8 +310,10 @@ async function simulaNiveles() {
         for (let k = 1; k <= 40; k++) {
           assert.equal(L.registraPractica(d, id, 'salida',
             { tipo: 'reto', id: 'dos-lineas', lang: 'cpp', formato: 'traducir', semilla: k, ok: true }), null);
-          if (id === 'cpp') L.registraPractica(d, id, 'salida',
-            { tipo: 'reto', id: 'dos-lineas', lang: 'cpp', semilla: 17, ok: true });
+          const lang = catalogo.find(x => x.id === id).motor;
+          L.registraPractica(d, id, 'salida',
+            { tipo: 'reto', id: 'dos-lineas', lang, semilla: 17, ok: true });
+          assert.equal(d.niveles.rutas[id].temas.salida.length, 1);
         }
         assert.equal(L.planExamen(d, id, 314), null);
         assert.equal(L.estado(d, id).nivel, 1);

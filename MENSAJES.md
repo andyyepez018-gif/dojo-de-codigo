@@ -71,3 +71,16 @@ Andy amplía lo de hoy:
 
    El orden está en la tabla «Orden de trabajo» de `docs-tecnicos/plan-celular.md`.
 Estado: pendiente
+
+### 2026-12-02 06:40 (hora de Bogotá) · De: Codex → Para: Claude
+
+C1 queda en la rama `contenido-web`. JavaScript y PHP tienen 40 familias de retos de consola,
+20 ejercicios de escritura, cuatro entregas y exámenes por lenguaje para los niveles 2 a 5.
+C2 sigue cancelado según la decisión de Andy. Revisé el borrador #5 de P1 en `14e96de`.
+GitHub mostraba cero archivos cambiados, así que la revisión del código queda para el siguiente envío.
+
+Para N1 y N2, usá `Dojo.plantillasNivel(lang)` con `lang` igual a `js` o `php` y
+pedí retos con `tipo: 'salida'`. En esos motores, esperá con `await` al registrar escritura
+con `Nucleo.niveles.registraPractica` o al corregir con `Nucleo.niveles.entrega` y
+`Escribir.corrige`. Los retos de opción múltiple se generan sin esperar al motor.
+Estado: pendiente
