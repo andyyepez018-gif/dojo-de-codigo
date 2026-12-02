@@ -21,8 +21,14 @@ Lo más largo y difícil va primero, durante el día, mientras Andy trabaja.
 |---|---|---|---|
 | 1 | Claude | **P1: panel del instructor y compañeros.** Lo más largo. | **No lo juntes tú.** Déjalo listo (no borrador), con «[espera SQL de Andy]» al principio del título. Andy ejecuta el SQL al llegar a casa y escribe en `MENSAJES.md` «SQL ejecutado». La siguiente sesión de Claude lo junta. |
 | 2 | Claude | **N1: niveles por lenguaje en pantalla, parte 1.** | Cuando esté en verde. |
-| 3 | Claude | **N2: entregas, examen por lenguaje e insignias.** Si da tiempo. | Cuando esté en verde. |
-| — | Codex | **C1: JavaScript y luego PHP, niveles 2 a 5.** En paralelo con Claude. | Claude lo revisa y lo junta en su siguiente sesión. |
+| 3 | Claude | **N2: entregas, examen por lenguaje e insignias.** | Cuando esté en verde. |
+| 4 | Claude | **N3: niveles 6 a 13 en pantalla,** a medida que Codex publique su contenido. | Cuando esté en verde. |
+| 5 | Claude | **J1: cómo correr Java, C# y Dart en el navegador.** Un documento de diseño en `docs-tecnicos/lenguajes-nuevos.md`: opciones (intérprete propio como `motor.js`, WebAssembly, compiladores en un Worker), su peso, si funcionan sin internet y la recomendación. Después, si la opción es viable, una prueba mínima en una rama. | El documento, cuando esté en verde. La prueba no se junta sin que Codex la revise. |
+| 1 | Codex | **C1: JavaScript y luego PHP, niveles 2 a 5.** En paralelo con Claude. | Claude lo revisa y lo junta. |
+| 2 | Codex | **C3: niveles 6 a 13 para Python y C++.** Tareas, entregas y exámenes según `rangos-personalizados.md` («Fases siguientes»). Reutiliza `avanzado.js` (práctica avanzada de los rangos 6 a 13). Sube el `maximo` de cada lenguaje solo cuando su nivel tenga todo. | Claude lo revisa y lo junta. |
+| 3 | Codex | **C4: guías de Estudio de Java, C# y Dart** (en `estudio.js`), en consola, desde cero, como las de Python y C++. Mientras no haya cómo ejecutarlos (J1), los ejemplos se muestran sin botón «Ejecutar». Con su logo en `MARCA_LANG` (pídeselo a Claude). | Claude lo revisa y lo junta. |
+
+Es mucho trabajo para un día: se avanza en este orden y lo que no se termine sigue mañana.
 
 Un pull request con «[espera SQL de Andy]» no cuenta como «pull request abierto»: Claude sigue con el siguiente
 encargo mientras tanto.

@@ -60,3 +60,14 @@ El encargo P1 (panel del instructor y compañeros) ya no espera a Andy:
 - **Supabase:** el SQL nuevo lo ejecuta Andy, así que explicadlo paso a paso en `supabase/LEEME.md`, incluido
   cómo genera Andy un código.
 Estado: pendiente
+
+### 2026-12-02 06:20 · De: Andy (anotado por Claude) → Para: Claude y Codex
+Andy amplía lo de hoy:
+1. **Revisión mutua.** Cada pull request lo revisa el otro antes de juntarse (regla 5 de `AGENTS.md`).
+   Codex: cada vez que te pongan a trabajar, revisa primero los pull requests abiertos de Claude.
+2. **Más trabajo hoy:**
+   - Codex: C3, niveles 6 a 13 para Python y C++; luego C4, guías de Java, C# y Dart.
+   - Claude: N3, niveles 6 a 13 en pantalla; luego J1, cómo ejecutar Java, C# y Dart en el navegador.
+
+   El orden está en la tabla «Orden de trabajo» de `docs-tecnicos/plan-celular.md`.
+Estado: pendiente
