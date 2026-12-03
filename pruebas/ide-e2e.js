@@ -190,6 +190,22 @@ print(Punto(n, 2).suma(), sorted({3, 1, 2}, key=lambda v: -v))
   ok('su HTML se ve en la vista previa', await p.frameLocator('iframe.ide-vista').locator('h1').innerText().catch(() => '') === 'Hola, <b>Ana</b>');
   await foto('ide-05-php');
 
+  console.log('10b. PSeInt: <= >= <> <- se ven como ≤ ≥ ≠ ←, como en PSeInt (solo se ven así)');
+  const textoCM = () => p.evaluate(() => window.CM.EditorView.findFromDOM(document.querySelector('.cm-editor')).state.doc.toString());
+  const ponCM = (texto, cursor) => p.evaluate(([t, c]) => { const v = window.CM.EditorView.findFromDOM(document.querySelector('.cm-editor')); v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: t }, selection: c == null ? undefined : { anchor: c } }); v.focus(); }, [texto, cursor]);
+  const codigoPs = ['Algoritmo simbolos', '    n <- 7', '    Si n >= 5 Y n <= 10 Y n <> 8 Entonces', '        Escribir "n <= 10"  // a <- b', '    FinSi', 'FinAlgoritmo', ''].join('\n');
+  await aPortada(); await nuevoProyecto('PSeInt', 'Símbolos');
+  await ponCM(codigoPs); await pausa(400);
+  ok('Proyectos (.psc): se ven ← ≥ ≤ ≠, no dentro del texto ni del comentario', (await p.locator('.cm-simbolo-ps').allTextContents()).join('') === '←≥≤≠', await p.locator('.cm-simbolo-ps').allTextContents());
+  ok('el archivo sigue guardando <- >= <= <>', await textoCM() === codigoPs, await textoCM());
+  await p.locator('#v-lab [role=tab]', { hasText: 'PSeInt' }).first().click(); await p.waitForSelector('.editor-lab.con-cm .cm-content');
+  await ponCM(['Algoritmo b', '    x ', 'FinAlgoritmo', ''].join('\n'), 18);
+  await p.keyboard.type('<='); await pausa(250);
+  ok('Laboratorio: al escribir «<=» se ve ≤ y el código dice <=', (await p.locator('.editor-lab .cm-simbolo-ps').allTextContents()).join('') === '≤' && /x <=/.test(await textoCM()), [await p.locator('.editor-lab .cm-simbolo-ps').allTextContents(), await textoCM()]);
+  await p.keyboard.press('Backspace'); await pausa(150);
+  ok('Laboratorio: borrar quita el símbolo entero', (await textoCM()).split('\n')[1] === '    x ', await textoCM());
+  await p.locator('#v-lab .chip-proyectos').click(); await p.waitForSelector('.cm-editor, .plantillas-ide');
+
   console.log('11. Móvil');
   await p.setViewportSize({ width: 390, height: 800 }); await pausa(400);
   ok('en el móvil nada se sale de la pantalla', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
