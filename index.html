@@ -557,6 +557,19 @@ details.desplegable[open] { display: grid; gap: 14px; }
 .consola { background: var(--hundido); border-radius: var(--r); padding: 12px; font: 14px/1.55 var(--f-codigo); min-height: 90px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .consola .in { color: var(--ai); font-weight: 600; }
 .consola .err { color: var(--mal); font-family: var(--f-texto); }
+.consola .salida-err { color: var(--mal); }
+.consola .caja-error { margin-top: 8px; padding: 10px 12px; border-radius: var(--r); background: color-mix(in srgb, var(--mal) 8%, transparent); border-left: 3px solid var(--mal); white-space: normal; }
+.consola .caja-error.del-lab { background: color-mix(in srgb, var(--ai) 8%, transparent); border-left-color: var(--ai); color: var(--tinta); }
+.consola .caja-error details.original { margin-top: 6px; font-size: 12.5px; color: var(--tinta-2); }
+.consola .caja-error details.original pre { white-space: pre-wrap; margin: 4px 0 0; font-size: 12px; }
+.consola .ansi-negrita { font-weight: 700; } .consola .ansi-tenue { opacity: .7; } .consola .ansi-subrayado { text-decoration: underline; }
+.consola .ansi-rojo { color: #d03b3b; } .consola .ansi-verde { color: #1f8a4c; } .consola .ansi-amarillo { color: #a87a00; } .consola .ansi-azul { color: #2f62c9; }
+.consola .ansi-magenta { color: #a23fb0; } .consola .ansi-cian { color: #0f8a95; } .consola .ansi-blanco { color: #888; } .consola .ansi-negro { color: #111; }
+.consola .ansi-rojo-claro { color: #ef5b5b; } .consola .ansi-verde-claro { color: #2fb56a; } .consola .ansi-amarillo-claro { color: #c9a227; } .consola .ansi-azul-claro { color: #5a8cf0; }
+.consola .ansi-magenta-claro { color: #c56fd3; } .consola .ansi-cian-claro { color: #2cb6c2; } .consola .ansi-blanco-claro { color: #bbb; } .consola .ansi-negro-claro { color: #666; }
+.consola [class*="ansi-fondo-"] { padding: 0 1px; border-radius: 2px; color: #fff; }
+.consola .ansi-fondo-rojo { background: #c33; } .consola .ansi-fondo-verde { background: #1f8a4c; } .consola .ansi-fondo-amarillo { background: #b58900; } .consola .ansi-fondo-azul { background: #2f62c9; }
+.consola .ansi-fondo-magenta { background: #a23fb0; } .consola .ansi-fondo-cian { background: #0f8a95; } .consola .ansi-fondo-blanco { background: #ddd; color: #111; } .consola .ansi-fondo-negro { background: #111; }
 .consola .fin { color: var(--tinta-3); font-family: var(--f-texto); font-size: 13px; }
 .consola input { font: inherit; border: 0; border-bottom: 2px solid var(--ai); background: transparent; color: var(--ai); outline: none; width: min(100%, 22ch); }
 .pruebas { display: grid; gap: 8px; }
@@ -937,7 +950,43 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 .barra-editor .atajos { margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lab-salida { display: grid; gap: var(--e2); min-width: 0; align-content: start; }
 .lab-salida .consola { border: 1px solid var(--linea); background: var(--superficie); min-height: 140px; }
-@media (min-width: 1100px) { .lab { grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); } .lab-salida { position: sticky; top: 16px; } }
+/* Laboratorio renovado: editor CodeMirror, barra, consola con estado, separador y pantalla completa */
+.editor-lab { min-width: 0; background: var(--pizarra); }
+.editor-lab.con-cm .cm-editor { font-size: var(--ed, 15px); }
+.editor-lab .cm-editor { min-height: 320px; }
+.herramientas-lab { display: inline-flex; gap: 2px; align-items: center; }
+.barra-editor .herramientas-lab { margin-left: auto; }
+.barra-editor .herramientas-lab + .atajos { margin-left: 8px; }
+.icono-lab { min-height: 30px !important; padding: 4px 8px !important; font-size: 13px; font-weight: 600; }
+.cab-consola { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cab-consola .herramientas-lab { margin-left: auto; }
+.estado-consola { font-size: 12.5px; color: var(--tinta-3); padding: 2px 8px; border-radius: 999px; background: var(--hundido); }
+.estado-consola.corre { color: var(--ai); } .estado-consola.corre::before { content: '● '; animation: latido 1.2s infinite; }
+.estado-consola.espera { color: var(--sobre-ai, #fff); background: var(--ai); }
+.estado-consola.bien { color: var(--bien); } .estado-consola.mal { color: var(--mal); } .estado-consola.aviso { color: var(--tinta-2); }
+@keyframes latido { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .estado-consola.corre::before { animation: none; } }
+.lab-salida .consola { max-height: 70vh; overflow-y: auto; }
+.consola input { width: min(100%, 40ch); }
+.separador-lab { display: none; }
+@media (min-width: 1100px) {
+  #lab-caja { grid-template-columns: minmax(0, var(--reparto, 58%)) 10px minmax(300px, 1fr); gap: 0 6px; }
+  .separador-lab { display: block; align-self: stretch; cursor: col-resize; border-radius: 4px; position: relative; }
+  .separador-lab::after { content: ''; position: absolute; left: 4px; top: 30%; bottom: 30%; width: 2px; border-radius: 2px; background: var(--linea); }
+  .separador-lab:hover::after, .separador-lab:focus-visible::after { background: var(--ai); }
+}
+.lab.lab-completo { position: fixed; inset: 0; z-index: 60; background: var(--fondo, var(--superficie)); padding: 12px; margin: 0; overflow: auto; grid-template-rows: 1fr; }
+.lab.lab-completo { align-items: stretch; height: 100vh; box-sizing: border-box; }
+.lab.lab-completo .lab-editor { --alto-editor: none; align-self: stretch; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.lab.lab-completo .editor-lab, .lab.lab-completo .editor-lab .cm-editor { height: 100%; max-height: none; min-height: 0; }
+.lab.lab-completo .lab-salida { position: static; }
+.lab.lab-completo .lab-salida .consola { max-height: calc(100vh - 160px); }
+body.con-lab-completo { overflow: hidden; }
+.panel-lienzo { display: grid; gap: 6px; }
+.lienzo-marco { position: relative; width: 100%; max-height: 60vh; border: 1px solid var(--linea); border-radius: var(--r); overflow: hidden; background: #fff; }
+.lienzo-capa { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+@media (min-width: 1100px) { .lab-salida { position: sticky; top: 16px; } }
 .que-entiende { flex: 1 1 100%; font-size: var(--t-sm); }
 .que-entiende summary { font-weight: 500; font-size: var(--t-sm); }
 .que-entiende[open] > summary { margin-bottom: 4px; }
@@ -1007,6 +1056,10 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }   /* los tí
 <script src="cuenta.js"></script>
 <script src="ui.js"></script>
 <script src="ejecutor.js"></script>
+<script src="diagnostico-python.js"></script>
+<script src="python-lab.js"></script>
+<script src="editor-lab.js"></script>
+<script src="lienzo-lab.js"></script>
 <script src="trabajador-web.js"></script>
 <script src="ejecutor-web.js"></script>
 <script src="ide.js"></script>

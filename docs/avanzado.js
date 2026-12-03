@@ -1366,8 +1366,11 @@ function compruebaDelegacionNivel(paso, codigo, lang, motor) {
     const { params, cuerpo } = definiciones[0];
     if (params.length !== 1 || cuerpo.length !== 1 || cuerpo[0].k !== 'ret') return false;
     const llamada = cuerpo[0].e;
-    if (llamada?.k !== 'call' || llamada.f !== auxiliar || llamada.args.length !== 1 || Object.keys(llamada.kw || {}).length) return false;
-    const [arg] = llamada.args;
+    if (llamada?.k !== 'call' || llamada.f !== auxiliar) return false;
+    /* Python guarda los argumentos en `orden` ({ modo, e }); C++ sigue con `args` y `kw` */
+    const orden = llamada.orden || (llamada.args || []).map(e => ({ modo: 'posicion', e })).concat(Object.keys(llamada.kw || {}).map(n => ({ modo: 'nombre', n })));
+    if (orden.length !== 1 || orden[0].modo !== 'posicion') return false;
+    const arg = orden[0].e;
     return arg.k === 'var' && arg.n === params[0].n;
   });
 }

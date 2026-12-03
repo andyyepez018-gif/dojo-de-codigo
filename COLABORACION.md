@@ -7,7 +7,7 @@ archivos de otro sin avisar aquí.
 ## Inventario inicial (2026-11-30)
 
 - PWA en JavaScript sin frameworks ni dependencias de ejecución; `construir.py` monta `docs/` para GitHub Pages.
-- Intérprete propio (`motor.js`) de PSeInt, Python y C++ con paso a paso; ejecución en Web Worker.
+- Intérprete propio (`motor.js`) de PSeInt y C++ con paso a paso; ejecución en Web Worker. El Python que escribe el alumno (Laboratorio, Estudio, ejercicios, retos de escribir) se ejecuta con CPython real (`python-lab.js`, desde el 2-12-2026); `motor.js` sigue con el contenido propio de Python.
 - Módulos de datos sin DOM (`contenido.js`, `estudio.js`, `escribir.js`, `ingles.js`, `habla.js`) probados con Node.
 - Línea base de pruebas: 11 suites, todas en verde (≈31 000 comprobaciones).
 - Sin PHP ni rutas de HTML/CSS/JS (solo una «rama de HTML» con vista previa en el laboratorio).
@@ -348,3 +348,29 @@ Cada agente añade aquí lo que necesita que el otro cambie en sus archivos. Las
 
 Las rutas tienen bancos evaluables hasta el nivel 5. Para N1 y N2, ver el mensaje de Codex en
 `MENSAJES.md` con la API de plantillas y la corrección asíncrona de escritura y entregas.
+
+### Registro de Codex · Auditoría de lenguajes (lab-auditoria)
+
+- El motor distingue errores del programa, limitaciones del Dojo, topes de recursos y
+  fallos internos. Se verificaron las líneas de diagnóstico en tres lenguajes.
+- C++ acepta getline con cin >> ws. Los 14 programas de referencia compilaron con
+  MSVC como C++17 y dieron la salida prevista. El motor identifica las capacidades
+  que aún faltan en los casos de herencia, virtual, plantillas, sobrecarga, macros,
+  excepciones y variantes de la biblioteca estándar.
+- PSeInt acepta Leer y Escribir con datos separados por espacios y Para con Desde.
+  Python paso a paso admite comillas triples, cadenas raw, desempaquetado, imports
+  con alias de partes de math y random, y map/filter que consumen los datos al pedirlos.
+  Las salidas de 8 programas coincidieron con las de CPython 3.14.7.
+- JavaScript espera promesas, acepta readline y conserva las ubicaciones de los
+  diagnósticos. PHP distingue fallos del laboratorio. La vista previa envía errores
+  de los scripts clásicos a la consola con su ubicación.
+- Quedan pendientes los módulos JavaScript entre archivos y la verificación en
+  Chromium. Las cuatro suites se registraron en construir.py. Los resultados y
+  el alcance están en [la auditoría técnica](docs-tecnicos/auditoria-lenguajes.md).
+
+### Registro de Claude · Laboratorio con Python real (rama `laboratorio`, 2-12-2026)
+
+- Causa de los incidentes con la calculadora: el Python del Laboratorio lo ejecutaba `motor.js` (subconjunto). Ahora el Python del alumno usa CPython 3.14 real con `input()` en vivo, paso a paso con `sys.settrace`, errores en español que separan «error tuyo» de «límite del laboratorio» y `turtle` en el navegador.
+- Editor CodeMirror, consola con estado/ANSI/copiar/guardar, separador y pantalla completa.
+- 22 suites de Node y las pruebas de navegador en verde. Informe completo: [docs-tecnicos/informe-laboratorio.md](docs-tecnicos/informe-laboratorio.md).
+- Pendiente: medir la carga de Python en teléfonos reales antes de publicar; unir con `diseno`/`main` lo coordina Andy.

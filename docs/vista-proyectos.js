@@ -199,16 +199,22 @@ function completarExtra(ruta) {
 /* Errores al escribir: el analizador del Dojo (PSeInt, Python, C++) o el árbol de sintaxis (el resto) */
 function linterPara(ruta) {
   const l = IDE.langDe(ruta);
-  return CM.linter(view => {
+  return CM.linter(async view => {
     const doc = view.state.doc, src = doc.toString(), out = [];
     const enLinea = (n, sev, msg) => { const ln = doc.line(Math.max(1, Math.min(doc.lines, n || 1))); out.push({ from: ln.from, to: Math.max(ln.from, ln.to), severity: sev, message: msg }); };
-    if ((l === 'py' || l === 'cpp' || l === 'ps') && M) {
+    if (l === 'py' && raiz.PythonLab) {
+      /* Python completo: la sintaxis la revisa CPython (el intérprete del Dojo solo entiende una parte) */
+      const er = await raiz.PythonLab.compilar(src);
+      if (er) enLinea(er.linea, 'error', er.message + (er.pista ? ' · ' + er.pista : '') + ' (' + er.original + ')');
+      if (er === undefined) arbol();   // Python del Laboratorio sin cargar u ocupado: el árbol de sintaxis del editor
+    } else if ((l === 'py' || l === 'cpp' || l === 'ps') && M) {
       try {
         const m = M.crear(src, l);
-        if (!m.maquina) { const e = m.avanzar().error || {}; enLinea(e.linea, 'error', (e.message || 'Error') + (e.pista ? ' · ' + e.pista : '')); }
+        if (!m.maquina) { const e = m.avanzar().error || {}; enLinea(e.linea, e.tipo === 'limitacion' ? 'info' : 'error', (e.message || 'Error') + (e.pista ? ' · ' + e.pista : '')); }
         (m.avisos || []).forEach(a => enLinea(a.linea, 'warning', a.texto));
       } catch (e) { /* el analizador no pudo: sin marcas */ }
-    } else if (['js', 'json', 'css', 'html', 'php'].includes(l)) {
+    } else if (['js', 'json', 'css', 'html', 'php'].includes(l)) arbol();
+    function arbol() {
       let n = 0;
       CM.syntaxTree(view.state).iterate({ enter: nodo => {
         if (n > 20 || !nodo.type.isError) return;

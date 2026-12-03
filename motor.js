@@ -5,8 +5,12 @@
 'use strict';
 
 class ErrorDojo extends Error {
-  constructor(msg, linea, pista) { super(msg); this.linea = linea || 0; this.pista = pista || ''; }
+  constructor(msg, linea, pista, tipo = 'ejecucion') {
+    super(msg); this.linea = linea || 0; this.pista = pista || ''; this.tipo = tipo;
+  }
 }
+const limitacion = (que, linea, pista) =>
+  new ErrorDojo('El Dojo todavía no entiende «' + que + '» (limitación del laboratorio; tu código puede estar bien).', linea, pista, 'limitacion');
 class Real { constructor(v) { this.v = v; } }
 const R = v => new Real(v);
 const esR = x => x instanceof Real;
@@ -64,7 +68,8 @@ for (const [n, base] of [
   ['ZeroDivisionError', 'ArithmeticError'], ['LookupError', 'Exception'],
   ['IndexError', 'LookupError'], ['KeyError', 'LookupError'], ['ValueError', 'Exception'],
   ['TypeError', 'Exception'], ['NameError', 'Exception'], ['AttributeError', 'Exception'],
-  ['RuntimeError', 'Exception'], ['AssertionError', 'Exception']
+  ['RuntimeError', 'Exception'], ['AssertionError', 'Exception'],
+  ['ImportError', 'Exception'], ['ModuleNotFoundError', 'ImportError'], ['StopIteration', 'Exception']
 ]) excepcionesPy.set(n, new ClasePy(n, excepcionesPy.get(base)));
 excepcionesPy.get('BaseException').metodos.set('__init__', { initExcepcion: true });
 const errorPy = (tipo, msg, L, pista) => new ExcepcionPy(excepcionesPy.get(tipo), msg, L, pista);
@@ -98,7 +103,7 @@ function parecido(nombre, candidatos) {
 /* ───────────── Escáner: texto → fichas ───────────── */
 const OPS = {
   ps: ['<-', '<=', '>=', '<>', '==', '!=', '=', '<', '>', '+', '-', '*', '/', '^', '%', '(', ')', '[', ']', ',', ':', ';', '&', '|', '~'],
-  py: ['**=', '//=', '**', '//', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '=', '<', '>', '+', '-', '*', '/', '%', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}', '|', '&', '^'],
+  py: ['**=', '//=', '**', '//', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '=', '<', '>', '+', '-', '*', '/', '%', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}', '|', '&', '^', '@'],
   cpp: ['<<=', '>>=', '::', '<<', '>>', '<=', '>=', '==', '!=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '->', '=', '<', '>', '+', '-', '*', '/', '%', '!', '(', ')', '[', ']', '{', '}', ',', ';', '.', '&', '?', ':', '|', '^', '~']
 };
 for (const k in OPS) OPS[k].sort((a, b) => b.length - a.length);
@@ -136,7 +141,14 @@ function escanear(src, lang) {
     if (lang === 'cpp' && c === '/' && src[i + 1] === '*') {
       i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] === '\n') linea++; i++; } i += 2; continue;
     }
-    if (lang === 'cpp' && c === '#') { while (i < n && src[i] !== '\n') i++; continue; }
+    if (lang === 'cpp' && c === '#') {
+      const L = linea, inicio = i;
+      while (i < n && src[i] !== '\n') i++;
+      const directiva = src.slice(inicio, i);
+      if (!/^#\s*include\s*<[\w./+-]+>/.test(directiva)) throw limitacion(directiva, L);
+      continue;
+    }
+    if (lang === 'cpp' && /^(?:u8|u|U|L)?R"/.test(src.slice(i, i + 4))) throw limitacion('cadenas literales sin escape de C++', linea);
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1] || ''))) {
       let j = i, real = false;
       while (j < n && /[0-9]/.test(src[j])) j++;
@@ -149,22 +161,30 @@ function escanear(src, lang) {
       if (lang === 'cpp') while (j < n && /[fFlLuU]/.test(src[j])) { if (/[fF]/.test(src[j])) real = true; j++; }
       add('num', v, { real }); i = j; continue;
     }
-    const esF = lang === 'py' && (c === 'f' || c === 'F') && (src[i + 1] === '"' || src[i + 1] === "'");
-    if (c === '"' || c === "'" || c === '“' || c === '”' || esF) {
-      if (esF) { i++; c = src[i]; }
+    const prefijo = lang === 'py' ? /^[frbu]{1,2}(?=["'])/i.exec(src.slice(i, i + 3))?.[0].toLowerCase() : '';
+    if (c === '"' || c === "'" || c === '“' || c === '”' || prefijo) {
+      if (prefijo && !['f', 'r', 'fr', 'rf', 'u'].includes(prefijo)) throw limitacion('cadenas con prefijo ' + prefijo, linea);
+      if (prefijo) { i += prefijo.length; c = src[i]; }
       const q = (c === '“' || c === '”') ? null : c;
-      let j = i + 1, s = '';
-      while (j < n && (q ? src[j] !== q : (src[j] !== '”' && src[j] !== '“'))) {
-        if (src[j] === '\n') throw new ErrorDojo('Falta cerrar las comillas de este texto.', linea, 'Cada texto empieza y termina con comillas: "así".');
+      const triple = lang === 'py' && q && src.startsWith(q.repeat(3), i);
+      const cierre = triple ? q.repeat(3) : q;
+      let j = i + (triple ? 3 : 1), s = '', finLinea = linea;
+      const sinCierre = () => new ErrorDojo('Falta cerrar las comillas de este texto.', linea, 'Usa las mismas comillas que abrieron el texto.', 'sintaxis');
+      while (j < n && (cierre ? !src.startsWith(cierre, j) : (src[j] !== '”' && src[j] !== '“'))) {
+        if (src[j] === '\n') { if (!triple) throw sinCierre(); finLinea++; }
         if (src[j] === '\\' && lang !== 'ps') {
           const e = src[j + 1]; const m = { n: '\n', t: '\t', '\\': '\\', '"': '"', "'": "'", '0': '\0' };
-          s += (e in m) ? m[e] : '\\' + e; j += 2; continue;
+          if (e === '\n') finLinea++;
+          if (prefijo?.includes('r')) s += '\\' + e;
+          else if (e !== '\n') s += (e in m) ? m[e] : '\\' + e;
+          j += 2; continue;
         }
         s += src[j]; j++;
       }
-      if (j >= n) throw new ErrorDojo('Falta cerrar las comillas de este texto.', linea, 'Cada texto empieza y termina con comillas: "así".');
-      i = j + 1;
-      if (lang === 'cpp' && q === "'") add('chr', s); else if (esF) add('fstr', s); else add('str', s);
+      if (j >= n) throw sinCierre();
+      i = j + (triple ? 3 : 1);
+      if (lang === 'cpp' && q === "'") add('chr', s); else if (prefijo?.includes('f')) add('fstr', s); else add('str', s);
+      linea = finLinea;
       continue;
     }
     if (/[A-Za-z_À-ſ]/.test(c)) {
@@ -174,7 +194,7 @@ function escanear(src, lang) {
     if (c === '←') { add('op', '<-'); i++; continue; }
     if (c === '≤' || c === '≥' || c === '≠') { add('op', c === '≤' ? '<=' : c === '≥' ? '>=' : '<>'); i++; continue; }
     let m = null; for (const o of ops) if (src.startsWith(o, i)) { m = o; break; }
-    if (!m) throw new ErrorDojo(`No entiendo el símbolo «${c}».`, linea, 'Revisa si se coló un carácter raro al copiar o escribir.');
+    if (!m) throw new ErrorDojo(`No entiendo el símbolo «${c}».`, linea, 'Revisa si se coló un carácter raro al copiar o escribir.', 'sintaxis');
     if (lang === 'py') { if ('([{'.includes(m)) prof++; else if (')]}'.includes(m)) prof = Math.max(0, prof - 1); }
     add('op', m); i += m.length;
   }
@@ -205,7 +225,7 @@ class Lector {
   tomaOp(v) { return this.esOp(v) ? this.sig() : null; }
   tomaId(v) { return this.esId(v) ? this.sig() : null; }
   previa() { return this.k[Math.max(0, this.p - 1)]; }
-  err(msg, pista, tk) { return new ErrorDojo(msg, (tk || this.t).linea, pista); }
+  err(msg, pista, tk) { return new ErrorDojo(msg, (tk || this.t).linea, pista, 'sintaxis'); }
   pideOp(v, msg, pista) { if (this.esOp(v)) return this.sig(); throw this.err(msg || `Falta «${v}».`, pista); }
   desc(t) { t = t || this.t; if (t.t === 'eof') return 'el final del programa'; if (t.t === 'nl') return 'el final de la línea'; if (t.t === 'str') return 'el texto "' + t.v + '"'; return '«' + t.v + '»'; }
 }
@@ -246,6 +266,8 @@ function finPy(P) {
 }
 function stmtPy(P) {
   const t = P.t, L = t.linea;
+  if (['async', 'with', 'assert', 'yield', 'nonlocal'].some(k => P.esId(k)) || P.esOp('@') ||
+      (P.esId('match') && P.mira(1).t === 'id')) throw limitacion(t.v, L);
   if (t.t === 'indent') throw P.err('Esta línea tiene espacios de más al inicio y no está dentro de ningún bloque.', 'Quita los espacios del inicio, o revisa si la línea de arriba debía terminar en «:».');
   if (t.t === 'id') {
     if (t.v === 'if') return siPy(P);
@@ -254,7 +276,11 @@ function stmtPy(P) {
       P.sig(); const n = P.sig();
       if (n.t !== 'id') throw P.err('Después de class va el nombre de la clase.');
       let base = null;
-      if (P.tomaOp('(')) { if (!P.esOp(')')) base = exprPy(P); P.pideOp(')', 'Falta cerrar la clase con «)».'); }
+      if (P.tomaOp('(')) {
+        if (!P.esOp(')')) base = exprPy(P);
+        if (P.esOp(',') && P.mira(1).v !== ')' || P.esOp('=')) throw limitacion('bases múltiples u opciones de clase', L);
+        P.tomaOp(','); P.pideOp(')', 'Falta cerrar la clase con «)».');
+      }
       dosPuntosPy(P, 'class');
       return { k: 'clasePy', n: n.v, base, cuerpo: bloquePy(P, 'class', L), linea: L };
     }
@@ -274,13 +300,30 @@ function stmtPy(P) {
     if (t.v === 'def') {
       P.sig(); const nm = P.sig(); if (nm.t !== 'id') throw P.err('Después de «def» va el nombre de la función.');
       P.pideOp('(', 'Falta «(» después del nombre de la función.', 'Se escribe: def nombre(parametro):');
-      const params = [];
+      const params = []; let soloNombre = false, tieneResto = false, tieneOpciones = false;
       while (!P.esOp(')')) {
+        if (P.esOp('/')) throw limitacion('parámetros solo por posición', P.t.linea);
+        const modo = P.tomaOp('**') ? 'opciones' : P.tomaOp('*') ? 'resto' : soloNombre ? 'nombre' : 'posicion';
+        if (tieneOpciones || (modo === 'resto' && soloNombre)) throw P.err('Este parámetro está fuera de orden.');
+        if (modo === 'resto' && P.tomaOp(',')) { soloNombre = true; continue; }
         const p = P.sig(); if (p.t !== 'id') throw P.err('Esperaba el nombre de un parámetro.', '', p);
-        let def = null; if (P.tomaOp('=')) def = exprPy(P);
-        params.push({ n: p.v, id: p.v, def }); if (!P.tomaOp(',')) break;
+        if (params.some(x => x.id === p.v)) throw P.err('Este parámetro está repetido.', '', p);
+        if (P.tomaOp(':')) exprPy(P);
+        let def = null;
+        if (P.tomaOp('=')) {
+          if (modo === 'resto' || modo === 'opciones') throw P.err('Este parámetro no lleva valor por defecto.');
+          def = exprPy(P);
+        }
+        if (modo === 'posicion' && !def && params.some(x => x.def)) throw P.err('Un parámetro obligatorio va antes de los valores por defecto.', '', p);
+        params.push({ n: p.v, id: p.v, def, modo });
+        if (modo === 'resto') soloNombre = tieneResto = true;
+        if (modo === 'opciones') tieneOpciones = true;
+        if (!P.tomaOp(',')) break;
       }
-      P.pideOp(')', 'Falta «)» al cerrar los parámetros.'); dosPuntosPy(P, 'def');
+      if (soloNombre && !tieneResto && !params.some(p => p.modo === 'nombre')) throw P.err('Después de * falta un parámetro por nombre.');
+      P.pideOp(')', 'Falta «)» al cerrar los parámetros.');
+      if (P.esOp('-') && P.mira(1).v === '>') { P.sig(); P.sig(); exprPy(P); }
+      dosPuntosPy(P, 'def');
       return { k: 'func', n: nm.v, id: nm.v, params, cuerpo: bloquePy(P, 'def', L), linea: L };
     }
     if (t.v === 'elif' || t.v === 'else') throw P.err(`«${t.v}» sin un «if» justo antes, o con distinta sangría que su if.`, 'El else/elif tiene que estar alineado exactamente con su if.');
@@ -315,7 +358,10 @@ function siPy(P) {
 }
 function destinoPy(P, e) {
   if (['var', 'idx', 'attr'].includes(e.k)) return;
-  if (e.k === 'tupla') { e.els.forEach(x => destinoPy(P, x)); return; }
+  if (e.k === 'tupla' || e.k === 'lista') {
+    if (e.els.filter(x => x.k === 'expansionPy').length > 1) throw P.err('Solo puede haber un destino con * en cada grupo.');
+    e.els.forEach(x => destinoPy(P, x.k === 'expansionPy' ? x.e : x)); return;
+  }
   if (e.k === 'call') throw new ErrorDojo('No se puede guardar un valor en una llamada a función.', e.linea, '¿Querías comparar con «==»?');
   throw new ErrorDojo('A la izquierda de «=» solo puede ir una variable.', e.linea, 'Escribe primero la variable y después el valor: x = 5');
 }
@@ -328,10 +374,10 @@ function simplePy(P) {
     if (t.v === 'pass') { P.sig(); return { k: 'pass', linea: L }; }
     if (t.v === 'del') { P.sig(); const ts = []; do { const x = postPy(P); if (x.k !== 'idx') throw P.err('del se usa para borrar un elemento:  del lista[0]  o  del d["clave"]'); ts.push(x); } while (P.tomaOp(',')); return { k: 'borrar', ts, linea: L }; }
     if (t.v === 'global') { P.sig(); const ns = []; do { ns.push(P.sig().v); } while (P.tomaOp(',')); return { k: 'global', ns, linea: L }; }
-    if (t.v === 'import') { P.sig(); do { P.sig(); } while (P.tomaOp(',')); return { k: 'pass', linea: L }; }
-    if (t.v === 'from') { P.sig(); P.sig(); if (!P.tomaId('import')) throw P.err('Falta «import».'); const ns = []; do { ns.push(P.sig().v); } while (P.tomaOp(',')); return { k: 'importa', ns, linea: L }; }
+    if (t.v === 'import' || t.v === 'from') return importaPy(P);
   }
   const e = listaExprPy(P);
+  if (P.esOp(':') && ['var', 'attr', 'idx'].includes(e.k)) throw limitacion('asignación con anotación de tipo', P.t.linea);
   if (P.esOp('=')) {
     const ts = [e]; while (P.tomaOp('=')) ts.push(listaExprPy(P));
     const val = ts.pop(); ts.forEach(x => destinoPy(P, x));
@@ -342,12 +388,42 @@ function simplePy(P) {
   }
   return { k: 'expr', e, linea: L };
 }
+function importaPy(P) {
+  const t = P.sig(), ns = [];
+  const nombre = () => {
+    const token = P.sig();
+    if (token.t !== 'id') throw P.err('Falta un nombre en la importación.', '', token);
+    return token.v;
+  };
+  const modulo = () => {
+    if (P.esOp('.')) throw limitacion('importaciones relativas', P.t.linea);
+    let ruta = nombre();
+    while (P.tomaOp('.')) ruta += '.' + nombre();
+    return ruta;
+  };
+  const desde = t.v === 'from' ? modulo() : null;
+  if (desde && !P.tomaId('import')) throw P.err('Falta «import».');
+  if (P.esOp('*')) throw limitacion('import *', P.t.linea);
+  const parentesis = desde && P.tomaOp('(');
+  do {
+    if (ns.length && parentesis && P.esOp(')')) break;
+    const n = desde ? nombre() : modulo();
+    ns.push({ n, alias: P.tomaId('as') ? nombre() : n });
+  } while (P.tomaOp(','));
+  if (parentesis) P.pideOp(')');
+  return { k: 'importa', desde, ns, linea: t.linea };
+}
 function listaExprPy(P) {
-  const L = P.t.linea; const e = exprPy(P);
+  const L = P.t.linea; const e = elementoPy(P);
+  if (e.k === 'expansionPy' && !P.esOp(',')) throw P.err('El desempaquetado con * debe estar dentro de una colección o separado por comas.');
   if (!P.esOp(',')) return e;
   const els = [e];
-  while (P.tomaOp(',')) { if (P.t.t === 'nl' || P.esOp('=') || P.t.t === 'eof') break; els.push(exprPy(P)); }
+  while (P.tomaOp(',')) { if (P.t.t === 'nl' || P.esOp('=') || P.t.t === 'eof') break; els.push(elementoPy(P)); }
   return { k: 'tupla', els, linea: L };
+}
+function elementoPy(P) {
+  const t = P.tomaOp('*');
+  return t ? { k: 'expansionPy', e: exprPy(P), linea: t.linea } : exprPy(P);
 }
 function exprPy(P) {
   if (P.esId('lambda')) {
@@ -412,27 +488,42 @@ function comprensionPy(P, e, L) {
   return { k: 'compr', e, v: vs.length === 1 ? vs[0] : { k: 'tupla', els: vs, linea: L }, iter, cond, linea: L };
 }
 function argsPy(P) {
-  const pos = [], kw = Object.create(null);
+  const pos = [], opciones = [], nombres = new Set();
+  let hayOpciones = false;
   while (!P.esOp(')')) {
     if (P.t.t === 'eof' || P.t.t === 'nl') throw P.err('Falta cerrar el paréntesis «)».');
-    if (P.t.t === 'id' && P.mira(1).t === 'op' && P.mira(1).v === '=') {
+    if (P.esOp('*') || P.esOp('**')) {
+      const t = P.sig();
+      if (hayOpciones && t.v === '*') throw P.err('Después de ** no se puede usar *.', '', t);
+      hayOpciones ||= t.v === '**';
+      (t.v === '*' ? pos : opciones).push({ modo: t.v, e: exprPy(P) });
+    } else if (P.t.t === 'id' && P.mira(1).t === 'op' && P.mira(1).v === '=') {
       const n = P.sig().v; P.sig();
-      if (Object.hasOwn(kw, n)) throw P.err(`El argumento «${n}» aparece dos veces.`);
-      kw[n] = exprPy(P);
+      if (nombres.has(n)) throw P.err(`El argumento «${n}» aparece dos veces.`);
+      nombres.add(n);
+      opciones.push({ modo: 'nombre', n, e: exprPy(P) });
     } else {
-      if (Object.keys(kw).length) throw P.err('Los argumentos por posición van antes de los argumentos por nombre.');
-      const x = exprPy(P); pos.push(P.esId('for') ? comprensionPy(P, x, x.linea) : x);
+      if (opciones.length) throw P.err('Los argumentos por posición van antes de los argumentos por nombre.');
+      const x = exprPy(P);
+      pos.push({ modo: 'posicion', e: P.esId('for') ? comprensionPy(P, x, x.linea) : x });
     }
     if (!P.tomaOp(',')) break;
   }
   P.pideOp(')', 'Falta cerrar el paréntesis «)».', 'Cada «(» necesita su «)».');
-  return { pos, kw };
+  // Python evalúa los argumentos por posición antes de las opciones por nombre.
+  return [...pos, ...opciones];
 }
 function postPy(P) {
   let e = atomoPy(P);
   for (;;) {
     const L = P.t.linea;
-    if (P.esOp('(')) { P.sig(); const ar = argsPy(P); if (e.k === 'var') e = { k: 'call', f: e.n, id: e.id, args: ar.pos, kw: ar.kw, linea: L }; else if (e.k === 'attr') e = { k: 'met', obj: e.obj, m: e.n, args: ar.pos, kw: ar.kw, linea: L }; else e = { k: 'invocaPy', f: e, args: ar.pos, kw: ar.kw, linea: L }; continue; }
+    if (P.tomaOp('(')) {
+      const orden = argsPy(P);
+      if (e.k === 'var') e = { k: 'call', f: e.n, id: e.id, orden, linea: L };
+      else if (e.k === 'attr') e = { k: 'met', obj: e.obj, m: e.n, orden, linea: L };
+      else e = { k: 'invocaPy', f: e, orden, linea: L };
+      continue;
+    }
     if (P.esOp('[')) {
       P.sig(); let a = null, b = null, s = null, esCorte = false;
       if (!P.esOp(':')) a = exprPy(P);
@@ -445,6 +536,7 @@ function postPy(P) {
   }
 }
 function atomoPy(P) {
+  if (P.esOp('*') || P.esOp('**')) throw limitacion('desempaquetado fuera de una llamada', P.t.linea);
   const t = P.t, L = t.linea;
   if (t.t === 'num') { P.sig(); return { k: 'num', v: t.v, real: t.real, linea: L }; }
   if (t.t === 'str') { P.sig(); let v = t.v; while (P.t.t === 'str') v += P.sig().v; return { k: 'str', v, linea: L }; }
@@ -452,21 +544,21 @@ function atomoPy(P) {
   if (t.t === 'id') {
     if (t.v === 'True' || t.v === 'False') { P.sig(); return { k: 'bool', v: t.v === 'True', linea: L }; }
     if (t.v === 'None') { P.sig(); return { k: 'none', linea: L }; }
-    if (t.v === 'true' || t.v === 'false') throw P.err(`En Python se escribe ${t.v === 'true' ? 'True' : 'False'}, con mayúscula.`);
     P.sig(); return { k: 'var', n: t.v, id: t.v, linea: L };
   }
   if (P.esOp('(')) {
     P.sig(); if (P.tomaOp(')')) return { k: 'tupla', els: [], linea: L };
-    let e = exprPy(P);
+    let e = elementoPy(P);
     if (P.esId('for')) e = comprensionPy(P, e, L);
-    if (P.esOp(',')) { const els = [e]; while (P.tomaOp(',')) { if (P.esOp(')')) break; els.push(exprPy(P)); } P.pideOp(')', 'Falta cerrar el paréntesis «)».'); return { k: 'tupla', els, linea: L }; }
+    if (P.esOp(',')) { const els = [e]; while (P.tomaOp(',')) { if (P.esOp(')')) break; els.push(elementoPy(P)); } P.pideOp(')', 'Falta cerrar el paréntesis «)».'); return { k: 'tupla', els, linea: L }; }
+    if (e.k === 'expansionPy') throw P.err('Falta la coma del desempaquetado.');
     P.pideOp(')', 'Falta cerrar el paréntesis «)».', 'Cada «(» necesita su «)».'); return e;
   }
   if (P.esOp('[')) {
     P.sig(); const els = [];
     while (!P.esOp(']')) {
       if (P.t.t === 'eof') throw P.err('Falta cerrar el corchete «]».');
-      const x = exprPy(P);
+      const x = elementoPy(P);
       if (!els.length && P.esId('for')) { const c = comprensionPy(P, x, L); P.pideOp(']', 'Falta cerrar el corchete «]».'); return c; }
       els.push(x); if (!P.tomaOp(',')) break;
     }
@@ -475,18 +567,19 @@ function atomoPy(P) {
   if (P.esOp('{')) {
     P.sig(); const pares = [];
     if (P.tomaOp('}')) return { k: 'dic', pares, linea: L };
-    let k = exprPy(P);
-    if (!P.esOp(':')) {
+    let k = P.esOp('**') ? null : elementoPy(P);
+    if (k && !P.esOp(':')) {
       const els = [k];
-      while (P.tomaOp(',') && !P.esOp('}')) els.push(exprPy(P));
+      while (P.tomaOp(',') && !P.esOp('}')) els.push(elementoPy(P));
       P.pideOp('}', 'Falta cerrar la llave «}» del conjunto.');
       return { k: 'conjunto', els, linea: L };
     }
     while (!P.esOp('}')) {
-      P.pideOp(':', 'En un diccionario cada clave lleva «:» y su valor.');
+      if (!k) P.pideOp('**');
+      else P.pideOp(':', 'En un diccionario cada clave lleva «:» y su valor.');
       pares.push([k, exprPy(P)]); if (!P.tomaOp(',')) break;
       if (P.esOp('}')) break;
-      k = exprPy(P);
+      k = P.esOp('**') ? null : exprPy(P);
     }
     P.pideOp('}', 'Falta cerrar la llave «}».'); return { k: 'dic', pares, linea: L };
   }
@@ -607,18 +700,25 @@ function stmtPs(P) {
       P.sig(); const args = []; let salto = true;
       const sinSalto = () => { if (P.esId('sin') && (P.mira(1).k === 'saltar' || P.mira(1).k === 'bajar')) { P.sig(); P.sig(); salto = false; return true; } return false; };
       sinSalto();
-      if (!(P.t.t === 'nl' || P.t.t === 'eof' || P.esOp(';') || P.esId('sin'))) { do { args.push(exprPs(P)); } while (P.tomaOp(',')); }
+      if (!(P.t.t === 'nl' || P.t.t === 'eof' || P.esOp(';') || P.esId('sin'))) {
+        do { args.push(exprPs(P)); } while (P.tomaOp(',') || (['str', 'num', 'id'].includes(P.t.t) && !P.esId('sin')));
+      }
       if (!sinSalto() && P.esId('sin')) throw P.err('Se escribe «Sin Saltar» (o «Sin Bajar») para seguir en la misma línea.', 'Por ejemplo: Escribir "Hola" Sin Saltar');
       finPs(P); return { k: 'escribir', args, salto, linea: L };
     }
     case 'leer': {
       P.sig(); const ts = [];
-      do { const e = postPs(P); if (e.k !== 'var' && e.k !== 'idx') throw new ErrorDojo('Leer guarda lo que escribe el usuario en una variable.', L, 'Por ejemplo: Leer edad'); ts.push(e); } while (P.tomaOp(','));
+      do {
+        const e = postPs(P);
+        if (e.k !== 'var' && e.k !== 'idx') throw new ErrorDojo('Leer guarda lo que escribe el usuario en una variable.', L, 'Por ejemplo: Leer edad', 'sintaxis');
+        ts.push(e);
+      } while (P.tomaOp(',') || P.t.t === 'id');
       finPs(P); return { k: 'leer', ts, linea: L };
     }
     case 'si': {
       P.sig(); const c = exprPs(P);
       if (!tomaIdCabecera(P, 'entonces')) {
+        if (P.esId('es')) throw limitacion('comparaciones coloquiales de PSeInt', P.t.linea, 'Puedes usar los operadores =, < y >.');
         if (P.esOp('<-')) throw P.err('En la condición del Si se compara con «=», no con «<-».', '«<-» guarda un valor; para preguntar si son iguales: Si x = 5 Entonces');
         throw new ErrorDojo('Falta «Entonces» al final de la línea del Si.', L, 'Se escribe: Si condición Entonces');
       }
@@ -649,7 +749,8 @@ function stmtPs(P) {
         const cuerpo = bloquePs(P, q => q.esId('finpara'), { que: 'Para', fin: 'FinPara', linea: L });
         P.sig(); finPs(P); return { k: 'paracadaps', v: { k: 'var', n: x.v, id: x.k, linea: L }, arr, cuerpo, linea: L };
       }
-      if (!P.tomaOp('<-') && !P.tomaOp('=')) throw P.err('Falta «<-» después de la variable del Para.', 'Por ejemplo: Para i <- 1 Hasta 10 Hacer');
+      const coloquial = !!P.tomaId('desde');
+      if (!coloquial && !P.tomaOp('<-') && !P.tomaOp('=')) throw P.err('Falta «<-» o «Desde» después de la variable del Para.', 'Por ejemplo: Para i <- 1 Hasta 10 Hacer');
       const desde = exprPs(P);
       pideIdPs(P, 'hasta', 'Falta «Hasta» en el Para.', 'Por ejemplo: Para i <- 1 Hasta 10 Hacer', L);
       const hasta = exprPs(P); let paso = null;
@@ -657,7 +758,7 @@ function stmtPs(P) {
       const numLit = e => e.k === 'num' ? Number(e.v) : e.k === 'un' && e.op === '-' && e.a.k === 'num' ? -Number(e.a.v) : null;
       if (!paso && numLit(desde) !== null && numLit(hasta) !== null && numLit(desde) > numLit(hasta))
         P.avisos.push({ linea: L, texto: `Este Para va de ${numLit(desde)} a ${numLit(hasta)} sin «Con Paso -1»: suma 1 en cada vuelta, así que no da ninguna. Para contar hacia atrás escribe «Con Paso -1».` });
-      pideCabeceraPs(P, 'hacer', 'Falta «Hacer» al final de la línea del Para.', 'Por ejemplo: Para i <- 1 Hasta 10 Hacer', L);
+      if (!coloquial || P.t.t !== 'nl') pideCabeceraPs(P, 'hacer', 'Falta «Hacer» al final de la línea del Para.', 'Por ejemplo: Para i <- 1 Hasta 10 Hacer', L);
       const cuerpo = bloquePs(P, q => q.esId('finpara'), { que: 'Para', fin: 'FinPara', linea: L });
       P.sig(); finPs(P); return { k: 'para', v: { k: 'var', n: v.v, id: v.k, linea: L }, desde, hasta, paso, cuerpo, linea: L };
     }
@@ -790,6 +891,17 @@ function tipoCpp(P) {
   }
   return tipo;
 }
+function usandoCpp(P) {
+  const t = P.sig();
+  const espacio = P.tomaId('namespace');
+  if (!P.tomaId('std')) throw limitacion('declaración using', t.linea);
+  if (!espacio) {
+    if (!P.tomaOp('::')) throw limitacion('alias de tipo con using', t.linea);
+    const n = P.sig();
+    if (n.t !== 'id') throw P.err('Falta el nombre después de std::.', '', n);
+  }
+  P.pideOp(';');
+}
 function punterosCpp(P, tipo) {
   while (P.tomaOp('*')) tipo = { base: 'puntero', elem: tipo, constante: !!P.tomaId('const') };
   return tipo;
@@ -798,7 +910,7 @@ function leerCpp(src) {
   const P = new Lector(escanear(src, 'cpp'), 'cpp'); P.avisos = []; P.clases = new Ambito(null);
   const funcs = [], cuerpo = [];
   while (P.t.t !== 'eof') {
-    if (P.esId('using')) { while (!P.esOp(';') && P.t.t !== 'eof') P.sig(); P.tomaOp(';'); continue; }
+    if (P.esId('using')) { usandoCpp(P); continue; }
     if (P.esId('struct') || P.esId('class')) { claseCpp(P); continue; }
     if (esTipoCpp(P)) {
       const guarda = P.p; const tipo = punterosCpp(P, tipoCpp(P)); const nm = P.t;
@@ -815,17 +927,20 @@ function claseCpp(P) {
   if (P.clases.m.has(n.v)) throw P.err(`El tipo «${n.v}» ya está definido.`);
   const clase = { n: n.v, campos: new Map(), metodos: new Map(), ctor: null };
   P.clases.m.set(n.v, clase);
+  if (P.esOp(':')) throw limitacion('herencia en C++', P.t.linea);
+  if (P.esOp(';')) throw limitacion('declaración adelantada de una clase', n.linea);
   P.pideOp('{', 'Falta «{» para abrir el tipo.');
   let publico = t.v === 'struct';
   while (!P.esOp('}')) {
     if (P.tomaOp(';')) continue;
+    if (['virtual', 'protected', 'friend', 'static', 'template'].some(k => P.esId(k)) || P.esOp('~')) throw limitacion(P.t.v, P.t.linea);
     if (P.esId('public') || P.esId('private')) {
       publico = P.sig().v === 'public'; P.pideOp(':', 'Falta «:» en la etiqueta de acceso.'); continue;
     }
     if (P.esId(n.v) && P.mira(1).v === '(') {
-      if (clase.ctor) throw P.err('El Dojo admite un constructor por clase.');
+      if (clase.ctor) throw limitacion('sobrecarga de constructores', P.t.linea);
       const ctor = funcCpp(P, { base: 'void' }, true);
-      if (!ctor) throw P.err('Escribe el cuerpo del constructor dentro de la clase.', 'Después de los parámetros, agrega el cuerpo entre llaves.');
+      if (!ctor) throw limitacion('constructor definido fuera de la clase', P.previa().linea);
       clase.ctor = { ...ctor, publico }; continue;
     }
     if (!esTipoCpp(P)) throw P.err('Se esperaba el tipo de un campo o método, o «}» para cerrar la clase.');
@@ -833,7 +948,8 @@ function claseCpp(P) {
     if (P.mira(1).v === '(' && esDefFuncion(P)) {
       const f = funcCpp(P, tipo);
       if (f) {
-        if (clase.metodos.has(f.n) || clase.campos.has(f.n)) throw new ErrorDojo(`El miembro «${f.n}» está repetido.`, f.linea, 'Usa un nombre distinto. El Dojo admite un método por nombre.');
+        if (clase.metodos.has(f.n)) throw limitacion('sobrecarga de métodos', f.linea);
+        if (clase.campos.has(f.n)) throw P.err(`El nombre «${f.n}» ya se usó para un campo.`);
         clase.metodos.set(f.n, { ...f, publico });
       }
     } else {
@@ -841,7 +957,7 @@ function claseCpp(P) {
       const d = declCpp(P);
       for (const campo of d.ds) {
         if (campo.tipo.base === clase.n) throw P.err('Un tipo no puede contener un campo de su mismo tipo por valor.', 'Usa un puntero si quieres guardar una dirección.');
-        if (campo.ref || campo.dims || campo.ctor) throw P.err('Este campo necesita un tipo por valor y, si lo inicializas, usa «=».', 'Para una colección de tamaño variable puedes usar vector.');
+        if (campo.ref || campo.dims || campo.ctor) throw limitacion('campo con referencia, arreglo o inicialización directa', campo.linea);
         if (clase.campos.has(campo.n) || clase.metodos.has(campo.n)) throw P.err(`El miembro «${campo.n}» está repetido.`);
         clase.campos.set(campo.n, { ...campo, publico });
       }
@@ -884,10 +1000,12 @@ function paramsCpp(P) {
   while (!P.esOp(')')) {
     if (P.t.t === 'eof') throw P.err('Falta «)» al cerrar los parámetros.');
     if (P.esId('void') && P.mira(1).v === ')') { P.sig(); break; }
+    const inicio = P.p;
     const tp = punterosCpp(P, tipoCpp(P)); const ref = !!P.tomaOp('&');
+    const tipoEscrito = P.k.slice(inicio, P.p).map(t => t.v).join(' ');
     const pn = P.sig(); if (pn.t !== 'id') throw P.err('Esperaba el nombre del parámetro.', '', pn);
     let arr = false; while (P.tomaOp('[')) { if (!P.esOp(']')) exprCpp(P); P.pideOp(']'); arr = true; }
-    params.push({ n: pn.v, id: pn.v, ref, tipo: tp, arr }); if (!P.tomaOp(',')) break;
+    params.push({ n: pn.v, id: pn.v, ref, tipo: tp, arr, tipoEscrito }); if (!P.tomaOp(',')) break;
   }
   P.pideOp(')', 'Falta «)» al cerrar los parámetros.');
   return params;
@@ -907,6 +1025,7 @@ function condCpp(P, que, L) {
 }
 function stmtCpp(P) {
   const t = P.t, L = t.linea;
+  if (t.t === 'id' && ['template', 'namespace', 'try', 'throw', 'enum', 'union', 'typedef', 'static_assert', 'constexpr', 'goto'].includes(t.v)) throw limitacion(t.v, L);
   if (P.esOp('{')) {
     P.sig(); const c = [], clases = P.clases;
     P.clases = new Ambito(clases);
@@ -916,6 +1035,7 @@ function stmtCpp(P) {
   if (P.esOp(';')) { P.sig(); return { k: 'pass', linea: L }; }
   if (P.esOp('}')) throw P.err('Esta «}» sobra: no cierra ninguna llave abierta.');
   if (t.t === 'id') switch (t.v) {
+    case 'using': usandoCpp(P); return { k: 'pass', linea: L };
     case 'struct': case 'class': claseCpp(P); return { k: 'pass', linea: L };
     case 'if': { P.sig(); const c = condCpp(P, 'if', L); const a = stmtCpp(P); let b = null; if (P.tomaId('else')) b = [stmtCpp(P)]; return { k: 'si', c, a: [a], b, linea: L }; }
     case 'while': { P.sig(); const c = condCpp(P, 'while', L); return { k: 'mientras', c, cuerpo: [stmtCpp(P)], linea: L }; }
@@ -1047,8 +1167,8 @@ function postCpp(P) {
 function atomoCpp(P) {
   const t = P.t, L = t.linea;
   if (P.tomaOp('[')) {
-    P.pideOp(']', 'El comparador lambda del Dojo usa una captura vacía: [].');
-    P.pideOp('(', 'Faltan los parámetros del comparador lambda.');
+    if (!P.tomaOp(']')) throw limitacion('lambda con captura', L);
+    if (!P.tomaOp('(')) throw limitacion('lambda sin lista de parámetros explícita', L);
     const params = paramsCpp(P);
     if (!P.esOp('{')) throw P.err('Falta el cuerpo entre llaves de la lambda.');
     return { k: 'lambdaCpp', n: 'lambda', params, cuerpo: stmtCpp(P).cuerpo, tipo: { base: 'auto' }, linea: L };
@@ -1216,7 +1336,7 @@ function nombreClasePy(x) {
 class Maquina {
   constructor(prog, lang, opciones = {}) {
     this.prog = prog; this.lang = lang; this.out = []; this.eventos = []; this.pasos = 0; this.prof = 0;
-    this.funcs = new Map(); this.globales = new Ambito(null); this.buf = ''; this.linea = 0; this.importados = new Set();
+    this.funcs = new Map(); this.globales = new Ambito(null); this.buf = ''; this.linea = 0;
     this.limite = opciones.limite || LIMITE_PASOS; this.traza = opciones.traza ? [] : null; this.trazaCortada = false;
     this.pila = []; this.nSalida = 0; this.borrado = 0; this.pausas = !!opciones.pausas; this.maxSalida = opciones.maxSalida || 200000; this.declarados = new Set(); this.cout = { fixed: false, prec: 6, ancho: 0, izq: false };
   }
@@ -1277,7 +1397,6 @@ class Maquina {
     return nom(t) + (t.dims ? t.dims.map(d => `[${d}]`).join('') : '');
   }
   iterable(it, L, vivo) {
-    if (it instanceof IteradorPy) return Array.from(it.cursor);
     if (typeof it === 'string') return [...it];
     if (Array.isArray(it)) return vivo ? it : it.slice();
     if (it instanceof Dic) return [...it.m.values()].map(par => par[0]);
@@ -1288,12 +1407,17 @@ class Maquina {
   }
   cursorPy(it, L) {
     if (it instanceof IteradorPy) return it.cursor;
-    if (Array.isArray(it) || typeof it === 'string') return it[Symbol.iterator]();
-    return this.iterable(it, L)[Symbol.iterator]();
+    const cursor = (Array.isArray(it) || typeof it === 'string' ? it : this.iterable(it, L))[Symbol.iterator]();
+    return function* () { return cursor.next(); };
+  }
+  *listaPy(it, L) {
+    const cursor = this.cursorPy(it, L), valores = [];
+    for (let x = yield* cursor(); !x.done; x = yield* cursor()) { this.paso(L); valores.push(x.value); }
+    return valores;
   }
   escribe(s) {
     if (!s) return;
-    if (this.nSalida + s.length > this.maxSalida) throw new ErrorDojo(`El programa mostró más de ${this.maxSalida.toLocaleString('es-ES')} letras y lo detuve.`, this.linea, '¿Hay un bucle que muestra algo sin parar?');
+    if (this.nSalida + s.length > this.maxSalida) throw new ErrorDojo(`El programa mostró más de ${this.maxSalida.toLocaleString('es-ES')} letras y lo detuve.`, this.linea, '¿Hay un bucle que muestra algo sin parar?', 'recursos');
     this.out.push(s); this.nSalida += s.length;
     const u = this.eventos[this.eventos.length - 1];
     if (u && u.t === 'out') u.s += s; else this.eventos.push({ t: 'out', s });
@@ -1302,19 +1426,30 @@ class Maquina {
   borra() { this.borrado = this.nSalida; this.eventos.push({ t: 'borrar' }); }
   *pideLinea() { const v = yield { pide: true }; const s = v == null ? '' : String(v); this.eventos.push({ t: 'in', s }); return s; }
   paso(L) {
-    if (++this.pasos > this.limite) throw new ErrorDojo(`El programa dio más de ${this.limite.toLocaleString('es-ES')} pasos y lo detuve. ¿Hay un bucle que nunca termina?`, L || this.linea, 'Revisa que dentro del bucle cambie algo que haga falsa la condición alguna vez.');
+    if (++this.pasos > this.limite) throw new ErrorDojo(`El programa dio más de ${this.limite.toLocaleString('es-ES')} pasos y lo detuve. ¿Hay un bucle que nunca termina?`, L || this.linea, 'Revisa que dentro del bucle cambie algo que haga falsa la condición alguna vez.', 'recursos');
   }
   *correr() {
     const p = this.prog, L = this.lang;
     this.ambitoFinal = this.globales;
-    for (const f of p.funcs) { if (this.funcs.has(f.id)) throw new ErrorDojo(`La función «${f.n}» está escrita dos veces.`, f.linea); this.funcs.set(f.id, f); }
+    for (const f of p.funcs) {
+      if (this.funcs.has(f.id)) {
+        const anterior = this.funcs.get(f.id);
+        if (L === 'cpp' && f.id !== 'main' && !this.mismaFirmaCpp(anterior, f)) throw limitacion('sobrecarga de funciones', f.linea);
+        throw new ErrorDojo(`La función «${f.n}» está escrita dos veces.`, f.linea, '', 'sintaxis');
+      }
+      this.funcs.set(f.id, f);
+    }
     try {
       if (L === 'py') yield* this.bloque(p.cuerpo, this.globales);
       else if (L === 'ps') { this.ambitoFinal = new Ambito(null); yield* this.bloque(p.cuerpo, this.ambitoFinal); }
       else {
         yield* this.bloque(p.cuerpo, this.globales);
         const main = this.funcs.get('main');
-        if (main) { this.ambitoFinal = new Ambito(this.globales); yield* this.bloque(main.cuerpo, this.ambitoFinal); }
+        if (main) {
+          if (main.params.length) throw limitacion('argumentos de línea de comandos en main', main.linea);
+          this.ambitoFinal = new Ambito(this.globales);
+          yield* this.bloque(main.cuerpo, this.ambitoFinal);
+        }
       }
     } catch (c) {
       if (!(c instanceof Corte)) throw c;
@@ -1410,7 +1545,7 @@ class Maquina {
         const it = yield* this.ev(s.iter, amb);
         if (this.lang === 'py') {
           const cursor = this.cursorPy(it, s.linea);
-          for (let k = 0, x = cursor.next(); !x.done; k++, x = cursor.next()) {
+          for (let k = 0, x = yield* cursor(); !x.done; k++, x = yield* cursor()) {
             this.paso(s.linea); if (k) this.marca(s.linea, amb);
             yield* this.asignar(s.v, x.value, amb, s.linea);
             if ((yield* this.vuelta(s.cuerpo, amb)) === 'break') break;
@@ -1497,7 +1632,7 @@ class Maquina {
         const clase = new ClasePy(s.n, base);
         for (const f of s.cuerpo) {
           if (f.k === 'pass') continue;
-          if (f.k !== 'func') throw new ErrorDojo('En el cuerpo de esta clase el Dojo admite métodos y pass.', f.linea, 'Define los atributos de la instancia dentro de __init__.');
+          if (f.k !== 'func') throw limitacion('instrucciones en el cuerpo de una clase', f.linea, 'Este modo admite métodos y pass en ese bloque.');
           const metodo = yield* this.creaFuncionPy(f, amb);
           metodo.clase = clase; clase.metodos.set(f.id, metodo);
         }
@@ -1519,7 +1654,14 @@ class Maquina {
       case 'break': throw new Corte('break');
       case 'cont': throw new Corte('cont');
       case 'global': if (!amb.globalesDecl) amb.globalesDecl = new Set(); s.ns.forEach(n => amb.globalesDecl.add(n)); return;
-      case 'importa': s.ns.forEach(n => this.importados.add(n)); return;
+      case 'importa': {
+        for (const { n, alias } of s.ns) {
+          const modulo = this.moduloPy(s.desde || n, s.linea);
+          const v = s.desde ? this.atributoPy(modulo, n, s.linea, true) : modulo;
+          (amb.globalesDecl?.has(alias) ? this.globales : amb).m.set(alias, { n: alias, v });
+        }
+        return;
+      }
       case 'decl': yield* this.declarar(s, amb); return;
     }
     throw new ErrorDojo('Instrucción desconocida: ' + s.k, s.linea);
@@ -1536,6 +1678,12 @@ class Maquina {
   }
   mismoTipoCpp(a, b) {
     return !!a && !!b && a.base === b.base && a.clase === b.clase && (!b.elem || this.mismoTipoCpp(a.elem, b.elem)) && (!b.segundo || this.mismoTipoCpp(a.segundo, b.segundo));
+  }
+  mismaFirmaCpp(a, b) {
+    return a.params.length === b.params.length && a.params.every((p, i) => {
+      const q = b.params[i];
+      return p.tipoEscrito === q.tipoEscrito && p.arr === q.arr;
+    });
   }
   aliasCpp(c, n, constante = false) {
     return { n, origen: c.origen || c, objeto: c.objeto, indice: c.indice, tipo: { ...c.tipo, constante: constante || c.tipo?.constante }, get v() { return c.v; }, set v(x) { c.v = x; } };
@@ -1593,6 +1741,7 @@ class Maquina {
   }
   desreferencia(p, L) {
     if (p === null) throw new ErrorDojo('No se puede desreferenciar nullptr.', L, 'Comprueba p != nullptr antes de usar *p o p->campo.');
+    if (p?.iter !== undefined || p instanceof IteradorMapa) throw limitacion('desreferenciar un iterador con *', L);
     if (!(p instanceof Puntero)) throw new ErrorDojo('Solo se puede desreferenciar un puntero.', L, 'Obtén una dirección con &variable.');
     return p.celda;
   }
@@ -1793,7 +1942,11 @@ class Maquina {
     }
     if (this.lang === 'ps' && e.id === 'pi') return Math.PI;
     const sug = parecido(e.n, this.nombresVisibles(amb));
-    if (this.lang === 'py') throw errorPy('NameError', `«${e.n}» no existe: no hay ninguna variable con ese nombre (NameError).`, L, sug ? `¿Quisiste decir «${sug}»?` : 'Dale un valor antes de usarla, o revisa cómo la escribiste (las mayúsculas cuentan). Si es un texto, va entre comillas.');
+    if (this.lang === 'py') {
+      if (['true', 'false'].includes(e.id)) throw errorPy('NameError', `Si buscabas el valor lógico, se escribe ${e.id === 'true' ? 'True' : 'False'}, con mayúscula.`, L);
+      if (BUILTINS_PY_PENDIENTES.has(e.id)) throw limitacion(e.id + ' de Python', L, 'Usa Ejecutar para Python completo.');
+      throw errorPy('NameError', `«${e.n}» no existe: no hay ninguna variable con ese nombre (NameError).`, L, sug ? `¿Quisiste decir «${sug}»?` : 'Dale un valor antes de usarla, o revisa cómo la escribiste (las mayúsculas cuentan). Si es un texto, va entre comillas.');
+    }
     if (this.lang === 'ps') throw new ErrorDojo(`La variable «${e.n}» todavía no tiene valor.`, L, sug ? `¿Quisiste decir «${sug}»?` : 'Dale un valor con «<-» o con Leer antes de usarla. Si es un texto, va entre comillas.');
     if (e.id === 'print' || e.id === 'printf') throw new ErrorDojo('En C++ se muestra con cout.', L, 'Así:  cout << "hola" << endl;');
     throw new ErrorDojo(`La variable «${e.n}» no está declarada.`, L, this.pistaAlcance(e.n) || (sug ? `¿Quisiste decir «${sug}»?` : `Declárala antes con su tipo, por ejemplo  int ${e.n} = 0;  (si es un texto, va entre comillas dobles).`));
@@ -1841,11 +1994,16 @@ class Maquina {
       if (!(o instanceof ObjetoPy)) throw errorPy('AttributeError', 'Este valor no admite atributos nuevos.', L, 'Guarda el atributo en una instancia, por ejemplo self.nombre.');
       o.campos.set(t.n, v); return;
     }
-    if (t.k === 'tupla') {
-      const vals = typeof v === 'string' ? [...v] : v;
-      if (!Array.isArray(vals)) throw new ErrorDojo('Para repartir valores en varias variables, a la derecha tiene que haber varios valores.', L);
-      if (vals.length !== t.els.length) throw new ErrorDojo(`Hay ${t.els.length} variables a la izquierda y ${vals.length} valores a la derecha.`, L);
-      for (let k = 0; k < vals.length; k++) yield* this.asignar(t.els[k], vals[k], amb, L);
+    if (this.lang === 'py' && (t.k === 'tupla' || t.k === 'lista')) {
+      const vals = yield* this.listaPy(v, L), estrella = t.els.findIndex(x => x.k === 'expansionPy');
+      if (estrella < 0 && vals.length !== t.els.length || estrella >= 0 && vals.length < t.els.length - 1) {
+        throw errorPy('ValueError', `Hay ${t.els.length} destinos a la izquierda y ${vals.length} valores a la derecha.`, L);
+      }
+      const extra = vals.length - t.els.length + 1;
+      for (const [k, x] of t.els.entries()) {
+        if (k === estrella) yield* this.asignar(x.e, vals.slice(k, k + extra), amb, L);
+        else yield* this.asignar(x, vals[estrella >= 0 && k > estrella ? k + extra - 1 : k], amb, L);
+      }
       return;
     }
     if (t.k === 'idx') {
@@ -1913,6 +2071,7 @@ class Maquina {
   igual(a, b) {
     if (a instanceof Puntero && b instanceof Puntero) return (a.celda.origen || a.celda) === (b.celda.origen || b.celda) || (a.celda.objeto && a.celda.objeto === b.celda.objeto && a.celda.indice === b.celda.indice);
     if (a instanceof IteradorMapa && b instanceof IteradorMapa) return a.mapa === b.mapa && a.par?.primero === b.par?.primero;
+    if (a?.iter !== undefined && b?.iter !== undefined) return a.iter === b.iter && a.pos === b.pos;
     if (a instanceof Conjunto && b instanceof Conjunto) return a.m.size === b.m.size && [...a.m.keys()].every(k => b.m.has(k));
     if (a instanceof Car && typeof b === 'string') return a.c === b;
     if (b instanceof Car && typeof a === 'string') return a === b.c;
@@ -1921,7 +2080,7 @@ class Maquina {
     if (a instanceof Dic && b instanceof Dic) return a.m.size === b.m.size && [...a.m].every(([k, par]) => b.m.has(k) && this.igual(par[1], b.m.get(k)[1]));
     return a === b;
   }
-  compara(op, a, b, L) {
+  *compara(op, a, b, L) {
     if (op === '==') return this.igual(a, b);
     if (op === '!=') return !this.igual(a, b);
     if (op === 'in' || op === 'notin') {
@@ -1931,7 +2090,7 @@ class Maquina {
       else if (Array.isArray(b)) r = b.some(x => this.igual(x, a));
       else if (b instanceof IteradorPy) {
         r = false;
-        for (let x = b.cursor.next(); !x.done; x = b.cursor.next()) {
+        for (let x = yield* b.cursor(); !x.done; x = yield* b.cursor()) {
           if (this.igual(x.value, a)) { r = true; break; }
         }
       }
@@ -1939,8 +2098,8 @@ class Maquina {
       return op === 'in' ? r : !r;
     }
     if (this.lang === 'py' && Array.isArray(a) && Array.isArray(b) && !!a.tupla === !!b.tupla) {
-      for (let i = 0; i < Math.min(a.length, b.length); i++) if (!this.igual(a[i], b[i])) return this.compara(op, a[i], b[i], L);
-      return this.compara(op, a.length, b.length, L);
+      for (let i = 0; i < Math.min(a.length, b.length); i++) if (!this.igual(a[i], b[i])) return yield* this.compara(op, a[i], b[i], L);
+      return yield* this.compara(op, a.length, b.length, L);
     }
     let x, y;
     if (typeof a === 'string' && typeof b === 'string') { x = a; y = b; }
@@ -2004,6 +2163,17 @@ class Maquina {
     throw new ErrorDojo('Operador desconocido: ' + op, L);
   }
   *evArgs(args, amb) { const r = []; for (const a of args) r.push(yield* this.ev(a, amb)); return r; }
+  *elementosPy(els, amb) {
+    const valores = [];
+    for (const x of els) {
+      if (x.k !== 'expansionPy') valores.push(yield* this.ev(x, amb));
+      else {
+        const cursor = this.cursorPy(yield* this.ev(x.e, amb), x.linea);
+        for (let v = yield* cursor(); !v.done; v = yield* cursor()) { this.paso(x.linea); valores.push(v.value); }
+      }
+    }
+    return valores;
+  }
   errorEjecucion(tipo, msg, L, pista) { return this.lang === 'py' ? errorPy(tipo, msg, L, pista) : new ErrorDojo(msg, L, pista); }
   *ev(e, amb) {
     switch (e.k) {
@@ -2027,10 +2197,26 @@ class Maquina {
         for (const p of e.partes) { if (typeof p === 'string') s += p; else { const v = yield* this.ev(p.e, amb); s += p.fmt ? formatoPy(v, p.fmt, e.linea) : yield* this.textoPy(v, e.linea); } }
         return s;
       }
-      case 'lista': case 'tupla': { const a = yield* this.evArgs(e.els, amb); if (e.k === 'tupla') a.tupla = true; return a; }
-      case 'dic': { const d = new Dic(); for (const [ke, ve] of e.pares) { const k = yield* this.ev(ke, amb); d.m.set(claveDic(k, e.linea), [k, yield* this.ev(ve, amb)]); } return d; }
+      case 'lista': case 'tupla': {
+        const a = yield* this.elementosPy(e.els, amb);
+        return e.k === 'tupla' ? tuplaPy(a) : a;
+      }
+      case 'dic': {
+        const d = new Dic();
+        for (const [ke, ve] of e.pares) {
+          if (ke) {
+            const k = yield* this.ev(ke, amb);
+            d.m.set(claveDic(k, e.linea), [k, yield* this.ev(ve, amb)]);
+          } else {
+            const origen = yield* this.ev(ve, amb);
+            if (!(origen instanceof Dic)) throw errorPy('TypeError', 'Después de ** va un diccionario.', ve.linea);
+            for (const [clave, par] of origen.m) d.m.set(clave, par);
+          }
+        }
+        return d;
+      }
       case 'compr': {
-        const lista = this.iterable(yield* this.ev(e.iter, amb), e.linea); const r = [];
+        const lista = yield* this.listaPy(yield* this.ev(e.iter, amb), e.linea); const r = [];
         const loc = new Ambito(amb);
         for (const x of lista) { this.paso(e.linea); yield* this.asignar(e.v, x, loc, e.linea); if (e.cond && !this.verdad(yield* this.ev(e.cond, loc), e.linea)) continue; r.push(yield* this.ev(e.e, loc)); }
         return r;
@@ -2063,7 +2249,7 @@ class Maquina {
       }
       case 'cmp': {
         let a = yield* this.ev(e.es[0], amb);
-        for (let k = 0; k < e.ops.length; k++) { const b = yield* this.ev(e.es[k + 1], amb); if (!this.compara(e.ops[k], a, b, e.linea)) return false; a = b; }
+        for (let k = 0; k < e.ops.length; k++) { const b = yield* this.ev(e.es[k + 1], amb); if (!(yield* this.compara(e.ops[k], a, b, e.linea))) return false; a = b; }
         return true;
       }
       case 'un': {
@@ -2077,7 +2263,7 @@ class Maquina {
       case 'call': return yield* this.llamar(e, amb);
       case 'met': return yield* this.metodo(e, amb);
       case 'attr': return yield* this.atributo(e, amb);
-      case 'conjunto': return new Conjunto(yield* this.evArgs(e.els, amb), e.linea);
+      case 'conjunto': return new Conjunto(yield* this.elementosPy(e.els, amb), e.linea);
       case 'lambdaPy': return yield* this.creaFuncionPy(e, amb);
       case 'invocaPy': return yield* this.invocaPy(yield* this.ev(e.f, amb), yield* this.argumentosPy(e, amb), e.linea);
       case 'asigx': {
@@ -2088,6 +2274,7 @@ class Maquina {
       }
       case 'inc': {
         const old = yield* this.ev(e.t, amb);
+        if (old?.iter !== undefined || old instanceof IteradorMapa || old instanceof Puntero) throw limitacion('incremento o decremento de punteros e iteradores', e.linea);
         if (!esNum(old)) throw new ErrorDojo(`«${e.op}» solo funciona con números.`, e.linea);
         yield* this.asignar(e.t, this.opBin(e.op === '++' ? '+' : '-', old, 1, e.linea), amb, e.linea);
         return e.pre ? yield* this.ev(e.t, amb) : old;
@@ -2095,7 +2282,7 @@ class Maquina {
       case 'cast': return this.coerce(e.tipo, yield* this.ev(e.e, amb), e.linea);
       case 'flujo': return yield* this.flujo(e, amb);
     }
-    throw new ErrorDojo('Expresión desconocida: ' + e.k, e.linea);
+    throw new ErrorDojo('Expresión desconocida en el motor del Dojo: ' + e.k, e.linea, '', 'interno');
   }
   /* entrada y salida de C++ */
   *flujo(e, amb) {
@@ -2120,6 +2307,9 @@ class Maquina {
     }
     if (izq === FLUJO_CIN) {
       if (e.op !== '>>') throw new ErrorDojo('Con cin se usa «>>»: las flechas apuntan hacia la variable.', e.linea, 'Así:  cin >> edad;   («<<» es para cout).');
+      if (e.b.k === 'var' && e.b.id === 'ws' && !this.celda(e.b, amb)) {
+        yield* this.espaciosCin(); return FLUJO_CIN;
+      }
       if (!esLvalor(e.b)) throw new ErrorDojo('cin guarda lo que escribe el usuario en una variable.', e.linea, 'Así:  cin >> edad;');
       const tp = this.tipoDestino(e.b, amb);
       const tok = yield* this.tokenCin(tp);
@@ -2141,6 +2331,10 @@ class Maquina {
       this.buf = (yield* this.pideLinea()) + '\n';
     }
   }
+  *espaciosCin() {
+    while (!/\S/.test(this.buf)) this.buf = (yield* this.pideLinea()) + '\n';
+    this.buf = this.buf.replace(/^\s+/, '');
+  }
   *lineaCin() {
     if (this.buf === '') this.buf = (yield* this.pideLinea()) + '\n';
     const k = this.buf.indexOf('\n'); const s = this.buf.slice(0, k); this.buf = this.buf.slice(k + 1); return s;
@@ -2154,14 +2348,22 @@ class Maquina {
     return tok;
   }
   *atributo(e, amb) {
-    if (this.lang === 'py' && e.obj.k === 'var' && e.obj.n === 'math' && !this.celda(e.obj, amb)) {
-      const c = { pi: R(Math.PI), e: R(Math.E), inf: R(Infinity) }[e.n]; if (c) return c;
-    }
     if (this.lang === 'py') return this.atributoPy(yield* this.ev(e.obj, amb), e.n, e.linea);
     if (this.lang === 'cpp') return this.leeCpp(yield* this.celdaRef(e, amb), e.linea);
     throw new ErrorDojo(`No conozco «${nombreExpr(e)}».`, e.linea, `Si es una función o un método, lleva paréntesis:  ${nombreExpr(e)}()`);
   }
-  atributoPy(o, n, L) {
+  moduloPy(n, L) {
+    if (n === 'math' || n === 'random') return { modulo: n };
+    if (ESTANDAR_PY.has(n.split('.')[0])) throw limitacion('import ' + n, L, 'El modo paso a paso solo trae partes de math y random. Usa Ejecutar para Python completo.');
+    throw errorPy('ModuleNotFoundError', 'ModuleNotFoundError: no se encontró el módulo «' + n + '».', L, 'Revisa el nombre. Para módulos de un proyecto usa Python completo.');
+  }
+  atributoPy(o, n, L, importando = false) {
+    if (o?.modulo) {
+      if (o.modulo === 'math' && Object.hasOwn(CONSTANTES_MATH_PY, n)) return CONSTANTES_MATH_PY[n];
+      if (Object.hasOwn(o.modulo === 'math' ? MATH_PY : RANDOM_PY, n)) return { modulo: o.modulo, miembro: n };
+      if ((o.modulo === 'math' ? LIMITES_MATH_PY : LIMITES_RANDOM_PY).has(n)) throw limitacion(o.modulo + '.' + n, L, 'Usa Ejecutar para Python completo.');
+      throw errorPy(importando ? 'ImportError' : 'AttributeError', 'El módulo «' + o.modulo + '» no tiene «' + n + '».', L);
+    }
     const objeto = o?.receptorSuper || o;
     if (o instanceof ObjetoPy && o.campos.has(n)) return o.campos.get(n);
     const metodo = (o?.receptorSuper ? o.base : o?.clase || o)?.busca?.(n);
@@ -2200,9 +2402,23 @@ class Maquina {
     return { fn, amb, defaults };
   }
   *argumentosPy(e, amb) {
-    const pos = yield* this.evArgs(e.args, amb);
-    const kw = Object.create(null);
-    for (const k of Object.keys(e.kw || {})) kw[k] = yield* this.ev(e.kw[k], amb);
+    const pos = [], kw = Object.create(null);
+    const agrega = (k, v) => {
+      if (typeof k !== 'string') throw errorPy('TypeError', 'Los nombres de los argumentos deben ser textos.', e.linea);
+      if (Object.hasOwn(kw, k)) throw errorPy('TypeError', 'El argumento «' + k + '» recibió dos valores.', e.linea);
+      kw[k] = v;
+    };
+    for (const arg of e.orden) {
+      const v = yield* this.ev(arg.e, amb);
+      if (arg.modo === 'posicion') pos.push(v);
+      else if (arg.modo === '*') {
+        const cursor = this.cursorPy(v, e.linea);
+        for (let x = yield* cursor(); !x.done; x = yield* cursor()) { this.paso(e.linea); pos.push(x.value); }
+      } else if (arg.modo === '**') {
+        if (!(v instanceof Dic)) throw errorPy('TypeError', 'Después de ** va un diccionario.', e.linea);
+        for (const [k, valor] of v.m.values()) agrega(k, valor);
+      } else agrega(arg.n, v);
+    }
     return { pos, kw };
   }
   *invocaPy(f, { pos, kw = {} }, L) {
@@ -2223,20 +2439,34 @@ class Maquina {
       return o;
     }
     if (f?.integrada) return yield* this.builtinPy(f.integrada, pos, kw, L);
+    if (f?.miembro) {
+      if (Object.keys(kw).length) throw limitacion('argumentos por nombre de ' + f.modulo + '.' + f.miembro, L);
+      if (f.modulo === 'math') return this.mathPy(f.miembro, pos, L);
+      return RANDOM_PY[f.miembro](pos, L);
+    }
     if (!f?.fn) throw errorPy('TypeError', 'Este valor no se puede llamar como función.', L, 'Pasa una función, por ejemplo key=lambda x: x.');
     const { fn } = f, loc = new Ambito(f.amb);
     const args = f.receptor ? [f.receptor, ...pos] : pos;
     const pista = f.receptor ? 'El primer parámetro del método recibe la instancia. Se suele llamar self.' : `Parámetros de ${fn.n}: ${fn.params.map(p => p.n).join(', ')}.`;
     const mal = msg => errorPy('TypeError', `«${fn.n}»: ${msg}`, L, pista);
-    if (args.length > fn.params.length) throw mal('recibió demasiados argumentos.');
-    for (const k of Object.keys(kw)) if (!fn.params.some(p => p.id === k)) throw mal(`no existe el parámetro «${k}».`);
-    for (const [i, p] of fn.params.entries()) {
+    const opciones = new Dic(), pendientes = new Set(Object.keys(kw));
+    let i = 0;
+    for (const p of fn.params) {
+      if (p.modo === 'opciones') { loc.m.set(p.id, { n: p.n, v: opciones }); continue; }
+      if (p.modo === 'resto') { loc.m.set(p.id, { n: p.n, v: tuplaPy(args.slice(i)) }); i = args.length; continue; }
       const porNombre = Object.hasOwn(kw, p.id);
-      if (i < args.length && porNombre) throw mal(`«${p.n}» recibió dos valores.`);
-      if (i >= args.length && !porNombre && !f.defaults.has(p.id)) throw mal(`falta el argumento «${p.n}».`);
-      loc.m.set(p.id, { n: p.n, v: i < args.length ? args[i] : porNombre ? kw[p.id] : f.defaults.get(p.id) });
+      const porPosicion = p.modo !== 'nombre' && i < args.length;
+      if (porPosicion && porNombre) throw mal(`«${p.n}» recibió dos valores.`);
+      if (!porPosicion && !porNombre && !f.defaults.has(p.id)) throw mal(`falta el argumento «${p.n}».`);
+      pendientes.delete(p.id);
+      loc.m.set(p.id, { n: p.n, v: porPosicion ? args[i++] : porNombre ? kw[p.id] : f.defaults.get(p.id) });
     }
-    if (++this.prof > 150) { this.prof--; throw new ErrorDojo('Demasiadas llamadas una dentro de otra.', L, 'Añade un caso base a la recursión.'); }
+    if (i < args.length) throw mal('recibió demasiados argumentos.');
+    for (const k of pendientes) {
+      if (!fn.params.some(p => p.modo === 'opciones')) throw mal(`no existe el parámetro «${k}».`);
+      opciones.m.set(claveDic(k, L), [k, kw[k]]);
+    }
+    if (++this.prof > 150) { this.prof--; throw new ErrorDojo('Demasiadas llamadas una dentro de otra.', L, 'Revisa el caso base o reduce la profundidad de la recursión.', 'recursos'); }
     if (f.clase && args[0] instanceof ObjetoPy) loc.contextoMetodo = { receptorSuper: args[0], base: f.clase.base };
     this.pila.push(fn.n);
     try {
@@ -2266,7 +2496,8 @@ class Maquina {
   *llamar(e, amb) {
     if (this.lang === 'py') {
       if (e.id === 'super' && !this.celda({ id: e.id }, amb)) {
-        if (!amb.contextoMetodo || e.args.length || Object.keys(e.kw).length) throw errorPy('RuntimeError', 'Usa super() sin argumentos dentro de un método de instancia.', e.linea);
+        if (e.orden.length) throw limitacion('super con argumentos', e.linea);
+        if (!amb.contextoMetodo) throw errorPy('RuntimeError', 'Usa super() sin argumentos dentro de un método de instancia.', e.linea);
         return amb.contextoMetodo;
       }
       if (this.celda(e, amb) || excepcionesPy.has(e.id)) return yield* this.invocaPy(this.leerVar({ ...e, n: e.f }, amb), yield* this.argumentosPy(e, amb), e.linea);
@@ -2274,6 +2505,8 @@ class Maquina {
     }
     const f = this.funcs.get(e.id);
     if (this.lang === 'cpp') {
+      const lambda = this.celda(e, amb)?.v;
+      if (lambda?.k === 'lambdaCpp') return yield* this.llamarUsuario(lambda, e, amb);
       const ctx = this.contextoCpp(amb), m = ctx?.objetoCpp.clase.metodos.get(e.id);
       if (m) {
         if (ctx.constanteCpp && !m.constante) throw new ErrorDojo('Un método const solo puede llamar a otros métodos const de la instancia.', e.linea);
@@ -2289,7 +2522,7 @@ class Maquina {
     const L = e.linea, lang = this.lang, n = e.args.length;
     const minimo = f.params.filter(p => !p.def).length;
     if (n > f.params.length || n < minimo) throw new ErrorDojo(`«${f.n}» espera ${f.params.length} dato(s) entre paréntesis y le diste ${n}.`, L, `Así la escribiste:  ${f.n}(${f.params.map(p => p.n).join(', ')})`);
-    if (++this.prof > 150) { this.prof--; throw new ErrorDojo('Demasiadas llamadas una dentro de otra.', L, '¿La función se llama a sí misma sin un caso que la detenga?'); }
+    if (++this.prof > 150) { this.prof--; throw new ErrorDojo('Demasiadas llamadas una dentro de otra.', L, 'Revisa el caso base o reduce la profundidad de la recursión.', 'recursos'); }
     this.pila.push(f.n);
     try {
       const loc = new Ambito(lang === 'cpp' ? this.globales : null);
@@ -2421,7 +2654,7 @@ class Maquina {
   *ordenPy(xs, kw, L) {
     const pares = yield* this.clavesOrden(xs, kw.key, L);
     const op = this.verdad(kw.reverse ?? false) ? '>' : '<';
-    const orden = yield* this.ordenaCon(pares, function* (a, b) { return this.compara(op, a[1], b[1], L); }.bind(this), L);
+    const orden = yield* this.ordenaCon(pares, function* (a, b) { return yield* this.compara(op, a[1], b[1], L); }.bind(this), L);
     return orden.map(p => p[0]);
   }
   num1(args, nombre, L) {
@@ -2469,7 +2702,7 @@ class Maquina {
         const [a, b, s] = args.length === 1 ? [0, N(args[0]), 1] : [N(args[0]), N(args[1]), args.length > 2 ? N(args[2]) : 1];
         if (s === 0) throw new ErrorDojo('El paso de range() no puede ser 0.', L);
         const r = []; if (s > 0) for (let k = a; k < b; k += s) r.push(k); else for (let k = a; k > b; k += s) r.push(k);
-        if (r.length > LIMITE_PASOS) throw new ErrorDojo('Ese range es demasiado grande.', L);
+        if (r.length > LIMITE_PASOS) throw new ErrorDojo('Ese range supera el tamaño que puede manejar el Dojo.', L, '', 'recursos');
         r.rango = 'range(' + args.map(x => N(x)).join(', ') + ')'; return r;
       }
       case 'abs': { const x = uno(); if (!esNum(x)) throw new ErrorDojo('abs() necesita un número.', L); return esR(x) ? R(Math.abs(x.v)) : Math.abs(N(x)); }
@@ -2481,64 +2714,110 @@ class Maquina {
       }
       case 'max': case 'min': {
         if (Object.keys(kw).some(k => !['default', 'key'].includes(k)) || (args.length !== 1 && Object.hasOwn(kw, 'default'))) throw errorPy('TypeError', `${n}() admite key y, para un solo iterable, default.`, L);
-        const l = args.length === 1 ? this.iterable(args[0], L) : args;
+        const l = args.length === 1 ? (yield* this.listaPy(args[0], L)) : args;
         if (!l.length) {
           if (args.length === 1 && Object.hasOwn(kw, 'default')) return kw.default;
           throw errorPy(args.length ? 'ValueError' : 'TypeError', `${n}() necesita valores para comparar.`, L);
         }
         const pares = yield* this.clavesOrden(l, kw.key, L);
         let best = pares[0];
-        for (const par of pares.slice(1)) if (this.compara(n === 'max' ? '>' : '<', par[1], best[1], L)) best = par;
+        for (const par of pares.slice(1)) if (yield* this.compara(n === 'max' ? '>' : '<', par[1], best[1], L)) best = par;
         return best[0];
       }
-      case 'sum': { const l = this.iterable(uno(), L); let s = 0; for (const x of l) { this.paso(L); s = this.opBin('+', s, x, L); } return s; }
+      case 'sum': { const l = (yield* this.listaPy(uno(), L)); let s = 0; for (const x of l) { this.paso(L); s = this.opBin('+', s, x, L); } return s; }
       case 'sorted':
         if (Object.keys(kw).some(k => !['key', 'reverse'].includes(k))) throw errorPy('TypeError', 'sorted() admite las opciones key y reverse.', L);
-        return yield* this.ordenPy(this.iterable(uno(), L), kw, L);
-      case 'list': return args.length ? this.iterable(uno(), L) : [];
-      case 'set': return new Conjunto(args.length ? this.iterable(uno(), L) : [], L);
+        return yield* this.ordenPy((yield* this.listaPy(uno(), L)), kw, L);
+      case 'list': return args.length ? (yield* this.listaPy(uno(), L)) : [];
+      case 'set': return new Conjunto(args.length ? (yield* this.listaPy(uno(), L)) : [], L);
       case 'reversed': { const x = uno(); return (typeof x === 'string' ? [...x] : x.slice()).reverse(); }
-      case 'enumerate': {
-        const inicio = kw.start ?? args[1] ?? 0;
-        if (!args.length || args.length > 2 || Object.keys(kw).some(k => k !== 'start') || (args.length === 2 && Object.hasOwn(kw, 'start')) || !esNum(inicio) || esR(inicio) || kw.start === null || args[1] === null) throw errorPy('TypeError', 'enumerate necesita un iterable y un inicio entero opcional.', L);
-        const cursor = this.cursorPy(args[0], L), m = this;
-        return new IteradorPy(n, (function* () {
-          for (let i = N(inicio), x = cursor.next(); !x.done; i++, x = cursor.next()) {
-            m.paso(L); yield tuplaPy([i, x.value]);
-          }
-        })());
+      case 'callable': { const x = uno(); return !!(x?.fn || x?.integrada || x?.miembro || x instanceof ClasePy); }
+      case 'iter': {
+        if (args.length === 2) throw limitacion('iter con centinela', L);
+        const x = uno();
+        return x instanceof IteradorPy ? x : new IteradorPy('iterador', this.cursorPy(x, L));
       }
-      case 'zip': {
-        if (Object.keys(kw).some(k => k !== 'strict')) throw errorPy('TypeError', 'La única opción por nombre de zip es strict.', L);
-        const cursores = args.map(a => this.cursorPy(a, L)), estricto = this.verdad(kw.strict ?? false), m = this;
-        return new IteradorPy(n, (function* () {
-          while (cursores.length) {
-            const valores = [];
-            for (const cursor of cursores) {
-              const x = cursor.next();
-              if (x.done) {
-                if (estricto && (valores.length || cursores.slice(1).some(c => !c.next().done))) throw errorPy('ValueError', 'zip con strict=True necesita iterables de la misma longitud.', L);
-                return;
-              }
-              valores.push(x.value);
-            }
-            m.paso(L); yield tuplaPy(valores);
-          }
-        })());
+      case 'next': {
+        if (args.length < 1 || args.length > 2 || !(args[0] instanceof IteradorPy)) {
+          throw errorPy('TypeError', 'next() recibe un iterador y un valor por defecto opcional.', L);
+        }
+        const x = yield* args[0].cursor();
+        if (!x.done) return x.value;
+        if (args.length === 2) return args[1];
+        throw errorPy('StopIteration', 'El iterador ya se agotó.', L);
       }
+      case 'map': case 'filter': case 'enumerate': case 'zip':
+        return this.iteradorPy(n, args, kw, L);
       case 'ord': { const x = uno(); if (typeof x !== 'string' || x.length !== 1) throw new ErrorDojo('ord() recibe una sola letra.', L); return x.charCodeAt(0); }
       case 'chr': return String.fromCharCode(N(uno()));
     }
-    if (this.importados.has(n) || n in MATH_PY) { if (n in MATH_PY && this.importados.has(n)) return this.mathPy(n, args, L); }
     const sug = parecido(n, [...INTEGRADAS_PY, ...[...this.funcs.values()].map(f => f.n)]);
-    if (n in MATH_PY) throw new ErrorDojo(`«${n}» está en el módulo math.`, L, `Escribe arriba  import math  y úsala así:  math.${n}(...)`);
+    if (Object.hasOwn(MATH_PY, n)) throw new ErrorDojo(`«${n}» está en el módulo math.`, L, `Escribe arriba  import math  y úsala así:  math.${n}(...)`);
+    if (BUILTINS_PY_PENDIENTES.has(n)) throw limitacion(n + ' de Python', L, 'Usa Ejecutar para Python completo.');
     throw errorPy('NameError', `La función «${n}» no existe (NameError).`, L, sug ? `¿Quisiste decir «${sug}»?` : 'Si es tuya, escríbela con def antes de usarla.');
+  }
+  iteradorPy(n, args, kw, L) {
+    const nombres = Object.keys(kw);
+    const mal = msg => errorPy('TypeError', msg, L);
+    const inicio = kw.start ?? args[1] ?? 0;
+    const estricto = this.verdad(kw.strict ?? false);
+    let fn = null, fuentes = args;
+    if (n === 'enumerate') {
+      if (!args.length || args.length > 2 || nombres.some(k => k !== 'start') ||
+          (args.length === 2 && nombres.length) || !esNum(inicio) || esR(inicio) || kw.start === null || args[1] === null) {
+        throw mal('enumerate necesita un iterable y un inicio entero opcional.');
+      }
+      fuentes = args.slice(0, 1);
+    } else if (n === 'zip') {
+      if (nombres.some(k => k !== 'strict')) throw mal('La ?nica opci?n por nombre de zip es strict.');
+    } else {
+      if (nombres.some(k => n !== 'map' || k !== 'strict') || args.length < 2 || (n === 'filter' && args.length !== 2)) {
+        throw mal(n + ' necesita una funci?n y al menos un iterable.');
+      }
+      [fn, ...fuentes] = args;
+    }
+    const cursores = fuentes.map(x => this.cursorPy(x, L));
+    let i = N(inicio), terminado = false;
+    return new IteradorPy(n, function* () {
+      while (!terminado && cursores.length) {
+        const valores = [];
+        for (const [k, cursor] of cursores.entries()) {
+          const x = yield* cursor();
+          if (x.done) {
+            terminado = true;
+            if ((n === 'zip' || n === 'map') && estricto) {
+              const error = () => errorPy('ValueError', n + ' con strict=True necesita iterables de la misma longitud.', L);
+              if (k) throw error();
+              for (const otro of cursores.slice(1)) {
+                if (!(yield* otro()).done) throw error();
+              }
+            }
+            return { done: true };
+          }
+          valores.push(x.value);
+        }
+        this.paso(L);
+        if (n === 'zip') return { value: tuplaPy(valores) };
+        if (n === 'enumerate') return { value: tuplaPy([i++, valores[0]]) };
+        if (n === 'map') return { value: yield* this.invocaPy(fn, { pos: valores }, L) };
+        const pasa = fn === null ? valores[0] : yield* this.invocaPy(fn, { pos: valores }, L);
+        if (this.verdad(pasa, L)) return { value: valores[0] };
+      }
+      return { done: true };
+    }.bind(this));
   }
   mathPy(m, args, L) {
     const f = MATH_PY[m]; if (!f) throw new ErrorDojo(`El módulo math no tiene «${m}».`, L);
-    if (!args.length || !args.every(esNum)) throw new ErrorDojo(`math.${m}() necesita números.`, L);
+    if (!args.length || !args.every(esNum)) throw errorPy('TypeError', `math.${m}() necesita números.`, L);
     const x = N(args[0]);
-    if (m === 'sqrt' && x < 0) throw new ErrorDojo('No existe la raíz cuadrada de un número negativo (math domain error).', L);
+    if (m === 'log' && args.length === 2) {
+      const base = N(args[1]);
+      if (x <= 0 || base <= 0) throw errorPy('ValueError', 'El logaritmo requiere un número y una base positivos.', L);
+      if (base === 1) throw errorPy('ZeroDivisionError', 'La base del logaritmo no puede ser 1.', L);
+      return R(Math.log(x) / Math.log(base));
+    }
+    if (args.length !== (m === 'pow' ? 2 : 1)) throw errorPy('TypeError', 'Cantidad de argumentos incorrecta para math.' + m + '().', L);
+    if ((m === 'sqrt' && x < 0) || (m === 'log' && x <= 0)) throw errorPy('ValueError', 'El número está fuera del dominio de math.' + m + '().', L);
     return f(x, args.length > 1 ? N(args[1]) : undefined);
   }
   integradaPs(e, args) {
@@ -2574,7 +2853,9 @@ class Maquina {
   *integradaCpp(e, amb) {
     const L = e.linea, n = e.f;
     if (n === 'getline') {
-      if (!e.args[0] || e.args[0].k !== 'var' || e.args[0].n !== 'cin' || !e.args[1] || !esLvalor(e.args[1])) throw new ErrorDojo('getline se usa así:  getline(cin, texto);', L);
+      if (e.args.length === 3) throw limitacion('getline con delimitador', L);
+      if (e.args.length !== 2 || !esLvalor(e.args[1])) throw new ErrorDojo('getline se usa así:  getline(cin, texto);', L);
+      if ((yield* this.ev(e.args[0], amb)) !== FLUJO_CIN) throw limitacion('getline con un flujo distinto de cin', L);
       yield* this.asignar(e.args[1], yield* this.lineaCin(), amb, L); return FLUJO_CIN;
     }
     if (n === 'swap') {
@@ -2594,7 +2875,7 @@ class Maquina {
       case 'round': { const v = x(); return R(Math.sign(v) * Math.round(Math.abs(v))); }
       case 'max': case 'min': {
         if (args.length !== 2) throw new ErrorDojo(`${n} compara dos valores: ${n}(a, b).`, L);
-        const [a, b] = args; const r = this.compara(n === 'max' ? '>=' : '<=', a, b, L) ? a : b;
+        const [a, b] = args; const r = (yield* this.compara(n === 'max' ? '>=' : '<=', a, b, L)) ? a : b;
         return (esR(a) || esR(b)) && esNum(r) ? R(N(r)) : r;
       }
       case 'to_string': { const v = args[0]; if (!esNum(v)) throw new ErrorDojo('to_string convierte un número en texto.', L); return esR(v) ? v.v.toFixed(6) : String(N(v)); }
@@ -2629,15 +2910,15 @@ class Maquina {
       }
       case 'rand': return Math.floor(Math.random() * 32768);
       case 'srand': return null; case 'time': return 0;
-      case 'printf': case 'scanf': throw new ErrorDojo(`${n} es de C. En C++ se usa ${n === 'printf' ? 'cout <<' : 'cin >>'}.`, L);
+      case 'printf': case 'scanf': throw limitacion(n, L, 'En el Dojo puedes usar ' + (n === 'printf' ? 'cout <<.' : 'cin >>.'));
       case 'main': throw new ErrorDojo('No se llama a main: el programa empieza ahí solo.', L);
     }
+    if (ALGORITMOS_CPP.has(n)) throw limitacion(n + ' de la biblioteca de C++', L);
     const sug = parecido(n, [...INTEGRADAS_CPP, ...[...this.funcs.values()].map(f => f.n)]);
     throw new ErrorDojo(`No existe la función «${n}».`, L, sug ? `¿Quisiste decir «${sug}»?` : 'Si es tuya, escríbela antes de main con su tipo, por ejemplo:  int doble(int x) { return x * 2; }');
   }
   *metodo(e, amb) {
     const L = e.linea, m = e.m;
-    if (this.lang === 'py' && e.obj.k === 'var' && e.obj.n === 'math' && !this.celda(e.obj, amb)) return this.mathPy(m, yield* this.evArgs(e.args, amb), L);
     if (this.lang === 'ps') throw new ErrorDojo('PSeInt no usa el punto: las funciones van así:  Longitud(texto).', L);
     const o = yield* this.ev(e.obj, amb);
     if (o instanceof ObjetoCpp) {
@@ -2647,14 +2928,13 @@ class Maquina {
       if (this.esConstCpp(e.obj, amb) && !f.constante) throw new ErrorDojo(`El método «${m}» debe ser const para llamarlo sobre un objeto const.`, L);
       return yield* this.llamarUsuario(f, e, amb, o);
     }
-    const args = yield* this.evArgs(e.args, amb);
-    const kw = {}; for (const k in (e.kw || {})) kw[k] = yield* this.ev(e.kw[k], amb);
     if (this.lang === 'py') {
-      if (o instanceof ObjetoPy || o instanceof ClasePy || o?.receptorSuper) return yield* this.invocaPy(this.atributoPy(o, m, L), { pos: args, kw }, L);
+      const { pos: args, kw } = yield* this.argumentosPy(e, amb);
+      if (o instanceof ObjetoPy || o instanceof ClasePy || o?.receptorSuper || o?.modulo) return yield* this.invocaPy(this.atributoPy(o, m, L), { pos: args, kw }, L);
       if (Array.isArray(o) && !o.tupla && m === 'sort') { const orden = yield* this.ordenPy(o, kw, L); for (let k = 0; k < orden.length; k++) o[k] = orden[k]; return null; }
       return this.metodoPy(o, m, args, kw, e);
     }
-    return yield* this.metodoCpp(o, m, args, e, amb);
+    return yield* this.metodoCpp(o, m, yield* this.evArgs(e.args, amb), e, amb);
   }
   metodoPy(o, m, args, kw, e) {
     const L = e.linea;
@@ -2762,21 +3042,97 @@ class Maquina {
     throw new ErrorDojo(`Un ${nombreTipo(o, 'cpp')} no tiene «.${m}()».`, L, typeof o === 'number' ? 'Los números no tienen métodos.' : '');
   }
 }
+// Nombres de la biblioteca est?ndar de CPython 3.14, para distinguir m?dulos conocidos de nombres ausentes.
+const ESTANDAR_PY = new Set([
+  '__future__ _abc _aix_support _android_support _apple_support _ast _ast_unparse _asyncio _bisect',
+  '_blake2 _bz2 _codecs _codecs_cn _codecs_hk _codecs_iso2022 _codecs_jp _codecs_kr _codecs_tw',
+  '_collections _collections_abc _colorize _compat_pickle _contextvars _csv _ctypes _curses',
+  '_curses_panel _datetime _dbm _decimal _elementtree _frozen_importlib _frozen_importlib_external',
+  '_functools _gdbm _hashlib _heapq _hmac _imp _interpchannels _interpqueues _interpreters _io',
+  '_ios_support _json _locale _lsprof _lzma _markupbase _md5 _multibytecodec _multiprocessing _opcode',
+  '_opcode_metadata _operator _osx_support _overlapped _pickle _posixshmem _posixsubprocess _py_abc',
+  '_py_warnings _pydatetime _pydecimal _pyio _pylong _pyrepl _queue _random _remote_debugging _scproxy',
+  '_sha1 _sha2 _sha3 _signal _sitebuiltins _socket _sqlite3 _sre _ssl _stat _statistics _string',
+  '_strptime _struct _suggestions _symtable _sysconfig _thread _threading_local _tkinter _tokenize',
+  '_tracemalloc _types _typing _uuid _warnings _weakref _weakrefset _winapi _wmi _zoneinfo _zstd abc',
+  'annotationlib antigravity argparse array ast asyncio atexit base64 bdb binascii bisect builtins bz2',
+  'cProfile calendar cmath cmd code codecs codeop collections colorsys compileall compression concurrent',
+  'configparser contextlib contextvars copy copyreg csv ctypes curses dataclasses datetime dbm decimal',
+  'difflib dis doctest email encodings ensurepip enum errno faulthandler fcntl filecmp fileinput fnmatch',
+  'fractions ftplib functools gc genericpath getopt getpass gettext glob graphlib grp gzip hashlib heapq',
+  'hmac html http idlelib imaplib importlib inspect io ipaddress itertools json keyword linecache locale',
+  'logging lzma mailbox marshal math mimetypes mmap modulefinder msvcrt multiprocessing netrc nt ntpath',
+  'nturl2path numbers opcode operator optparse os pathlib pdb pickle pickletools pkgutil platform',
+  'plistlib poplib posix posixpath pprint profile pstats pty pwd py_compile pyclbr pydoc pydoc_data',
+  'pyexpat queue quopri random re readline reprlib resource rlcompleter runpy sched secrets select',
+  'selectors shelve shlex shutil signal site smtplib socket socketserver sqlite3 sre_compile',
+  'sre_constants sre_parse ssl stat statistics string stringprep struct subprocess symtable sys',
+  'sysconfig syslog tabnanny tarfile tempfile termios textwrap this threading time timeit tkinter token',
+  'tokenize tomllib trace traceback tracemalloc tty turtle turtledemo types typing unicodedata unittest',
+  'urllib uuid venv warnings wave weakref webbrowser winreg winsound wsgiref xml xmlrpc zipapp zipfile',
+  'zipimport zlib zoneinfo'
+].join(' ').split(' '));
+const CONSTANTES_MATH_PY = { pi: R(Math.PI), e: R(Math.E), inf: R(Infinity), nan: R(NaN), tau: R(2 * Math.PI) };
+const LIMITES_MATH_PY = new Set([
+  'acos acosh asin asinh atan atan2 atanh cbrt comb copysign cosh degrees dist erf erfc exp exp2 expm1',
+  'factorial fma fmod frexp fsum gamma gcd hypot isclose isfinite isinf isnan isqrt lcm ldexp lgamma',
+  'log10 log1p log2 modf nextafter perm prod radians remainder sinh sumprod tan tanh ulp'
+].join(' ').split(' '));
+const LIMITES_RANDOM_PY = new Set([
+  'Random SystemRandom betavariate binomialvariate choice choices expovariate gammavariate gauss',
+  'getrandbits getstate lognormvariate normalvariate paretovariate randbytes randrange sample seed',
+  'setstate shuffle triangular vonmisesvariate weibullvariate'
+].join(' ').split(' '));
+const RANDOM_PY = {
+  random(args, L) {
+    if (args.length) throw errorPy('TypeError', 'random() no recibe argumentos.', L);
+    return R(Math.random());
+  },
+  randint(args, L) {
+    if (args.length !== 2 || !args.every(x => esNum(x) && !esR(x))) throw errorPy('TypeError', 'randint() recibe dos enteros.', L);
+    const [a, b] = args.map(N);
+    if (a > b) throw errorPy('ValueError', 'El intervalo de randint() est? vac?o.', L);
+    return a + Math.floor(Math.random() * (b - a + 1));
+  },
+  uniform(args, L) {
+    if (args.length !== 2 || !args.every(esNum)) throw errorPy('TypeError', 'uniform() recibe dos n?meros.', L);
+    const [a, b] = args.map(N);
+    return R(a + (b - a) * Math.random());
+  }
+};
 const MATH_PY = {
   sqrt: x => R(Math.sqrt(x)), floor: x => Math.floor(x), ceil: x => Math.ceil(x), pow: (x, y) => R(Math.pow(x, y)),
   fabs: x => R(Math.abs(x)), trunc: x => Math.trunc(x), sin: x => R(Math.sin(x)), cos: x => R(Math.cos(x)), log: x => R(Math.log(x))
 };
-const INTEGRADAS_PY = ['print', 'input', 'int', 'float', 'str', 'bool', 'len', 'range', 'abs', 'round', 'max', 'min', 'sum', 'sorted', 'list', 'dict', 'set', 'type', 'reversed', 'enumerate', 'zip', 'ord', 'chr'];
+const INTEGRADAS_PY = ['print', 'input', 'int', 'float', 'str', 'bool', 'len', 'range', 'abs', 'round', 'max', 'min', 'sum', 'sorted', 'list', 'dict', 'set', 'type', 'reversed', 'enumerate', 'zip', 'map', 'filter', 'callable', 'iter', 'next', 'ord', 'chr'];
+const BUILTINS_PY_PENDIENTES = new Set([
+  'aiter all anext any ascii bin breakpoint bytearray bytes classmethod compile complex delattr dir',
+  'divmod eval exec format frozenset getattr globals hasattr hash help hex id isinstance issubclass',
+  'locals memoryview object oct open pow property repr setattr slice staticmethod tuple vars'
+].join(' ').split(' '));
 const INTEGRADAS_PS = ['RAIZ', 'RC', 'ABS', 'LN', 'EXP', 'SEN', 'COS', 'TAN', 'ASEN', 'ACOS', 'ATAN', 'TRUNC', 'REDON', 'AZAR', 'ALEATORIO', 'Longitud', 'Mayusculas', 'Minusculas', 'Subcadena', 'Concatenar', 'ConvertirANumero', 'ConvertirATexto'];
 const INTEGRADAS_CPP = ['setprecision', 'setw', 'sqrt', 'pow', 'abs', 'fabs', 'floor', 'ceil', 'round', 'max', 'min', 'to_string', 'stoi', 'stod', 'getline', 'swap', 'sort', 'reverse', 'toupper', 'tolower', 'isdigit', 'isalpha'];
+const ALGORITMOS_CPP = new Set(('accumulate all_of any_of binary_search copy count count_if fill find find_if for_each ' +
+  'lower_bound max_element min_element next none_of prev put_time quoted remove remove_if replace setbase setfill ' +
+  'stable_sort transform unique upper_bound').split(' '));
 
 /* ───────────── Lo que usa la app ───────────── */
-function leer(src, lang) { return lang === 'py' ? leerPy(src) : lang === 'ps' ? leerPs(src) : leerCpp(src); }
+function leer(src, lang) {
+  try { return lang === 'py' ? leerPy(src) : lang === 'ps' ? leerPs(src) : leerCpp(src); }
+  catch (error) {
+    if (error instanceof ErrorDojo && error.tipo === 'ejecucion') error.tipo = 'sintaxis';
+    throw error;
+  }
+}
 function crear(src, lang, opciones) {
   let prog;
   try { prog = leer(src, lang); }
   catch (e) {
-    if (!(e instanceof ErrorDojo)) e = new ErrorDojo('Fallo interno del Dojo al leer: ' + e.message, 0, 'Esto es un error de la app, no tuyo.');
+    if (!(e instanceof ErrorDojo)) {
+      e = e instanceof RangeError
+        ? new ErrorDojo('El Dojo se quedó sin capacidad para leer este programa.', 0, '', 'recursos')
+        : new ErrorDojo('Fallo interno del Dojo al leer: ' + e.message, 0, '', 'interno');
+    }
     return { maquina: null, eventos: [], avisos: [], traza: () => [], avanzar: () => ({ estado: 'error', error: e }), salida: () => '' };
   }
   const m = new Maquina(prog, lang, opciones); const gen = m.correr(); let fin = false;
@@ -2794,8 +3150,8 @@ function crear(src, lang, opciones) {
       catch (e) {
         fin = true;
         if (e instanceof ErrorDojo) { if (m.traza) m.traza.push({ linea: e.linea, vars: [], salida: m.nSalida, desde: m.borrado, pila: m.pila.slice(), error: e.message }); return { estado: 'error', error: e }; }
-        if (e instanceof RangeError) return { estado: 'error', error: new ErrorDojo('El programa se metió en demasiadas llamadas.', m.linea, '¿Una función que se llama a sí misma sin parar?') };
-        return { estado: 'error', error: new ErrorDojo('Fallo interno del Dojo: ' + e.message, m.linea, 'Esto es un error de la app, no tuyo.') };
+        if (e instanceof RangeError) return { estado: 'error', error: new ErrorDojo('El Dojo alcanzó un límite de ejecución.', m.linea, '', 'recursos') };
+        return { estado: 'error', error: new ErrorDojo('Fallo interno del Dojo: ' + e.message, m.linea, '', 'interno') };
       }
     }
   };
@@ -2804,7 +3160,7 @@ function correr(src, lang, entradas, opciones) {
   const ej = crear(src, lang, opciones); const cola = (entradas || []).map(String); let r = ej.avanzar();
   while (r.estado === 'pide' || r.estado === 'pausa') {
     if (r.estado === 'pausa') { r = ej.avanzar(); continue; }
-    if (!cola.length) { r = { estado: 'error', error: new ErrorDojo('El programa pidió un dato y no había ninguno preparado.', ej.maquina ? ej.maquina.linea : 0, 'Escribe los datos en «Entrada», uno por línea.') }; break; }
+    if (!cola.length) { r = { estado: 'error', error: new ErrorDojo('El programa pidió un dato y no había ninguno preparado.', ej.maquina ? ej.maquina.linea : 0, 'Escribe los datos en «Entrada», uno por línea.', 'recursos') }; break; }
     r = ej.avanzar(cola.shift());
   }
   return { salida: ej.salida(), error: r.estado === 'error' ? r.error : null, eventos: ej.eventos, avisos: ej.avisos, traza: opciones && opciones.traza ? ej.traza() : null };
