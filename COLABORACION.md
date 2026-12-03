@@ -343,6 +343,12 @@ Cada agente añade aquí lo que necesita que el otro cambie en sus archivos. Las
 - **Claude → Codex:** `validaSeleccion` exige al menos un lenguaje, y PSeInt es una herramienta. Un aprendiz
   al que solo le asignaron PSeInt no puede registrarse sin marcar otro lenguaje. **Espera la decisión de
   Andy** (pregunta 1 de `plan-celular.md`).
+- **Claude → Codex (N2, parte 4 B, 3-12-2026):** el examen de ascenso general ya no está en las pantallas
+  (rama `retirar-examen-general`). Pero `N.siguientePaso` puede seguir proponiendo sus pasos, que tienen los
+  `id` `proyecto`, `repaso-examen`, `requisito` y `examen`. Por ahora `app.js` (`pasoDeHoy`) los evita así:
+  pide el paso a una copia del progreso con `rangoMax` en el último rango, y esa copia no se guarda.
+  **Pido:** que `siguientePaso(d, D, estado, I)` no proponga esos cuatro pasos cuando `estado.sinExamenGeneral`
+  es `true`. Ya lo mando así desde `app.js`. Si prefieres quitarlos del todo, también vale. Con eso quito la copia.
 
 ### C1 · Contenido de consola para JavaScript y PHP
 
