@@ -705,7 +705,7 @@ arregladas (el repaso de retención fija el lenguaje y nunca da «traducir»); t
 falló una vez en «en Retos salen los dos tipos de escritura» (sección que depende del azar y que el cambio no toca) y pasó al
 repetirlo. **N3 queda completo.**
 
-**J1 en el [pull request de `lenguajes-nuevos`](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=head%3Alenguajes-nuevos):
+**J1 en el [#29](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/29):
 `docs-tecnicos/lenguajes-nuevos.md`.** Compara cómo correr Java, C# y Dart sin servidor y sin internet:
 - **Recomiendo ampliar `motor.js`** (Java, luego C#, luego Dart) para retos, Estudio, paso a paso y corrección: pesa
   poco, funciona sin internet y da errores en español y la traza, como Python y C++.
