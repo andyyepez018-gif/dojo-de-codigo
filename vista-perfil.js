@@ -119,9 +119,11 @@ raiz.VistaPerfil = function (ctx) {
           : h('small', { class: 'tenue' }, 'Un proyecto paso a paso.')),
       requisito(!q.unidades.length, q.unidades.length ? 'Inglés: completa' : 'Inglés al día', q.unidades.length ? enlaces(q.unidades, tituloUnidad, abre.unidad, 'Abrir en Inglés') : null),
       requisito(!q.bloques.length, q.bloques.length ? 'Habla: completa' : 'Habla al día', q.bloques.length ? enlaces(q.bloques, tituloBloque, abre.bloque, 'Abrir en Habla') : null),
-      q.repaso > 0 ? requisito(false, `Repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`} en el examen`, null) : null,
+      q.repaso > 0 ? requisito(false, `Repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`} en el examen`,
+        abre.repaso ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.repaso(id), 'aria-label': `Repasar el examen de ${lang}` }, 'Repasar')) : null) : null,
       requisito(false, `Examen de ${lang} para el nivel ${e.siguiente.nivel}`,
-        h('small', { class: 'tenue' }, e.examenDisponible ? 'Ya tienes todo lo necesario. El examen por lenguaje todavía no está disponible.' : 'Se abre cuando tengas todo lo de arriba.')));
+        e.examenDisponible && abre.examen ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico primario', onclick: () => abre.examen(id), 'aria-label': `Hacer el examen de ${lang}` }, 'Hacer el examen'))
+          : h('small', { class: 'tenue' }, q.repaso > 0 ? 'Se abre de nuevo al terminar el repaso.' : 'Se abre cuando tengas todo lo de arriba.')));
     art.append(h('p', null, h('b', null, `Para el ${sig.charAt(0).toLowerCase() + sig.slice(1)}`), `: ${e.siguiente.descripcion}`), lista);
     return art;
   }

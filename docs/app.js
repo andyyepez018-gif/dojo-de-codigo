@@ -424,7 +424,7 @@ const CLAVE = {
   habla: () => VH.estado.modo + ':' + (VH.estado.abierto || ''),
   lab: () => lab.modo + ':' + (lab.ejercicio || ''),
   estudio: () => { const s = VS.estado; return [s.modo, s.lang, s.cap, s.personal, s.guiado, s.webEj, VA && VA.estado.item ? VA.estado.item.id : ''].join(':'); },
-  examen: () => VE.estado.fase || ''
+  examen: () => (VE.estado.nivel ? VE.estado.nivel.id + ':' : '') + (VE.estado.fase || '')
 };
 /* Las secciones con historial propio: al abrir algo dentro queda un paso en el historial, y el botón atrás del
    móvil o del navegador vuelve a la pantalla anterior de la sección en vez de salir de ella (Estudio lleva el suyo
@@ -1822,7 +1822,7 @@ function tarjetaPrivacidad() {
 }
 
 /* ───────────── INGLÉS (vista-ingles.js) ───────────── */
-const VE = window.VistaExamen({ P, N, D, I, J, W, U, Voz, ir, aviso, trataPuntos, chipPuntos, practica: x => practicaRequisito(x), vista: () => vista });
+const VE = window.VistaExamen({ P, N, D, I, J, W, U, Voz, ir, aviso, trataPuntos, chipPuntos, practica: x => practicaRequisito(x), vista: () => vista, dueno: () => duenoEntrega() });
 /* Ir a practicar justo lo que falta dominar para el examen (un tema, una unidad o un bloque) */
 function practicaRequisito(x) {
   if (!x) return;
@@ -1853,7 +1853,7 @@ function alLogro(x) {
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
 /* Perfil (se entra tocando la foto) */
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
-  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id) },
+  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;

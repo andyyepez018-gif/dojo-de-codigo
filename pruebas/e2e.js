@@ -45,6 +45,37 @@ const listoPara = (k, sinProyecto = false) => {
   if (!sinProyecto && !Nm.estadoExamen(d).disponible) throw new Error('el progreso de prueba no deja abierto el examen ' + k);
   return d;
 };
+/* El examen por lenguaje (N.niveles): progresos fabricados con el núcleo que dejan abierto el examen de un nivel */
+function transversalesNivel(d) {
+  for (const u of Im.unidades) d.ingles.unidades[u.id] = { ultimos: Array(8).fill(1), intentos: 8, aciertos: 8, conversa: 1 };
+  for (const bl of Jm.bloques) d.jerga.bloques[bl.id] = { ultimos: Array(8).fill(1), intentos: 8, aciertos: 8 };
+}
+async function listoNivelWeb(id) {   // nivel 1 → examen del nivel 2, con los temas dominados y la entrega hecha
+  const L = Nm.niveles, d = Nm.normaliza(null, Dm, Im, Jm); d.bienvenida = true;
+  L.selecciona(d, { lenguajes: [id], herramientas: [] }); transversalesNivel(d);
+  for (const tema of L.estado(d, id).requisitos.temas) {
+    const familias = Dm.plantillasNivel(id).filter(x => x.tema === tema), escrita = Wm.tareas.filter(x => x.tema === tema)[1];
+    await L.registraPractica(d, id, tema, { tipo: 'escribe', id: escrita.id, lang: id, codigo: escrita.sol[id] });
+    for (let v = 0; v < 120 && L.estado(d, id).requisitos.temas.includes(tema); v++) L.registraPractica(d, id, tema, { tipo: 'reto', id: familias[v % familias.length].id, lang: id, semilla: 42851 * (v + 1), ok: true });
+  }
+  for (const [i, paso] of Wm.proyectosWeb[2].pasos.entries()) await L.entrega(d, id, i, paso.sol[id]);
+  return d;
+}
+function listoNivelAvanzado() {   // Python en el nivel 5 (progreso real) → examen del nivel 6, con su práctica y su entrega
+  globalThis.Motor = globalThis.Motor || require('../motor.js');
+  const L = Nm.niveles, Am = require('../avanzado.js'), id = 'python';
+  const d = Nm.normaliza(JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')), Dm, Im, Jm); d.bienvenida = true; transversalesNivel(d);
+  const { grupos, proyecto } = Am.planNivel(6);
+  for (const g of grupos) {
+    for (const t of g.tareas) L.registraPractica(d, id, g.id, { tipo: 'tarea-avanzada', id: t.id, lang: 'py', codigo: t.sol.py });
+    for (const q of g.preguntas) {
+      const semilla = L.practicaAvanzada(d, id).find(x => x.id === g.id).preguntas.find(x => x.id === q.id).semilla;
+      L.registraPractica(d, id, g.id, { tipo: 'lectura-avanzada', id: q.id, lang: 'py', semilla, opcion: L.preguntaAvanzada(id, 6, q.id, semilla).correcta });
+    }
+  }
+  proyecto.pasos.forEach((paso, i) => L.entrega(d, id, i, paso.sol.py));
+  return d;
+}
 async function nueva(b, opts = {}, progreso, antes) {
   const c = await b.newContext(opts);
   if (antes) await c.addInitScript(antes);
@@ -884,6 +915,113 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.fill('#hoja-entrega', proy9.pasos[0].sol.py); await p.locator('#comprobar-entrega').click();
     await p.waitForSelector('.pasos-entrega li:nth-child(1).hecho', { timeout: 60000 });
     ok('el paso siguiente trae su propio programa, no el del paso anterior', (await valorHoja()) === proy9.pasos[1].inicio.py, (await valorHoja()).slice(0, 200));
+    await c.close();
+  }
+
+  console.log('22. El examen por lenguaje: JavaScript nivel 2 (suspender, repasar, abandonar y aprobar)');
+  {
+    const L = Nm.niveles;
+    const dJs = await listoNivelWeb('js');
+    ok('(preparación) el progreso de JavaScript deja abierto el examen del nivel 2', L.estado(dJs, 'js').examenDisponible === true);
+    const nPlan = L.planExamen(dJs, 'js', 1).preguntas.length, sig = L.estado(dJs, 'js').siguiente;
+    const rutaJs = () => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.js);
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, dJs));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Hacer el examen de JavaScript' }).click(); await p.waitForSelector('#ex-empezar');
+    const txI = await p.locator('#v-examen').innerText();
+    ok('el perfil abre la portada del examen de JavaScript, con sus reglas', /#examen$/.test(p.url()) && txI.includes(`Nivel 2 · ${sig.nombre}`) && /todas bien/.test(txI) && /no pierdes puntos/.test(txI), txI.slice(0, 400));
+    await p.screenshot({ path: path.join(CAPTURAS, '42-examen-nivel-portada.png'), fullPage: true });
+    await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+    const nJs = Number((/Pregunta 1 de (\d+)/.exec(await p.textContent('#v-examen')) || [])[1] || 0);
+    ok('tiene las preguntas del plan del núcleo, y las de código son de JavaScript', nJs === nPlan && /Examen de JavaScript · nivel 2/.test(await p.textContent('#v-examen'))
+      && await p.evaluate(() => window.__examen().preguntas.filter(q => q.area === 'codigo' || q.area === 'escribe').every(q => (q.r ? q.r.lang : q.lang) === 'js')), nJs);
+    const areasJs = new Set();
+    for (let k = 0; k < nJs; k++) areasJs.add((await resuelveExamen(p, k !== 0)).split(':')[0]);
+    ok('mezcla código de JavaScript (leer y escribir), inglés y habla', ['codigo', 'escribe', 'ingles', 'habla'].every(a => areasJs.has(a)), [...areasJs]);
+    await p.waitForSelector('.resultado-examen', { timeout: 90000 });
+    const txS = await p.locator('#v-examen').innerText(), rS = await rutaJs();
+    ok('un fallo: suspendido, sin subir de nivel ni perder puntos, y queda para repasar', /Suspendido/.test(txS) && /Lo que fallaste \(1\)/.test(txS) && /no pierdes puntos/.test(txS)
+      && rS.repaso && rS.repaso.pendientes.length === 1 && !(rS.pagos['2'] || []).includes('examen'), txS.slice(0, 400));
+    await p.screenshot({ path: path.join(CAPTURAS, '43-examen-nivel-suspendido.png'), fullPage: true });
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const tpR = await p.locator('#niveles-lenguaje').innerText();
+    ok('el perfil pide el repaso y no ofrece el examen', /Repasa la pregunta que fallaste en el examen/.test(tpR) && await p.getByRole('button', { name: 'Hacer el examen de JavaScript' }).count() === 0, tpR.slice(0, 500));
+    await p.getByRole('button', { name: 'Repasar el examen de JavaScript' }).click(); await p.waitForSelector('#v-examen .pregunta');
+    ok('el repaso enseña la pregunta fallada', /Repaso del examen de JavaScript · nivel 2/.test(await p.textContent('#v-examen')) && /Quedan 1/.test(await p.textContent('#v-examen')));
+    await resuelveExamen(p, true); await p.waitForSelector('#v-examen .respuesta.si', { timeout: 60000 });
+    await p.locator('#ex-siguiente').click(); await p.waitForSelector('#ex-empezar');
+    ok('acertarla la quita y el examen se puede repetir', (await rutaJs()).repaso === null);
+    // salir a mitad: cuenta como no aprobado y deja todas para repasar
+    await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+    await p.goto(URL + '#hoy'); await p.waitForSelector('.portada');
+    const rA = await rutaJs();
+    ok('salir a mitad del examen cuenta como no aprobado: todas al repaso', rA.repaso && rA.repaso.pendientes.length === nJs && !(rA.pagos['2'] || []).includes('examen'), rA.repaso);
+    await c.close();
+    // recargar a mitad: lo mismo (el núcleo lo anota al volver a abrir)
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, dJs));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Hacer el examen de JavaScript' }).click(); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+    await resuelveExamen(p, true); await p.reload(); await p.waitForSelector('.principal');
+    const rR = await rutaJs();
+    ok('recargar a mitad del examen también cuenta como no aprobado', rR.repaso && rR.repaso.pendientes.length === nJs && await p.evaluate(() => !localStorage.getItem('dojo-examen-en-curso') || localStorage.getItem('dojo-examen-en-curso') === 'null'), rR.repaso);
+    await c.close();
+    // aprobar
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, dJs));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Hacer el examen de JavaScript' }).click(); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+    for (let k = 0; k < nJs; k++) await resuelveExamen(p, true);
+    await p.waitForSelector('.resultado-examen', { timeout: 90000 });
+    ok('todo bien: aprobado, celebra el nivel nuevo y se guarda', /Aprobado: nivel 2 en JavaScript/.test(await p.textContent('.resultado-examen'))
+      && await p.locator('.capa').count() === 1 && /Nivel 2/.test(await p.textContent('.capa')) && ((await rutaJs()).pagos['2'] || []).includes('examen'), await p.textContent('.resultado-examen'));
+    await p.screenshot({ path: path.join(CAPTURAS, '44-examen-nivel-aprobado.png') }); await cierraFiesta(p);
+    await p.getByRole('button', { name: 'Ver tu perfil' }).click(); await p.waitForSelector('#niveles-lenguaje');
+    ok('el perfil ya dice nivel 2 en JavaScript', /Nivel 2 · /.test(await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'JavaScript' }).innerText()));
+    await c.close();
+  }
+
+  console.log('23. El examen por lenguaje con preguntas avanzadas: Python nivel 6');
+  {
+    const L = Nm.niveles, Am = require('../avanzado.js');
+    const d6 = listoNivelAvanzado();
+    ok('(preparación) el progreso de Python deja abierto el examen del nivel 6', L.estado(d6, 'python').examenDisponible === true);
+    const rutaPy = () => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.python);
+    /* Responde una pregunta del examen por lenguaje; las avanzadas, con el banco del núcleo */
+    const resuelveNivel = async (pg, bien) => {
+      const q = await pg.evaluate(() => { const st = window.__examen(), x = st.preguntas[st.i]; return x.av ? JSON.parse(JSON.stringify({ area: x.area, p: x.p, spec: x.spec })) : null; });
+      if (!q) return resuelveExamen(pg, bien);
+      if (q.area === 'lectura') await pg.locator('#v-examen .opcion').nth(bien ? q.p.correcta : (q.p.correcta + 1) % q.p.opciones.length).click();
+      else { const t = Am.bancoExamenNivel(q.spec.nivel).tareas.find(x => x.id === (q.spec.tarea || q.spec.id)); await pg.fill('#ex-hoja', bien ? t.sol[q.spec.lang] : 'print("nada")'); }
+      await pg.locator('#ex-siguiente').click();
+      return 'av-' + q.area;
+    };
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d6));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Hacer el examen de Python' }).click(); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+    const n6 = Number((/Pregunta 1 de (\d+)/.exec(await p.textContent('#v-examen')) || [])[1] || 0);
+    const lecturas = await p.evaluate(() => window.__examen().preguntas.map((q, i) => (q.av && q.area === 'lectura' ? i : -1)).filter(i => i >= 0));
+    const vistos6 = new Set();
+    for (let k = 0; k < n6; k++) vistos6.add(await resuelveNivel(p, k !== lecturas[0]));
+    ok('trae preguntas de leer y de escribir código del nivel 6', vistos6.has('av-lectura') && (vistos6.has('av-escribe-av') || vistos6.has('av-algoritmo')), [...vistos6]);
+    await p.waitForSelector('.resultado-examen', { timeout: 90000 });
+    ok('fallar una de leer: suspendido, con esa para repasar', /Suspendido/.test(await p.textContent('.resultado-examen')) && (await rutaPy()).repaso.pendientes.length === 1);
+    await p.click('#ex-repasar'); await p.waitForSelector('#v-examen .pregunta');
+    const qR = await p.evaluate(() => { const x = window.__examen().preguntas[0]; return { av: !!x.av, area: x.area, correcta: x.p && x.p.correcta, n: x.p ? x.p.opciones.length : 0 }; });
+    ok('el repaso enseña una pregunta de leer código', qR.av && qR.area === 'lectura' && qR.n > 1, qR);
+    await p.locator('#v-examen .opcion').nth((qR.correcta + 1) % qR.n).click(); await p.locator('#ex-siguiente').click();
+    await p.waitForSelector('#v-examen .respuesta.no');
+    await p.locator('#ex-siguiente').click(); await p.waitForSelector('#v-examen .respuesta');
+    const txB = await p.locator('#v-examen').innerText();
+    ok('fallarla en el repaso la deja para mañana, sin poder responder hoy', /Esta vuelve mañana/.test(txB)
+      && await p.locator('#v-examen .tapa-pregunta[inert]').count() === 1 && !!((await rutaPy()).repaso.fallosLectura || {})[lecturas[0]], txB.slice(0, 400));
+    await p.screenshot({ path: path.join(CAPTURAS, '45-examen-nivel-repaso-manana.png'), fullPage: true });
+    await c.close();
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d6));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Hacer el examen de Python' }).click(); await p.click('#ex-empezar'); await p.waitForSelector('#v-examen .pregunta');
+    await p.screenshot({ path: path.join(CAPTURAS, '46-examen-nivel-avanzado.png') });
+    for (let k = 0; k < n6; k++) await resuelveNivel(p, true);
+    await p.waitForSelector('.resultado-examen', { timeout: 90000 });
+    ok('todo bien: aprobado el nivel 6 de Python', /Aprobado: nivel 6 en Python/.test(await p.textContent('.resultado-examen')) && ((await rutaPy()).pagos['6'] || []).includes('examen'), await p.textContent('.resultado-examen'));
     await c.close();
   }
 
