@@ -123,10 +123,14 @@ function pintaPie() {
 function muestraAvisoRegistro() {
   const dialogo = h('dialog', { id: 'bienvenida-registro', class: 'tarjeta bienvenida-registro',
     'aria-labelledby': 'bienvenida-registro-t', onclose: () => dialogo.remove() },
-    h('h2', { id: 'bienvenida-registro-t' }, '¡Te damos la bienvenida al Dojo!'),
-    h('p', null, 'El Dojo está en desarrollo. Todavía faltan funciones por implementar, así que la app se actualizará con frecuencia.'),
-    h('p', null, '¿Encontraste un error? Avísame por WhatsApp. Cuéntame en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
-    h('div', { class: 'fila' }, h('button', { class: 'btn primario', type: 'button', onclick: () => dialogo.close() }, 'Entendido')));
+    h('header', { class: 'bienvenida-registro-cabecera' },
+      h('span', { class: 'sello', 'aria-hidden': 'true' }, '道'),
+      h('h2', { id: 'bienvenida-registro-t' }, '¡Te damos la bienvenida al Dojo!')),
+    h('div', { class: 'bienvenida-registro-cuerpo' },
+      h('p', null, 'El Dojo está en desarrollo. Todavía faltan funciones por implementar, así que la app se actualizará con frecuencia.'),
+      h('p', { class: 'bienvenida-registro-reporte' },
+        h('strong', null, '¿Encontraste un error? Avísame por WhatsApp.'), ' Cuéntame en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
+      h('button', { class: 'btn primario grande', type: 'button', onclick: () => dialogo.close() }, 'Entendido')));
   document.body.append(dialogo);
   dialogo.showModal();
 }
