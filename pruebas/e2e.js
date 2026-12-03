@@ -1184,6 +1184,9 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     const trep = await p.locator('#v-retos').innerText(), langRep = (await p.locator('#v-retos .reto .insignia.ai').innerText()).trim();
     ok('«Repasar con retos de Python» abre retos de Python aunque los retos estuvieran en C++', /#retos$/.test(p.url()) && langRep === 'Python'
       && /Repasas lo aprendido en Python/.test(trep) && /Recuerda/.test(trep), `${langRep} · ${trep.slice(0, 400)}`);
+    ok('el repaso no da «Traduce», que no cuenta para la retención (ni como alternativa: con `estricto` cae en «¿Qué muestra?»)',
+      !/Traduce/.test(await p.locator('#v-retos .reto .reto-cab .etiqueta').innerText())
+      && await p.evaluate(() => ['ordenar', 'hueco', 'error'].every(tipo => { for (let seed = 1; seed <= 5; seed++) { const r = window.Dojo.generar({ tpl: 'comas', lang: 'py', tipo, seed, estricto: true }); if (!r || r.tipo === 'traducir') return false; } return true; })));
     ok('el repaso no cambia el lenguaje elegido para los retos', await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).ajustes.lang) === 'cpp');
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
     await p.getByRole('button', { name: `Practicar en Python: ${g13[0].titulo}` }).click(); await p.waitForSelector('#v-avanzada .items-avanzados');

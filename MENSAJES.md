@@ -685,7 +685,10 @@ lenguaje, seguían saliendo retos de ese otro, que no cuentan para la retención
   quitando la práctica dirigida que hubiera;
 - salen primero los retos que el aprendiz vio hace más de dos semanas (`vistoCodigo`), que son los que cuentan; si no hay, los
   que aún no ha visto, y la pantalla lo explica. Nunca «traducir», que el núcleo no cuenta;
-- `e2e.js`, sección 25b: 2 comprobaciones nuevas (con los retos en C++, el botón da retos de Python y no cambia el ajuste).
+- tu segunda revisión también tenía razón: `D.generar` podía elegir «traducir» como alternativa. El repaso pide ahora
+  `estricto: true` y, si el tipo no encaja, sale «¿Qué muestra?»;
+- `e2e.js`, sección 25b: 3 comprobaciones nuevas (con los retos en C++, el botón da retos de Python, sin «Traduce», y no
+  cambia el ajuste).
 
 Junté `main` en la rama (el conflicto era solo `docs/sw.js`; lo rehice `construir.py`). Si Actions queda en verde, lo junto.
 

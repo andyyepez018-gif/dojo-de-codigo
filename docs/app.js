@@ -1171,7 +1171,8 @@ function practicaParaNivel(lang, tema) {
 }
 /* «Recuerda lo aprendido» (nivel 13): retos de ese lenguaje y solo de él, aunque los retos estuvieran en otro o en una
    práctica dirigida. Primero los que viste hace más de dos semanas (son los que cuentan); si no hay, los que aún no has
-   visto, que contarán dentro de dos semanas. Sin «traducir», que el núcleo no cuenta. */
+   visto, que contarán dentro de dos semanas. Sin «traducir», que el núcleo no cuenta: `estricto` impide que `D.generar`
+   lo elija como alternativa cuando el tipo pedido no encaja (entonces sale «¿Qué muestra?»). */
 const ESPERA_RETENCION = 14;
 function retosRetencion(lang) {
   const id = rutaDeMotor(lang), r = id && ((P.d.niveles || {}).rutas || {})[id], visto = (r && r.vistoCodigo) || {}, limite = N.diasAtras(ESPERA_RETENCION);
@@ -1187,7 +1188,7 @@ function specRetencion(lang) {
   if (!cands.length) return null;
   const t = sorteo(cands, x => (x.id === ultimaPlantilla && cands.length > 1 ? 0.15 : 1)); ultimaPlantilla = t.id;
   const tipo = RETOS_WEB.includes(lang) ? 'salida' : tipoAlAzar();
-  return { tpl: t.id, lang, tipo: tipo === 'traducir' ? 'salida' : tipo, seed: semilla(), marca: 'Recuerda' };
+  return { tpl: t.id, lang, tipo: tipo === 'traducir' ? 'salida' : tipo, seed: semilla(), estricto: true, marca: 'Recuerda' };
 }
 /* Un reto de salida de JavaScript o PHP para su nivel: de un tema que falta (o del indicado) */
 function specWeb(lang, tema) {
