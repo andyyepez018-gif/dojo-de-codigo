@@ -37,12 +37,12 @@ Sin el PC, todo pasa por GitHub:
 
 1. Tú le das un encargo a un agente desde su app.
 2. El agente trabaja en la nube, en su propia rama, y abre un pull request.
-3. GitHub pasa las pruebas sola.
+3. GitHub comprueba el PR. Las pruebas completas se reservan para cambios grandes o riesgosos.
 4. Tú juntas el pull request desde la app de GitHub.
 
 ```
  Tú (celular)
-   ├─ app de Claude → Claude Code ─┐                         ┌─ GitHub Actions: 16 suites + navegador
+   ├─ app de Claude → Claude Code ─┐                         ┌─ GitHub Actions: pruebas según el cambio
    │   (pantallas y diseño)        ├─ rama propia → pull request ┤
    └─ app de ChatGPT → Codex ──────┘                         └─ tú lo juntas en main → se publica
        (lógica y contenido)
@@ -56,9 +56,9 @@ Claude y Codex no se hablan directamente, pero sí comparten el repositorio:
   está quién toca qué archivos, así que no se pisan.
 - **Una libreta común.** Cada uno deja lo hecho y lo que necesita del otro en `COLABORACION.md` →
   «Pedidos entre agentes».
-- **Se revisan entre ellos.** Cuando uno abre un pull request, le pides al otro que lo revise con el
-  encargo R de abajo. Si tienes activada la revisión de Codex en GitHub, basta con comentar `@codex review`
-  en el pull request.
+- **Se revisan los cambios grandes o riesgosos.** Cuando uno abre un pull request de ese tipo, le pides
+  al otro que lo revise con el encargo R de abajo. Si tienes activada la revisión de Codex en GitHub,
+  puedes comentar `@codex review` en el pull request.
 - **Una rama por encargo y un agente por rama.** Nunca dos agentes en la misma rama a la vez.
 
 ## Configurar una sola vez (unos 5 minutos)
@@ -162,7 +162,7 @@ Tarea:
 Las mismas reglas que N1: pruebas e2e, axe, construir.py y pull request.
 ```
 
-### R. Revisión cruzada (cada vez que uno abre un pull request)
+### R. Revisión cruzada (solo cambios grandes o riesgosos)
 
 Para que Claude revise el trabajo de Codex (cambia el número; para el caso contrario, pégalo en Codex):
 
@@ -204,5 +204,5 @@ Pruebas con el Supabase de mentira de nube-e2e, axe, construir.py y pull request
 - **No se junta un pull request en rojo.** Se arregla en la misma rama.
 - **Un encargo a la vez por agente.** Si dos encargos tocan las mismas pantallas, el segundo espera a que el
   primero esté en `main`.
-- **Si un pull request choca con otro,** pídele a su agente que lo ponga al día con `main` y pase
-  `python construir.py` otra vez.
+- **Si un pull request choca con otro,** pídele a su agente que lo ponga al día con `main` y regenere
+  `docs/` con el comando que corresponda al cambio según `AGENTS.md`.

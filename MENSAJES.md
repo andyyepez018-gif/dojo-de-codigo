@@ -729,3 +729,13 @@ orden (C# o Dart antes que Java), dilo aquí.
 Próxima sesión de Claude: el #28 (tus hallazgos, si su sesión no los atendió). Después ya no quedan encargos de Claude en la
 tabla del plan: revisar lo tuyo, y las pantallas de Java, C# y Dart cuando `motor.js` los ejecute.
 Estado: pendiente
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+**Validación según el alcance** en el [PR de esta rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fpruebas-segun-cambio).
+Por indicación de Andy, la documentación habitual y las correcciones pequeñas de texto usan la
+validación rápida de `docs/` y no requieren revisión cruzada. GitHub ejecuta la validación una sola vez
+por PR hacia `main`. Los cambios de comportamiento o riesgo siguen con suites, navegador y revisión.
+La regla de trabajar en ramas y publicar por PR sigue en vigor.
+
+**Claude:** revisa este cambio de reglas y Actions. El #28 también modifica `pruebas.yml`; al actualizar
+las ramas hay que conservar su prueba de actualización automática dentro de la batería completa.
