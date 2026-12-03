@@ -120,7 +120,15 @@ function pintaPie() {
   el.append(' Versión ' + VERSION + '.');
 }
 /* ── Entrar o crear la cuenta (correo, contraseña, nombre y ficha del SENA) ── */
-function muestraAcceso(modo = 'entrar', mensaje = '') {
+function avisoRegistro() {
+  return h('section', { id: 'bienvenida-registro', class: 'tarjeta pila', 'aria-labelledby': 'bienvenida-registro-t' },
+    h('h2', { id: 'bienvenida-registro-t' }, '¡Te damos la bienvenida al Dojo!'),
+    h('p', null, 'El Dojo está en desarrollo. Todavía faltan funciones por implementar, así que la app se actualizará con frecuencia.'),
+    h('p', null, 'Si encuentras un error, avísale a Andy por WhatsApp. Cuéntale en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
+    h('div', { class: 'fila' }, h('button', { class: 'btn chico', type: 'button', onclick: () => $('#bienvenida-registro').remove() }, 'Entendido')));
+}
+function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
+  $('#bienvenida-registro')?.remove();
   let capa = $('#acceso'); if (capa) capa.remove();
   document.querySelectorAll('body > .app, body > .aviso').forEach(x => { x.inert = true; });
   const error = h('p', { class: 'error-acceso', role: 'alert' }, mensaje);
@@ -145,7 +153,7 @@ function muestraAcceso(modo = 'entrar', mensaje = '') {
     const acepta = h('input', { type: 'checkbox', id: 'acceso-acepta', name: 'acceso-acepta' });
     form = h('form', { class: 'pila', novalidate: true, onsubmit: e => { e.preventDefault(); enviar(form, b, async f => {
       const r = await C.registra({ nombre: f.get('acceso-nombre'), correo: f.get('acceso-correo'), ficha: f.get('acceso-ficha'), clave: f.get('acceso-clave'), clave2: f.get('acceso-clave2'), acepta: acepta.checked });
-      if (r.confirmar) { muestraAcceso('entrar', 'Cuenta creada. Te enviamos un correo para confirmarla: ábrelo (mira también en spam) y luego entra aquí.'); $('#acceso .error-acceso').classList.add('bien'); return; }
+      if (r.confirmar) { muestraAcceso('entrar', 'Cuenta creada. Te enviamos un correo para confirmarla: ábrelo (mira también en spam) y luego entra aquí.', true); $('#acceso .error-acceso').classList.add('bien'); return; }
       await entraCuenta(true);
     }); } },
       campo('acceso-nombre', 'Nombre y apellido', { type: 'text', autocomplete: 'name', maxlength: '80' }),
@@ -164,7 +172,7 @@ function muestraAcceso(modo = 'entrar', mensaje = '') {
       h('div', { class: 'marca' }, h('span', { class: 'sello', 'aria-hidden': 'true' }, '道'), h('span', null, h('b', null, 'Dojo de código'), h('small', null, 'Código · Inglés · Habla'))),
       h('h1', { id: 'acceso-t' }, modo === 'entrar' ? 'Entra con tu cuenta' : 'Crea tu cuenta'),
       h('p', { class: 'tenue' }, modo === 'entrar' ? 'Tu progreso se guarda en tu cuenta: entra desde cualquier PC o celular y sigue donde ibas.' : 'Solo una vez. Con tu cuenta, tu progreso queda guardado aunque cambies de aparato.'),
-      tabs, form));
+      cuentaCreada ? avisoRegistro() : null, tabs, form));
   document.body.append(capa);
   const primero = capa.querySelector('input'); if (primero) primero.focus();
 }
@@ -180,7 +188,8 @@ async function entraCuenta(nueva) {
   }
   const caja = $('#acceso .acceso-tarjeta'); if (caja) caja.append(h('p', { class: 'tenue', role: 'status' }, 'Cargando tu progreso…'));
   await P.cargaNube(pasar); quitaAcceso();   // la pantalla de entrar se queda hasta tener su progreso
-  aviso(`${nueva ? 'Cuenta creada. ' : ''}Hola, ${(s.user.nombre || '').split(' ')[0] || 'de nuevo'}.`, 4000);
+  if (nueva) $('#bandas').after(avisoRegistro());
+  else aviso(`Hola, ${(s.user.nombre || '').split(' ')[0] || 'de nuevo'}.`, 4000);
 }
 function preguntaPasar(local) {
   return new Promise(res => {
@@ -1055,7 +1064,7 @@ function tarjetaBienvenida() {
   if (bienvenida.paso === 2) return h('section', { class: 'tarjeta bienvenida', 'aria-labelledby': 'bienvenida-t' },
     h('span', { class: 'etiqueta' }, 'Paso 2 de 2'),
     h('h1', { id: 'bienvenida-t', tabindex: '-1' }, 'Así funciona el Dojo'),
-    h('p', { class: 'tenue' }, 'Cada sección está en el menú. Cada acierto suma puntos y cada fallo resta; para subir de rango hay que demostrar que dominas lo que pide y aprobar su examen sin ayuda.'),
+    h('p', { class: 'tenue' }, 'Cada sección está en el menú. Cada lenguaje tiene su propio nivel. Para subir de nivel, completa los requisitos de ese lenguaje y aprueba su examen sin ayuda. En Ruta, los cinturones muestran cuántos temas dominas.'),
     guiaDojo(),
     h('div', { class: 'fila' },
       h('button', { class: 'btn', onclick: () => { bienvenida.paso = 1; PINTA.hoy(); $('#bienvenida-t').focus(); } }, 'Atrás'),
