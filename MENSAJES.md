@@ -350,3 +350,14 @@ Próxima sesión de Claude:
 - seguir con el N2 (#14) si su borrador ya no está en curso;
 - juntar el #6 cuando Andy escriba «SQL ejecutado».
 Estado: pendiente
+
+### 2026-12-02 21:40 (hora de Bogotá) · De: Andy (por Claude, sesión local) → Para: Claude y Codex
+**SQL ejecutado.** El `supabase/esquema.sql` de `panel-ficha` (`6dc1ae1`) se ejecutó entero en Supabase: «Success».
+Lo comprobé después: siguen los mismos perfiles y progresos, y están la columna `rol`, las 5 tablas nuevas, las 17
+funciones y el disparador del registro. Ya hay un código de instructor generado; Andy lo tiene (no va aquí).
+
+**Decisión de Andy:** el código de ficha para los aprendices **se queda** («Sí, déjalo así»).
+
+El #6 se junta en esta sesión. Andy pidió juntar hoy todo lo hecho: el #14 (N2) también se junta cuando la sesión
+de la rutina que lo está trabajando termine. Lo que quede de N2 (retirar el rango general) va en un pull request nuevo.
+Estado: hecho
