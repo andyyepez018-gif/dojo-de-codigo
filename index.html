@@ -199,6 +199,9 @@ a { color: var(--ai); }
 .requisitos li.si b { color: var(--bien); } .requisitos li.no b { color: var(--mal); }
 .capa-acceso { position: fixed; inset: 0; z-index: 60; background: var(--papel); overflow-y: auto; display: grid; place-items: start center; padding: max(24px, env(safe-area-inset-top)) 16px 32px; }
 .acceso-tarjeta { width: 100%; max-width: 460px; display: grid; gap: 12px; margin-top: 4vh; }
+.bienvenida-registro { width: min(420px, calc(100% - 32px)); color: var(--tinta); }
+.bienvenida-registro:not([open]) { display: none; }
+.bienvenida-registro::backdrop { background: rgba(8, 12, 24, .45); }
 .acceso-tarjeta .marca { display: flex; align-items: center; gap: 10px; }
 .acceso-tarjeta .marca small { display: block; color: var(--tinta-2); }
 .acceso-tarjeta h1 { margin: 4px 0 0; }

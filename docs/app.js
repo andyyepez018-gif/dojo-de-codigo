@@ -120,14 +120,17 @@ function pintaPie() {
   el.append(' Versión ' + VERSION + '.');
 }
 /* ── Entrar o crear la cuenta (correo, contraseña, nombre y ficha del SENA) ── */
-function avisoRegistro() {
-  return h('section', { id: 'bienvenida-registro', class: 'tarjeta pila', 'aria-labelledby': 'bienvenida-registro-t' },
+function muestraAvisoRegistro() {
+  const dialogo = h('dialog', { id: 'bienvenida-registro', class: 'tarjeta bienvenida-registro',
+    'aria-labelledby': 'bienvenida-registro-t', onclose: () => dialogo.remove() },
     h('h2', { id: 'bienvenida-registro-t' }, '¡Te damos la bienvenida al Dojo!'),
     h('p', null, 'El Dojo está en desarrollo. Todavía faltan funciones por implementar, así que la app se actualizará con frecuencia.'),
-    h('p', null, 'Si encuentras un error, avísale a Andy por WhatsApp. Cuéntale en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
-    h('div', { class: 'fila' }, h('button', { class: 'btn chico', type: 'button', onclick: () => $('#bienvenida-registro').remove() }, 'Entendido')));
+    h('p', null, '¿Encontraste un error? Avísame por WhatsApp. Cuéntame en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario', type: 'button', onclick: () => dialogo.close() }, 'Entendido')));
+  document.body.append(dialogo);
+  dialogo.showModal();
 }
-function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
+function muestraAcceso(modo = 'entrar', mensaje = '') {
   $('#bienvenida-registro')?.remove();
   let capa = $('#acceso'); if (capa) capa.remove();
   document.querySelectorAll('body > .app, body > .aviso').forEach(x => { x.inert = true; });
@@ -153,7 +156,12 @@ function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
     const acepta = h('input', { type: 'checkbox', id: 'acceso-acepta', name: 'acceso-acepta' });
     form = h('form', { class: 'pila', novalidate: true, onsubmit: e => { e.preventDefault(); enviar(form, b, async f => {
       const r = await C.registra({ nombre: f.get('acceso-nombre'), correo: f.get('acceso-correo'), ficha: f.get('acceso-ficha'), clave: f.get('acceso-clave'), clave2: f.get('acceso-clave2'), acepta: acepta.checked });
-      if (r.confirmar) { muestraAcceso('entrar', 'Cuenta creada. Te enviamos un correo para confirmarla: ábrelo (mira también en spam) y luego entra aquí.', true); $('#acceso .error-acceso').classList.add('bien'); return; }
+      if (r.confirmar) {
+        muestraAcceso('entrar', 'Cuenta creada. Te enviamos un correo para confirmarla: ábrelo (mira también en spam) y luego entra aquí.');
+        $('#acceso .error-acceso').classList.add('bien');
+        muestraAvisoRegistro();
+        return;
+      }
       await entraCuenta(true);
     }); } },
       campo('acceso-nombre', 'Nombre y apellido', { type: 'text', autocomplete: 'name', maxlength: '80' }),
@@ -172,7 +180,7 @@ function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
       h('div', { class: 'marca' }, h('span', { class: 'sello', 'aria-hidden': 'true' }, '道'), h('span', null, h('b', null, 'Dojo de código'), h('small', null, 'Código · Inglés · Habla'))),
       h('h1', { id: 'acceso-t' }, modo === 'entrar' ? 'Entra con tu cuenta' : 'Crea tu cuenta'),
       h('p', { class: 'tenue' }, modo === 'entrar' ? 'Tu progreso se guarda en tu cuenta: entra desde cualquier PC o celular y sigue donde ibas.' : 'Solo una vez. Con tu cuenta, tu progreso queda guardado aunque cambies de aparato.'),
-      cuentaCreada ? avisoRegistro() : null, tabs, form));
+      tabs, form));
   document.body.append(capa);
   const primero = capa.querySelector('input'); if (primero) primero.focus();
 }
@@ -188,7 +196,7 @@ async function entraCuenta(nueva) {
   }
   const caja = $('#acceso .acceso-tarjeta'); if (caja) caja.append(h('p', { class: 'tenue', role: 'status' }, 'Cargando tu progreso…'));
   await P.cargaNube(pasar); quitaAcceso();   // la pantalla de entrar se queda hasta tener su progreso
-  if (nueva) $('#bandas').after(avisoRegistro());
+  if (nueva) muestraAvisoRegistro();
   else aviso(`Hola, ${(s.user.nombre || '').split(' ')[0] || 'de nuevo'}.`, 4000);
 }
 function preguntaPasar(local) {

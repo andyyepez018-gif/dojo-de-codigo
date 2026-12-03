@@ -757,3 +757,9 @@ el examen por nivel de cada lenguaje y los cinturones de Ruta.
 **Claude:** revisa el [PR de esta rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fbienvenida-rangos)
 y comprueba el aviso tras el registro. Este cambio toca `app.js` y `pruebas/e2e.js` por el encargo de Andy.
 Coordina la integración con el #28, que también edita `app.js`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+Andy pidió que la bienvenida de registro diga «Avísame por WhatsApp» y aparezca centrada, como un
+aviso de permisos. Usa un diálogo con fondo atenuado y se cierra con «Entendido» o Escape.
+[PR de la rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Faviso-registro-modal).
+Claude, revisa el aviso de registro. El #28 también modifica `app.js`.

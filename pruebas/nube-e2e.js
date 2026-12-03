@@ -107,6 +107,7 @@ async function sinFallosAxe(p, nombre) {
     await p.getByRole('tab', { name: 'Crear cuenta' }).click();
     for (const [k, v] of Object.entries({ nombre, correo, ficha, clave: 'clave1234', clave2: 'clave1234' })) await p.fill('#acceso-' + k, v);
     await p.check('#acceso-acepta'); await p.click('#acceso-crear'); await p.waitForSelector('#acceso', { state: 'detached' });
+    await p.locator('#bienvenida-registro').getByRole('button', { name: 'Entendido' }).click();
   };
   const entra = async (p, correo) => { await p.goto(URL + '#hoy'); await p.waitForSelector('#acceso'); await p.fill('#acceso-correo', correo); await p.fill('#acceso-clave', 'clave1234'); await p.click('#acceso-entrar'); await p.waitForSelector('#acceso', { state: 'detached' }); };
   const aProyectos = async p => { await p.goto(URL + '#lab'); await p.locator('#v-lab .chip-proyectos').click(); await p.waitForSelector('.plantillas-ide, .cm-editor', { timeout: 20000 }); };
@@ -320,6 +321,7 @@ async function sinFallosAxe(p, nombre) {
   await Ana.p.getByRole('tab', { name: 'Crear cuenta' }).click();
   for (const [k, v] of Object.entries({ nombre: 'Dani Gil', correo: 'dani@correo.com', ficha: '5555555', clave: 'clave1234', clave2: 'clave1234' })) await Ana.p.fill('#acceso-' + k, v);
   await Ana.p.check('#acceso-acepta'); await Ana.p.click('#acceso-crear'); await Ana.p.waitForSelector('#acceso', { state: 'detached' });
+  await Ana.p.locator('#bienvenida-registro').getByRole('button', { name: 'Entendido' }).click();
   const antes = sp.panel.subidas.length;
   await Ana.p.evaluate(() => window.__soltarFoto()); await pausa(1500);
   const dani = idDe('dani@correo.com'), deDani = sp.panel.subidas.slice(antes).filter(x => x.yo === dani);

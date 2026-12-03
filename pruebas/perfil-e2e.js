@@ -62,6 +62,7 @@ function png(w, hh) {
   await p.getByRole('tab', { name: 'Crear cuenta' }).click();
   for (const [k, v] of Object.entries({ nombre: 'Luis Gómez', correo: 'luis@correo.com', ficha: '2834567', clave: 'clave1234', clave2: 'clave1234' })) await p.fill('#acceso-' + k, v);
   await p.check('#acceso-acepta'); await p.click('#acceso-crear'); await p.waitForSelector('#acceso', { state: 'detached' });
+  await p.locator('#bienvenida-registro').getByRole('button', { name: 'Entendido' }).click();
   await p.locator('#rango-lateral .boton-perfil').click(); await p.waitForSelector('.perfil-cabecera'); await pausa(800);
   ok('el perfil muestra el nombre y la ficha de la cuenta', /Luis Gómez/.test(await p.textContent('#perfil-nombre-visible')) && /Ficha 2834567/.test(await p.textContent('.perfil-cabecera')), await p.textContent('.perfil-cabecera'));
   await c.close();
