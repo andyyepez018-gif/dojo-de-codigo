@@ -111,6 +111,13 @@ function pruebaRubricasAvanzadas() {
   assert(A.corrigeNivel(paso, cpp, 'cpp', Motor).resultados.every(r => r.ok));
   assert.equal(A.corrigeNivel(paso, paso.sol.py + '\n' + py, 'py', Motor).ok, false);
   assert.equal(A.corrigeNivel(paso, cpp + '\n/*' + paso.sol.cpp + '*/', 'cpp', Motor).ok, false);
+  const expandido = paso.sol.py.replaceAll('return conRecargo(n)', 'return conRecargo(*[n])');
+  const porNombre = paso.sol.py.replaceAll('return conRecargo(n)', 'return conRecargo(n=n)');
+  for (const codigo of [expandido, porNombre]) {
+    const resultado = A.corrigeNivel(paso, codigo, 'py', Motor);
+    assert(resultado.resultados.every(r => r.ok), 'el intérprete admite la llamada de Python');
+    assert.equal(resultado.estructura, false, 'la rúbrica exige reenviar el parámetro posicional sin envolverlo');
+  }
   const suite = A.planNivel(10).proyecto.pasos[0];
   assert.equal(A.corrigeNivel(suite, 'def prueba(): return recorta(-5) == 0 and recorta(500) == 100 and recorta(50) == 50',
     'py', Motor).ok, false);

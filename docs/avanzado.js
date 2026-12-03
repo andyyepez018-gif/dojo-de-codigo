@@ -1254,7 +1254,7 @@ const lecturasExamen = {
 const lecturasExamenNuevas = {
   6: [
     ['histograma', 'Se leen las etiquetas rojo, azul, rojo, verde, azul y rojo. ¿Qué valor debe guardar el contador para azul?', '2', '1', '3'],
-    ['conjunto', 'Dos listas incluyen los identificadores [3, 7, 7] y [7, 9]. ¿Cuántos identificadores distintos aparecen en ambas listas?', '1', '2', '3'],
+    ['conjunto', 'Dos listas incluyen los identificadores [3, 7, 7] y [7, 9]. ¿Cuántos identificadores distintos están en las dos listas a la vez?', '1', '2', '3'],
     ['orden-registros', 'Cada registro contiene nombre y nota. Quieres ordenar por nota sin desasociar los nombres. ¿Qué se ordena?', 'Los registros completos, usando la nota como clave', 'Solo la lista de notas', 'Solo la lista de nombres'],
     ['acumula-por-clave', 'Los pedidos de A son de 5 y 8 unidades, y el de B es de 9. ¿Qué valor debe quedar en la clave A si el mapa guarda el total por cliente?', '13', '8', '2']
   ],

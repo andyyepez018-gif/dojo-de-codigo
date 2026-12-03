@@ -1459,6 +1459,11 @@ function registraPracticaNivel(d, id, tema, muestra) {
   if (muestra.tipo === 'escribe') {
     if (!practicaValida(D, lang, tema, { ...muestra, ok: false }) || typeof muestra.codigo !== 'string') return null;
     const tarea = Escritos.porId[muestra.id];
+    if (lang === 'py') {
+      const py = catalogo('PythonLab', './python-lab.js');
+      const ok = py?.tomaCorreccionPractica?.(Escritos.prepara(muestra.codigo, lang, D), tarea.pruebas);
+      if (typeof ok === 'boolean') return guardaPracticaNivel(d, id, tema, { ...muestra, ok }, D, lang);
+    }
     const correccion = Escritos.corrige(muestra.codigo, lang, tarea.pruebas, D);
     if (correccion instanceof Promise) {
       return correccion.then(({ ok }) => {
