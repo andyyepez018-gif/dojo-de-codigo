@@ -115,12 +115,16 @@ raiz.VistaPerfil = function (ctx) {
       requisito(!q.temas.length, q.temas.length ? `Domina en ${lang}: ${q.temas.length === 1 ? 'falta 1 tema' : `faltan ${q.temas.length} temas`}` : `Temas dominados en ${lang}`,
         q.temas.length ? temasPendientes(q.temas, c) : null),
       requisito(ent.total > 0 && ent.pasos >= ent.total, `Entrega del nivel: ${ent.pasos} de ${ent.total} pasos`,
-        h('small', { class: 'tenue' }, 'Se entrega en el laboratorio, paso a paso. Todavía no disponible.')),
+        abre.entrega ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.entrega(id), 'aria-label': `${ent.pasos >= ent.total ? 'Ver' : ent.pasos ? 'Seguir' : 'Empezar'} la entrega de ${lang}` },
+          ent.pasos >= ent.total ? 'Ver la entrega' : ent.pasos ? `Seguir con el paso ${ent.pasos + 1}` : 'Empezar la entrega'))
+          : h('small', { class: 'tenue' }, 'Un proyecto paso a paso.')),
       requisito(!q.unidades.length, q.unidades.length ? 'Inglés: completa' : 'Inglés al día', q.unidades.length ? enlaces(q.unidades, tituloUnidad, abre.unidad, 'Abrir en Inglés') : null),
       requisito(!q.bloques.length, q.bloques.length ? 'Habla: completa' : 'Habla al día', q.bloques.length ? enlaces(q.bloques, tituloBloque, abre.bloque, 'Abrir en Habla') : null),
-      q.repaso > 0 ? requisito(false, `Repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`} en el examen`, null) : null,
+      q.repaso > 0 ? requisito(false, `Repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`} en el examen`,
+        abre.repaso ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.repaso(id), 'aria-label': `Repasar el examen de ${lang}` }, 'Repasar')) : null) : null,
       requisito(false, `Examen de ${lang} para el nivel ${e.siguiente.nivel}`,
-        h('small', { class: 'tenue' }, e.examenDisponible ? 'Ya tienes todo lo necesario. El examen por lenguaje todavía no está disponible.' : 'Se abre cuando tengas todo lo de arriba.')));
+        e.examenDisponible && abre.examen ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico primario', onclick: () => abre.examen(id), 'aria-label': `Hacer el examen de ${lang}` }, 'Hacer el examen'))
+          : h('small', { class: 'tenue' }, q.repaso > 0 ? 'Se abre de nuevo al terminar el repaso.' : 'Se abre cuando tengas todo lo de arriba.')));
     art.append(h('p', null, h('b', null, `Para el ${sig.charAt(0).toLowerCase() + sig.slice(1)}`), `: ${e.siguiente.descripcion}`), lista);
     return art;
   }
@@ -137,6 +141,34 @@ raiz.VistaPerfil = function (ctx) {
       h('div', { class: 'entre' }, h('h2', { id: 'titulo-niveles' }, 'Tus niveles por lenguaje'), h('button', { type: 'button', class: 'btn chico plano', onclick: () => ir('plan') }, 'Cambiar lenguajes')),
       h('p', { class: 'tenue' }, 'Cada lenguaje tiene sus propios niveles. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
       ...ids.map(id => h('div', { class: 'pila' }, tarjetaLenguaje(id), escaleraLenguaje(id))));
+  }
+  /* ── Tus herramientas (HTML, CSS y PSeInt): no suben niveles; tienen su progreso y su insignia ── */
+  const PIDE_INSIGNIA = {
+    html: 'Una página con sus regiones y un formulario de correo accesible.',
+    css: 'Una composición que en un celular va en una columna y en un computador en dos, sin salirse de la pantalla.',
+    pseint: 'Cinco programas: datos de entrada, decisiones, bucles, funciones y arreglos.'
+  };
+  function herramientas() {
+    const ids = ((P.d.niveles || {}).herramientas || []).filter(id => CAT.some(x => x.id === id && x.tipo === 'herramienta'));
+    if (!ids.length) return null;
+    const resumen = NV.perfilCompaneros(P.d).herramientas, insignias = (P.d.niveles || {}).insignias || {};
+    const progreso = (id, n) => {
+      if (id === 'pseint') return `${n} de ${D.temas.length} temas con un ejercicio de PSeInt hecho.`;
+      const total = raiz.Web ? raiz.Web.ejercicios.filter(x => x.lang === id).length : 0;
+      return `${n}${total ? ` de ${total}` : ''} ejercicios de ${id === 'css' ? 'CSS' : 'HTML'} hechos en Estudio.`;
+    };
+    return h('section', { class: 'tarjeta', id: 'herramientas-perfil', 'aria-labelledby': 'titulo-herramientas' },
+      h('div', { class: 'entre' }, h('h2', { id: 'titulo-herramientas' }, 'Tus herramientas'), h('button', { type: 'button', class: 'btn chico plano', onclick: () => ir('plan') }, 'Cambiar herramientas')),
+      h('p', { class: 'tenue' }, 'Las herramientas no suben tus niveles: tienen su propio progreso y una insignia que demuestra que sabes usarlas.'),
+      h('div', { class: 'pila' }, ...ids.map(id => {
+        const c = CAT.find(x => x.id === id), r = resumen.find(x => x.id === id) || { completados: 0 }, ya = !!insignias[id];
+        return h('article', { class: 'nivel-lang herramienta-perfil', 'aria-labelledby': 'herramienta-' + id },
+          h('div', { class: 'entre' }, h('h3', { id: 'herramienta-' + id, class: 'fila' }, U.marcaLang(c.motor), c.nombre),
+            ya ? h('span', { class: 'insignia' }, '✓ Insignia conseguida') : null),
+          h('p', { class: 'tenue' }, progreso(id, r.completados)),
+          ya ? null : h('p', { class: 'requisito-insignia' }, h('b', null, 'Para la insignia: '), PIDE_INSIGNIA[id] || ''),
+          ya || !abre.insignia ? null : h('div', { class: 'fila' }, h('button', { type: 'button', class: 'btn chico primario', onclick: () => abre.insignia(id), 'aria-label': `Conseguir la insignia de ${c.nombre}` }, 'Conseguir la insignia')));
+      })));
   }
   function pinta() {
     const el = $('#v-perfil'); if (!el) return; el.textContent = '';
@@ -157,7 +189,7 @@ raiz.VistaPerfil = function (ctx) {
             pf.foto ? h('button', { class: 'btn plano', type: 'button', onclick: () => { const x = Object.assign({}, P.d.perfil); delete x.foto; P.d.perfil = x; P.cambio(); ctx.alCambiar(); } }, 'Quitar la foto') : null,
             h('button', { class: 'btn plano', type: 'button', onclick: () => ir('plan') }, 'Ajustes y cuenta')))),
       st.editando ? formulario() : null);
-    el.append(h('div', { class: 'columna' }, cab, nivelesLenguaje(), ctx.ficha ? ctx.ficha() : null,
+    el.append(h('div', { class: 'columna' }, cab, nivelesLenguaje(), herramientas(), ctx.ficha ? ctx.ficha() : null,
       h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que sabe un ' + R.n), (R.sabe || []).length ? h('ul', { class: 'lista sabe' }, ...R.sabe.map(x => h('li', null, typeof x === 'string' ? x : x.texto))) : h('p', { class: 'tenue' }, R.lema)),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Tus números'), estadisticas()),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Rangos conseguidos'), historialExamenes()),

@@ -402,6 +402,18 @@ async function sinFallosAxe(p, nombre) {
   const pedidoD = await R.p.evaluate(() => window.__pedido), rtFinal = await R.p.evaluate(() => JSON.parse(localStorage.getItem('dojo-sesion')).refresh_token);
   ok('si la misma cuenta ya renovó en otra pestaña, el pedido sale bien y se queda la sesión más nueva', pedidoD === 'bien' && rtFinal === otraPestana, [pedidoD, rtFinal, otraPestana]);
 
+  console.log('11. Aparato compartido: el borrador de la entrega del nivel es de cada cuenta');
+  const E = await aparato();
+  const aEntrega = async () => { await E.p.goto(URL + '#perfil'); await E.p.waitForSelector('#niveles-lenguaje'); await E.p.getByRole('button', { name: /la entrega de/ }).first().click(); await E.p.waitForSelector('#hoja-entrega'); };
+  const cierra = async () => { await E.p.goto(URL + '#plan'); await E.p.locator('#tu-cuenta').getByRole('button', { name: 'Cerrar sesión' }).click(); await E.p.waitForSelector('#acceso'); };
+  await registra(E.p, 'Ana Gil', 'ana.gil@correo.com'); await aEntrega();
+  await E.p.fill('#hoja-entrega', 'print("borrador de Ana")'); await pausa(300);
+  await cierra(); await registra(E.p, 'Beto Paz', 'beto.paz@correo.com'); await aEntrega();
+  ok('otra cuenta en el mismo aparato no recibe el borrador de la entrega de la anterior', !(await E.p.locator('#hoja-entrega').inputValue()).includes('borrador de Ana'));
+  await cierra(); await entra(E.p, 'ana.gil@correo.com'); await aEntrega();
+  ok('y al volver, la primera cuenta recupera el suyo', (await E.p.locator('#hoja-entrega').inputValue()).includes('borrador de Ana'));
+  await E.c.close();
+
   ok('sin errores de JavaScript', errores.length === 0, errores);
   console.log(`\n${bien} bien, ${mal} mal`); await b.close(); process.exit(mal ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

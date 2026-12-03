@@ -9,8 +9,10 @@
 raiz.VistaExamen = function (ctx) {
   const { P, N, D, I, J, W, U, Voz, ir, aviso, trataPuntos, chipPuntos, practica, vista } = ctx;
   const { $, h, ls, NL, bloqueCodigo, salidaBloque } = U;
+  const NV = N.niveles;
+  /* st.nivel: null en el examen de rango; en el examen por lenguaje (N.niveles), { id, nombre, motor, nivel, semilla, d } */
   const LANGS = ['ps', 'py', 'cpp'];
-  const st = { fase: 'intro', k: 0, preguntas: [], i: 0, resp: null, armado: [], res: null, langEsc: ls.get('lang-escribir', null), proy: { paso: null, fallos: 0, res: null } };
+  const st = { fase: 'intro', nivel: null, k: 0, preguntas: [], i: 0, resp: null, armado: [], res: null, langEsc: ls.get('lang-escribir', null), proy: { paso: null, fallos: 0, res: null } };
   const langEscribir = () => st.langEsc || (LANGS.includes(P.d.ajustes.lang) ? P.d.ajustes.lang : 'py');
   const chipsLang = (valor, al, etq) => h('div', { class: 'chips', role: 'group', 'aria-label': etq }, ...LANGS.map(l => h('button', { class: 'chip', 'aria-pressed': String(valor === l), onclick: () => al(l) }, NL[l])));
   const EN_CURSO = 'examen-en-curso';
@@ -22,12 +24,34 @@ raiz.VistaExamen = function (ctx) {
   /* Si la app se cerró a mitad de un examen, cuenta como suspenso (si no, bastaría con recargar para huir de él) */
   function revisaAbandono() {
     const x = ls.get(EN_CURSO, null); if (!x) return;
+    if (x.nivel) {   // un examen por lenguaje: el núcleo lo anota con todas sin responder (no sube y abre el repaso)
+      if (ctx.dueno && x.dueno !== ctx.dueno()) return;   // era de otra cuenta: espera a que vuelva la suya
+      ls.set(EN_CURSO, null);
+      let r = null; try { r = NV.registraExamen(P.d, x.nivel, Array.from({ length: x.total || 0 }, () => false)); } catch (e) { r = null; }
+      if (r) { P.cambio(); aviso('El último examen de nivel se quedó a medias: cuenta como no aprobado. Repasa lo que quedó pendiente y vuelve a intentarlo.', 5500); }
+      return;
+    }
     ls.set(EN_CURSO, null);
     // al abrir la app no se vibra ni se celebra nada: solo se anota (el rango se repinta al arrancar)
     if (P.d.rangoMax < x.rango) { N.registraExamen(P.d, x.rango, { bien: 0, total: x.total || 1, abandonado: true, fallos: Array.isArray(x.plan) ? x.plan : [] }); P.cambio(); aviso('El último examen se quedó a medias: cuenta como suspendido y resta puntos.', 5500); }
   }
 
-  function generaPregunta(x) {
+  /* Las preguntas propias de los niveles 6 a 13 (spec.avanzada): leer código y escribir o reparar un programa.
+     k es su índice en el plan del núcleo, que las corrige con la semilla del intento. */
+  function generaAvanzada(x, k) {
+    const id = st.nivel && st.nivel.id; if (!id) return null;
+    if (x.area === 'lectura') {
+      let p = null; try { p = NV.preguntaAvanzada(id, x.spec.nivel, x.spec.id, x.spec.seed); } catch (e) { p = null; }
+      return p ? { area: 'lectura', av: true, p, lang: x.spec.lang, spec: x.spec, k } : null;
+    }
+    if (x.area === 'escribe-av' || x.area === 'algoritmo') {
+      let a = null; try { a = NV.actividadExamenAvanzado(x.spec); } catch (e) { a = null; }
+      return a ? { area: x.area, av: true, a, lang: x.spec.lang, spec: x.spec, k } : null;
+    }
+    return null;
+  }
+  function generaPregunta(x, k) {
+    if (x.spec && x.spec.avanzada) return generaAvanzada(x, k);
     if (XE.es(x.area)) return XE.T[x.area].generar(x);
     if (x.area === 'escribe') {
       const tarea = W.porId[x.spec.tarea]; if (!tarea) return null;
@@ -54,14 +78,50 @@ raiz.VistaExamen = function (ctx) {
     ls.set(EN_CURSO, { rango: ex.rango, total: preguntas.length, inicio: Date.now(), plan: preguntas.map(q => ({ area: q.area, spec: q.spec })) });
     pinta(); window.scrollTo(0, 0); hablaSiToca();
   }
+  /* ── El examen por lenguaje (N.niveles): el de un nivel de un lenguaje, desde el perfil ── */
+  const intentoNivel = () => ({ id: st.nivel.id, nivel: st.nivel.nivel, semilla: st.nivel.semilla });
+  const semillaNueva = () => { try { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % 0x7fffffff + 1; } catch (e) { return Math.floor(Math.random() * 0x7ffffffe) + 1; } };
+  function abreNivel(id, repasar) {
+    const c = NV.catalogo().find(x => x.id === id); if (!c) return;
+    st.nivel = { id, nombre: c.nombre, motor: c.motor, d: P.d }; st.res = null; st.fase = 'intro';
+    if (repasar) preparaRepasoNivel(null);
+    if (vista() !== 'examen') ir('examen'); else { pinta(); window.scrollTo(0, 0); }
+  }
+  async function empiezaNivel() {
+    const x = st.nivel, e = x && NV.estado(P.d, x.id);
+    if (!e || !e.examenDisponible) { aviso('Este examen todavía no está disponible.'); pinta(); return; }
+    const semilla = semillaNueva();
+    let plan = null; try { plan = NV.planExamen(P.d, x.id, semilla); } catch (err) { plan = null; }
+    if (!plan) { aviso('No se pudo preparar el examen. No cuenta como intento.', 6000); return; }
+    // con PHP, el ejecutor se descarga antes de empezar: así se pueden corregir sus programas
+    const EW = raiz.EjecutorWeb;
+    if (x.motor === 'php' && EW && EW.precargaPHP) {
+      st.preparando = true; pinta();
+      const listo = await EW.precargaPHP().catch(() => false);
+      st.preparando = false;
+      if (st.nivel !== x || vista() !== 'examen') return;
+      if (!listo) { pinta(); aviso('No se pudo preparar PHP para corregir el examen. La primera vez hace falta conexión a internet. No cuenta como intento.', 7000); return; }
+    }
+    Object.assign(x, { nivel: plan.nivel, semilla, d: P.d });
+    const preguntas = plan.preguntas.map((q, k) => { const x = generaPregunta(q, k); if (x) x.k = k; return x; });   // k: su índice en el plan
+    if (preguntas.some(q => !q)) { pinta(); aviso('No se pudo preparar el examen completo. No cuenta como intento.', 6000); return; }
+    Object.assign(st, { fase: 'preguntas', preguntas, i: 0, resp: null, armado: [], res: null });
+    ls.set(EN_CURSO, { nivel: intentoNivel(), dueno: ctx.dueno ? ctx.dueno() : 'local', total: preguntas.length, inicio: Date.now() });
+    pinta(); window.scrollTo(0, 0); hablaSiToca();
+  }
   const actual = () => st.preguntas[st.i];
   function hablaSiToca() { const q = actual(); if (q && q.area === 'ingles' && q.e.audio && Voz.sale) Voz.decir(q.e.audio); }
 
   /* ── Corregir (solo al final) ── */
   function esCorrecta(q) {
     const v = q.resp; if (v === null || v === undefined) return false;
+    if (q.av) {
+      if (q.area === 'lectura') return v === q.p.correcta;
+      const r = NV.corrigeEscrituraAvanzada(P.d, intentoNivel(), q.k, v); return !!(r && r.ok);
+    }
     if (XE.es(q.area)) return XE.T[q.area].corrige(q);
-    if (q.area === 'escribe') return W.corrige(v, q.lang, q.tarea.pruebas, D).ok;
+    // con JavaScript y PHP la corrección es asíncrona (se ejecuta el programa)
+    if (q.area === 'escribe') return Promise.resolve(W.corrige(v, q.lang, q.tarea.pruebas, D)).then(r => !!(r && r.ok));
     if (q.area === 'codigo') {
       const r = q.r;
       if (r.tipo === 'completa') return D.compruebaCompleta(r, v).ok;
@@ -87,6 +147,7 @@ raiz.VistaExamen = function (ctx) {
     st.corrigiendo = false;
     st.preguntas.forEach((q, k) => { q.ok = !!oks[k]; });
     const bien = abandonado ? 0 : st.preguntas.filter(q => q.ok).length, total = st.preguntas.length;
+    if (st.nivel) { terminaNivel(abandonado, bien, total); return; }
     ls.set(EN_CURSO, null);
     const fallos = st.preguntas.filter(q => abandonado || !q.ok).map(q => ({ area: q.area, spec: q.spec }));
     const areas = st.preguntas.map(q => ({ area: q.area, ok: !abandonado && !!q.ok }));
@@ -95,12 +156,30 @@ raiz.VistaExamen = function (ctx) {
     trataPuntos(st.res, st.res.aprobado);
     if (!abandonado) { pinta(); window.scrollTo(0, 0); }
   }
+  /* El examen por lenguaje: el núcleo recibe un acierto o fallo por pregunta, en el orden del plan.
+     Sin multa: un fallo deja el nivel como estaba y abre el repaso de lo fallado. */
+  function terminaNivel(abandonado, bien, total) {
+    const x = st.nivel; ls.set(EN_CURSO, null);
+    let r = null;
+    if (P.d === x.d) try { r = NV.registraExamen(P.d, intentoNivel(), st.preguntas.map(q => !abandonado && !!q.ok)); } catch (e) { r = null; }
+    if (r) P.cambio();
+    else if (!abandonado) aviso('No se pudo anotar el examen: tu progreso cambió mientras lo hacías. No cuenta como intento.', 6000);
+    st.res = r ? Object.assign({}, r, { bien, total }) : null;
+    st.fase = r && !abandonado ? 'resultado' : 'intro';
+    if (r && r.aprobado) {
+      const e = NV.estado(P.d, x.id);
+      U.celebra(0, `${r.puntos > 0 ? `+${U.miles(r.puntos)} puntos en ${x.nombre}. ` : ''}Lo demostraste sin ayuda.`,
+        { figura: U.marcaLang(x.motor, 'grande'), etiqueta: `Nivel nuevo en ${x.nombre}`, titulo: `Nivel ${r.nivel} · ${e ? e.nombre : ''}` });
+    }
+    if (!abandonado) { pinta(); window.scrollTo(0, 0); }
+  }
   /* Llamada por la app al cambiar de pantalla: salir a mitad es abandonar */
   function salir() {
-    if (st.fase === 'resultado' || st.fase === 'repaso' || st.fase === 'proyecto') { st.fase = 'intro'; return; }
-    if (st.fase !== 'preguntas' || st.corrigiendo) return;   // mientras se corrige, el examen ya está entregado
-    Voz.callar(); terminar(true);
-    aviso('Saliste del examen: cuenta como suspendido y resta puntos. Repasa y vuelve a intentarlo.', 5500);
+    const nivel = st.nivel;
+    if (st.fase === 'resultado' || st.fase === 'repaso' || st.fase === 'proyecto') { st.fase = 'intro'; st.nivel = null; return; }
+    if (st.fase !== 'preguntas' || st.corrigiendo) { if (!st.corrigiendo) st.nivel = null; return; }   // mientras se corrige, el examen ya está entregado
+    Voz.callar(); terminar(true); st.nivel = null;
+    aviso(nivel ? 'Saliste del examen: cuenta como no aprobado. Repasa lo que fallaste y vuelve a intentarlo.' : 'Saliste del examen: cuenta como suspendido y resta puntos. Repasa y vuelve a intentarlo.', 5500);
   }
 
   /* ── Pintar una pregunta ── */
@@ -175,18 +254,32 @@ raiz.VistaExamen = function (ctx) {
     if (e.tipo === 'profesional') return [h('h2', null, '¿Cómo lo dice un profesional?'), h('p', { class: 'situacion' }, e.situacion), opciones(e.opciones)];
     return [h('h2', null, 'Dilo en inglés profesional'), h('p', { class: 'situacion' }, e.situacion), h('p', { class: 'es-grande' }, '«' + e.es + '»'), opciones(e.opciones, false, null, ing)];
   }
+  /* Niveles 6 a 13: leer código (con o sin programa) y escribir o reparar uno en la hoja */
+  function cuerpoAvanzado(q) {
+    if (q.area === 'lectura') {
+      const p = q.p;
+      return [h('h2', null, p.pregunta ? 'Lee y elige' : '¿Qué muestra este programa?'), p.pregunta ? h('p', { class: 'enunciado' }, p.pregunta) : null,
+        entradas(p), p.codigo ? bloqueCodigo(p.codigo, q.lang) : null, opciones(p.opciones)];
+    }
+    const inicio = q.a.inicio || '';
+    const hoja = U.hojaPapel({ id: 'ex-hoja', etiqueta: `Tu programa en ${NL[q.lang]}`, valor: st.resp !== null ? st.resp : inicio, filas: 12, lang: q.lang,
+      alCambiar: v => { st.resp = v.trim() ? v : null; const b = $('#ex-siguiente'); if (b) b.disabled = !st.resp; },
+      alComprobar: () => { if (st.resp) { if (st.fase === 'repaso') corrigeRepaso(); else siguiente(); } } });
+    return [h('h2', null, inicio ? 'Repara o completa el programa' : `Escríbelo en ${NL[q.lang]}`), h('p', { class: 'enunciado' }, q.a.enunciado),
+      h('p', { class: 'tenue', style: 'font-size:13px' }, (inicio ? 'El programa ya está en la hoja: cámbialo para que cumpla el enunciado. ' : 'Hoja en blanco: sin autocompletar ni pistas. ') + 'Se comprobará con varios datos.' + (q.lang === 'cpp' ? ' En C++ basta con lo de dentro de main (y las funciones arriba).' : '')), hoja];
+  }
   const NOMBRE_AREA = { codigo: 'Código', ingles: 'Inglés', habla: 'Habla de programador', escribe: 'Escribir código', lectura: 'Leer código', 'escribe-av': 'Escribir código', web: 'Desarrollo web', test: 'Conocimientos', algoritmo: 'Algoritmos' };
-  const cuerpoDe = q => XE.es(q.area) ? XE.T[q.area].cuerpo(q) : (q.area === 'escribe' ? cuerpoEscribe(q) : q.area === 'codigo' ? cuerpoCodigo(q.r) : q.area === 'habla' ? cuerpoHabla(q.e) : cuerpoIngles(q.e));
-  const insigniaLang = q => q.lang && XE.es(q.area) ? h('span', { class: 'insignia ai' }, NL[q.lang] || q.lang) : q.r && XE.es(q.area) ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : (q.area === 'codigo' ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : q.area === 'escribe' ? h('span', { class: 'insignia ai' }, NL[q.lang]) : null);
+  const cuerpoDe = q => q.av ? cuerpoAvanzado(q) : XE.es(q.area) ? XE.T[q.area].cuerpo(q) : (q.area === 'escribe' ? cuerpoEscribe(q) : q.area === 'codigo' ? cuerpoCodigo(q.r) : q.area === 'habla' ? cuerpoHabla(q.e) : cuerpoIngles(q.e));
+  const insigniaLang = q => q.av ? h('span', { class: 'insignia ai' }, NL[q.lang] || q.lang) : q.lang && XE.es(q.area) ? h('span', { class: 'insignia ai' }, NL[q.lang] || q.lang) : q.r && XE.es(q.area) ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : (q.area === 'codigo' ? h('span', { class: 'insignia ai' }, NL[q.r.lang]) : q.area === 'escribe' ? h('span', { class: 'insignia ai' }, NL[q.lang]) : null);
   function vistaPregunta() {
     const q = actual(), n = st.preguntas.length, R = N.RANGOS[st.k];
     const partes = cuerpoDe(q);
     const ultima = st.i + 1 === n;
     return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Examen'),
       h('div', { class: 'tarjeta examen-cab' },
-        h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Examen para «${R.n}»`), h('span', { class: 'insignia num' }, `Pregunta ${st.i + 1} de ${n}`)),
+        h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, st.nivel ? `Examen de ${st.nivel.nombre} · nivel ${st.nivel.nivel}` : `Examen para «${R.n}»`), h('span', { class: 'insignia num' }, `Pregunta ${st.i + 1} de ${n}`)),
         h('div', { class: 'barra', role: 'progressbar', 'aria-label': 'Avance del examen', 'aria-valuemin': '0', 'aria-valuemax': String(n), 'aria-valuenow': String(st.i) }, h('i', { style: `width:${Math.round(st.i / n * 100)}%` })),
-        h('p', { class: 'tenue', style: 'font-size:13px' }, 'Sin ayuda: no verás si aciertas hasta el final. Si sales de esta pantalla, el examen cuenta como suspendido.')),
+        h('p', { class: 'tenue', style: 'font-size:13px' }, `Sin ayuda: no verás si aciertas hasta el final. Si sales de esta pantalla, el examen cuenta como ${st.nivel ? 'no aprobado' : 'suspendido'}.`)),
       h('article', { class: 'tarjeta reto pregunta' + (st.pintada !== q ? ' entra' : '') },
         h('div', { class: 'reto-cab' }, h('span', { class: 'etiqueta' }, NOMBRE_AREA[q.area]), insigniaLang(q)),
         ...partes,
@@ -195,6 +288,11 @@ raiz.VistaExamen = function (ctx) {
 
   /* ── Resultado ── */
   function correctaTexto(q) {
+    if (q.av) {
+      if (q.area !== 'lectura') return 'Alguna de las pruebas no pasó. En el repaso vuelves a escribirlo y ves qué datos fallan.';
+      const ok = q.p.opciones[q.p.correcta], ex = q.p.explica && q.p.explica !== ok ? '\n' + q.p.explica : '';
+      return 'Era: ' + (ok === '' ? '(no muestra nada)' : ok) + ex;
+    }
     if (XE.es(q.area)) return XE.T[q.area].solucion(q);
     if (q.area === 'escribe') return `Una solución en ${NL[q.lang]} (hay muchas formas correctas):\n${q.tarea.sol[q.lang]}`;
     if (q.area === 'codigo') {
@@ -211,6 +309,7 @@ raiz.VistaExamen = function (ctx) {
     return 'Era: ' + e.opciones[e.correcta] + (e.en && e.tipo !== 'palabra' && e.tipo !== 'escucha' ? ` (${e.en})` : '');
   }
   function queEra(q) {
+    if (q.av) return `${NOMBRE_AREA[q.area]} · ${NL[q.lang] || q.lang} · nivel ${q.spec.nivel}`;
     if (XE.es(q.area)) return XE.T[q.area].que(q);
     if (q.area === 'escribe') return `Escríbelo tú · ${NL[q.lang]} · ${D.temas.find(t => t.id === q.tarea.tema).titulo}`;
     if (q.area === 'codigo') return `${D.NOMBRE_TIPO[q.r.tipo]} · ${NL[q.r.lang]} · ${D.temas.find(t => t.id === q.r.tema).titulo}`;
@@ -337,6 +436,7 @@ raiz.VistaExamen = function (ctx) {
   function empiezaRepaso() { if (vista() !== 'examen') ir('examen'); if (preparaRepaso()) { pinta(); window.scrollTo(0, 0); hablaSiToca(); } else pinta(); }
   async function corrigeRepaso() {
     if (st.corrigiendoRepaso || st.corregida) return;   // un solo envío (clic y teclado a la vez no corrigen dos veces)
+    if (st.nivel) { corrigeRepasoNivel(); return; }
     const q = actual(), cabeza = P.d.examenes.repaso[0]; if (!q) return;
     st.corrigiendoRepaso = true; q.resp = st.resp;
     try { q.ok = !!(await Promise.resolve().then(() => esCorrecta(q)).catch(() => false)); } finally { st.corrigiendoRepaso = false; }
@@ -359,6 +459,110 @@ raiz.VistaExamen = function (ctx) {
           : h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'ex-siguiente', disabled: st.resp === null ? true : null, onclick: corrigeRepaso }, 'Comprobar'))));
   }
 
+  /* ── El examen por lenguaje: portada, resultado y repaso (N.niveles) ── */
+  const fechaLarga = dia => { try { return new Date(dia + 'T12:00:00').toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { return dia; } };
+  const pendientesNivel = () => { const r = st.nivel && ((P.d.niveles || {}).rutas || {})[st.nivel.id]; return (r && r.repaso && r.repaso.pendientes) || []; };
+  function vistaIntroNivel() {
+    const x = st.nivel, e = NV.estado(P.d, x.id), q = e && e.requisitos;
+    const volver = h('div', null, h('button', { type: 'button', class: 'btn plano', onclick: () => ir('perfil') }, '← Tu perfil'));
+    if (!q) return h('div', { class: 'columna' }, volver, h('section', { class: 'tarjeta' }, h('h1', null, `Examen de ${x.nombre}`),
+      h('p', { class: 'tenue' }, e && !e.siguiente ? `Llegaste al nivel más alto de ${x.nombre}.` : `No hay ningún examen de ${x.nombre} pendiente por ahora.`)));
+    const n = e.siguiente.nivel, avanzado = n > 5;
+    const estado = e.examenDisponible
+      ? h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', id: 'ex-empezar', onclick: empiezaNivel }, 'Empezar el examen'), h('button', { class: 'btn', onclick: () => ir('perfil') }, 'Ahora no'))
+      : q.repaso ? h('div', { class: 'pila' }, h('p', { class: 'insignia mal', style: 'white-space:normal' }, `Antes de repetirlo, repasa ${q.repaso === 1 ? 'la pregunta que fallaste' : `las ${q.repaso} preguntas que fallaste`}.`),
+          h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'ex-repasar', onclick: () => empiezaRepasoNivel() }, 'Repasar lo que fallé')))
+      : h('div', { class: 'pila' }, h('p', { class: 'insignia kihada', style: 'white-space:normal' }, 'El examen se abre cuando tengas todo lo demás del nivel: los temas, la entrega, Inglés y Habla.'),
+          h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('perfil') }, 'Ver lo que falta')));
+    return h('div', { class: 'columna' }, volver,
+      h('section', { class: 'tarjeta examen-intro' },
+        h('div', { class: 'cabeza-rango' }, U.marcaLang(x.motor, 'grande'), h('div', { class: 'pila', style: 'gap:2px' },
+          h('span', { class: 'etiqueta' }, `Examen de ${x.nombre} · para subir al nivel ${n}`), h('h1', null, `Nivel ${n} · ${e.siguiente.nombre}`), h('span', { class: 'tenue' }, e.siguiente.descripcion))),
+        h('ul', { class: 'lista' },
+          h('li', null, h('b', null, 'Preguntas mezcladas: '), avanzado ? `leer y escribir código en ${x.nombre} (de este nivel y del anterior), inglés y habla de programador.` : `código en ${x.nombre} (leer y escribir), inglés y habla de programador.`),
+          h('li', null, h('b', null, 'Escribir de verdad: '), avanzado ? 'programas que escribes o reparas en la hoja, sin autocompletar ni pistas.' : 'programas desde cero, sin autocompletar ni pistas: como en papel.'),
+          h('li', null, h('b', null, 'Para aprobar, todas bien. '), 'Un solo fallo y el nivel no sube todavía.'),
+          h('li', null, h('b', null, 'Sin ninguna ayuda: '), 'no sabrás si aciertas hasta el final.'),
+          h('li', null, h('b', null, 'Sin salir: '), 'si cambias de pantalla o cierras la app, cuenta como no aprobado.'),
+          h('li', null, h('b', null, 'Si fallas, no pierdes puntos: '), `repasas lo que fallaste y lo repites con otras preguntas. Aprobar da +${U.miles(NV.PUNTOS.examen)} puntos en ${x.nombre}.`)),
+        estado));
+  }
+  function vistaResultadoNivel() {
+    const r = st.res, x = st.nivel, nota = Math.round(r.bien / r.total * 100), fallos = st.preguntas.filter(q => !q.ok);
+    const e = NV.estado(P.d, x.id);
+    return h('div', { class: 'columna' },
+      h('section', { class: 'tarjeta resultado-examen ' + (r.aprobado ? 'aprobado' : 'suspendido'), role: 'status' },
+        h('span', { class: 'etiqueta' }, `Examen de ${x.nombre} · nivel ${x.nivel}`),
+        h('h1', null, r.aprobado ? `Aprobado: nivel ${r.nivel} en ${x.nombre}` : 'Suspendido'),
+        h('p', { class: 'nota-examen num' }, `${nota} %`, h('small', null, ` · ${r.bien} de ${r.total} bien · hacía falta acertarlas todas`)),
+        r.aprobado ? h('p', null, `${r.puntos > 0 ? `+${U.miles(r.puntos)} puntos en ${x.nombre}. ` : ''}Ya eres ${e ? e.nombre : ''}.${e && e.siguiente ? ` Mira en tu perfil lo que pide el nivel ${e.siguiente.nivel}.` : ''}`)
+          : h('p', null, `Tu nivel no cambia y no pierdes puntos. Repasa ${fallos.length === 1 ? 'la pregunta que fallaste' : `las ${fallos.length} preguntas que fallaste`}; después podrás repetirlo, con otras preguntas.`),
+        h('div', { class: 'fila' }, r.aprobado ? h('button', { class: 'btn primario', onclick: () => ir('perfil') }, 'Ver tu perfil')
+          : h('button', { class: 'btn primario', id: 'ex-repasar', onclick: () => empiezaRepasoNivel() }, 'Repasar lo que fallé'))),
+      fallos.length ? h('section', { class: 'tarjeta' }, h('h2', null, `Lo que fallaste (${fallos.length})`),
+        h('ol', { class: 'repaso-examen' }, ...fallos.map(q => h('li', null, h('b', null, queEra(q)), h('span', { class: 'tenue', style: 'white-space:pre-wrap' }, correctaTexto(q)))))) : null);
+  }
+  /* El repaso: cada pregunta fallada, con su corrección. Las de leer código de los niveles 6 a 13 que se fallan
+     quedan bloqueadas hasta el día siguiente, y ese día sale otra parecida (lo decide el núcleo). */
+  function preparaRepasoNivel(desde) {
+    const x = st.nivel, rp = (((P.d.niveles || {}).rutas || {})[x.id] || {}).repaso;
+    if (!rp || !rp.pendientes.length) { st.fase = 'intro'; return false; }
+    Object.assign(x, { nivel: rp.nivel, semilla: rp.semilla, d: P.d });
+    const orden = desde === null || desde === undefined ? rp.pendientes.slice() : [...rp.pendientes.filter(i => i > desde), ...rp.pendientes.filter(i => i <= desde)];
+    let elegida = null;
+    for (const idx of orden) {
+      let a = null; try { a = NV.repaso(P.d, x.id, idx); } catch (e) { a = null; }
+      const q = a && generaPregunta(a, idx); if (!q) continue;
+      q.k = idx; q.bloqueadaHasta = a.bloqueadaHasta || null;
+      if (!q.bloqueadaHasta) { elegida = q; break; }
+      if (!elegida) elegida = q;
+    }
+    if (!elegida) { st.fase = 'intro'; return false; }
+    Object.assign(st, { fase: 'repaso', preguntas: [elegida], i: 0, resp: null, armado: [], corregida: null });
+    return true;
+  }
+  function empiezaRepasoNivel(desde) {
+    if (preparaRepasoNivel(desde === undefined ? null : desde)) { pinta(); window.scrollTo(0, 0); hablaSiToca(); }
+    else { pinta(); aviso('No queda nada que repasar en este examen.'); }
+  }
+  async function corrigeRepasoNivel() {
+    const q = actual(), x = st.nivel; if (!q || q.bloqueadaHasta) return;
+    st.corrigiendoRepaso = true; q.resp = st.resp;
+    let ok = false;
+    try {
+      if (q.av && q.area === 'lectura') {
+        // el núcleo comprueba la opción con la pregunta que se mostró y anota el fallo (bloquea hasta mañana)
+        let r = null; try { r = NV.repaso(P.d, x.id, q.k, { opcion: q.resp, spec: q.spec }); } catch (e) { r = null; }
+        if (!r || typeof r.resuelto !== 'boolean') { aviso('Esa pregunta cambió. Vuelvo a cargar el repaso.'); st.corrigiendoRepaso = false; empiezaRepasoNivel(); return; }
+        ok = r.resuelto; P.cambio();
+      } else {
+        ok = !!(await Promise.resolve().then(() => esCorrecta(q)).catch(() => false));
+        if (actual() !== q || P.d !== x.d) return;   // cambió la pantalla o la cuenta mientras se corregía
+        if (ok) { NV.repaso(P.d, x.id, q.k, true); P.cambio(); }
+      }
+    } finally { st.corrigiendoRepaso = false; }
+    q.ok = ok; st.corregida = { ok }; pinta();
+  }
+  function vistaRepasoNivel() {
+    const q = actual(), x = st.nivel, c = st.corregida, quedan = pendientesNivel().length;
+    const partes = cuerpoDe(q), bloqueada = q.bloqueadaHasta && !c;
+    const otra = quedan > (c && c.ok ? 0 : 1);
+    const sigue = () => { if (pendientesNivel().length) empiezaRepasoNivel(q.k); else { st.fase = 'intro'; pinta(); window.scrollTo(0, 0); const e = NV.estado(P.d, x.id); aviso(e && e.examenDisponible ? '¡Repaso hecho! Ya puedes repetir el examen.' : 'Repaso hecho. Completa lo que falte del nivel y repite el examen.', 5000); } };
+    return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Repaso del examen'),
+      h('div', { class: 'tarjeta examen-cab' }, h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Repaso del examen de ${x.nombre} · nivel ${x.nivel}`), h('span', { class: 'insignia num' }, `Quedan ${quedan}`)),
+        h('p', { class: 'tenue', style: 'font-size:13px' }, 'Lo que fallaste en el examen. Aquí sí ves la corrección: acierta cada una para quitarla del repaso.')),
+      h('article', { class: 'tarjeta reto pregunta' + (st.pintada !== q ? ' entra' : '') },
+        h('div', { class: 'reto-cab' }, h('span', { class: 'etiqueta' }, NOMBRE_AREA[q.area]), insigniaLang(q)),
+        ...(c || bloqueada ? [h('div', { class: 'tapa-pregunta', inert: true }, ...partes)] : partes),
+        bloqueada ? h('div', { class: 'respuesta no', role: 'status' }, h('h3', null, 'Esta vuelve mañana'),
+            h('p', null, `Ya la fallaste hoy. El ${fechaLarga(q.bloqueadaHasta)} te sale otra parecida para quitarla del repaso.`),
+            h('div', { class: 'fila' }, otra ? h('button', { class: 'btn primario', id: 'ex-siguiente', onclick: sigue }, 'Siguiente') : h('button', { class: 'btn primario', id: 'ex-siguiente', onclick: () => ir('perfil') }, 'Volver a tu perfil')))
+        : c ? h('div', { class: 'respuesta ' + (q.ok ? 'si' : 'no'), role: 'status' }, h('h3', null, q.ok ? 'Correcto: quitada del repaso' : 'No era esa: se queda en el repaso'),
+            h('p', { style: 'white-space:pre-wrap' }, correctaTexto(q)), q.area === 'codigo' && q.r.explica ? h('p', { class: 'tenue' }, q.r.explica) : null,
+            h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'ex-siguiente', onclick: sigue }, quedan ? 'Siguiente' : 'Terminar el repaso')))
+        : h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'ex-siguiente', disabled: st.resp === null ? true : null, onclick: corrigeRepaso }, 'Comprobar'))));
+  }
+
   function pinta() {
     const el = $('#v-examen'); if (!el) return;
     const foco = document.activeElement && document.activeElement.id;
@@ -366,8 +570,9 @@ raiz.VistaExamen = function (ctx) {
     if (st.corrigiendo) el.append(h('div', { class: 'columna' }, h('section', { class: 'tarjeta', role: 'status' }, h('h1', null, 'Corrigiendo…'), h('p', { class: 'tenue' }, 'Se ejecuta cada respuesta con sus pruebas. No cierres la app.'))));
     else if (st.preparando) el.append(h('div', { class: 'columna' }, h('section', { class: 'tarjeta', role: 'status' }, h('h1', null, 'Preparando el examen…'), h('p', { class: 'tenue' }, 'Cargando lo necesario para ejecutar tus respuestas (la primera vez puede tardar).'))));
     else if (st.fase === 'preguntas' && actual()) { el.append(vistaPregunta()); st.pintada = actual(); }
-    else if (st.fase === 'resultado' && st.res) el.append(vistaResultado());
-    else if (st.fase === 'repaso' && actual()) { el.append(vistaRepaso()); st.pintada = actual(); }
+    else if (st.fase === 'resultado' && st.res) el.append(st.nivel ? vistaResultadoNivel() : vistaResultado());
+    else if (st.fase === 'repaso' && actual()) { el.append(st.nivel ? vistaRepasoNivel() : vistaRepaso()); st.pintada = actual(); }
+    else if (st.nivel) { st.fase = 'intro'; el.append(vistaIntroNivel()); }
     else if (st.fase === 'proyecto' && W.proyectoDe(st.k)) el.append(vistaProyecto());
     else { st.fase = 'intro'; el.append(vistaIntro()); }
     if (foco && document.getElementById(foco) && el.contains(document.getElementById(foco))) document.getElementById(foco).focus({ preventScroll: true });
@@ -376,11 +581,11 @@ raiz.VistaExamen = function (ctx) {
   document.addEventListener('keydown', ev => {
     if (vista() !== 'examen' || (st.fase !== 'preguntas' && !(st.fase === 'repaso' && !st.corregida)) || ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('.capa')) return;
     if (ev.target.closest && ev.target.closest('input, textarea, select')) return;
-    const q = actual(); if (!q || q.area === 'escribe' || q.area === 'escribe-av' || q.area === 'web' || q.area === 'algoritmo') return; const ops = XE.es(q.area) ? (XE.T[q.area].opciones ? XE.T[q.area].opciones(q) : null) : q.area === 'codigo' ? (!['error', 'ordenar', 'completa'].includes(q.r.tipo) ? q.r.opciones : null) : q.e.opciones;
+    const q = actual(); if (!q || q.area === 'escribe' || q.area === 'escribe-av' || q.area === 'web' || q.area === 'algoritmo') return; const ops = q.av ? (q.area === 'lectura' && !q.bloqueadaHasta ? q.p.opciones : null) : XE.es(q.area) ? (XE.T[q.area].opciones ? XE.T[q.area].opciones(q) : null) : q.area === 'codigo' ? (!['error', 'ordenar', 'completa'].includes(q.r.tipo) ? q.r.opciones : null) : q.e.opciones;
     if (ops && /^[1-4]$/.test(ev.key) && +ev.key <= ops.length) { ev.preventDefault(); st.resp = +ev.key - 1; pinta(); }
     else if (ev.key === 'Enter' && st.resp !== null && !(ev.target.closest && ev.target.closest('button'))) { ev.preventDefault(); if (st.fase === 'repaso') corrigeRepaso(); else siguiente(); }
   });
 
-  return { pinta, salir, revisaAbandono, empiezaRepaso, abreProyecto, enCurso: () => st.fase === 'preguntas', estado: st };
+  return { pinta, salir, revisaAbandono, empiezaRepaso, abreProyecto, abreNivel, enCurso: () => st.fase === 'preguntas', estado: st };
 };
 })(window);
