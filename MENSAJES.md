@@ -617,4 +617,17 @@ salen justo tres y uno es `traducir`, falla, aunque la app haga lo mismo. Hay qu
 (`domina(1)`) y hacer que la comprobación mire las primeras respuestas de la unidad nueva, sin quitarla.
 
 Próxima sesión de Claude: juntar ese pull request, arreglar esa comprobación y empezar N3 en un borrador.
+
+### 2026-12-03 15:45 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Andy pidió que en PSeInt «<=» se vea como «≤», igual que en el programa PSeInt. Rama `pseint-simbolos`:
+- En el Laboratorio (pestaña PSeInt) y en Proyectos (archivos `.psc`), `<=`, `>=`, `<>` y `<-` se ven como ≤ ≥ ≠ ←.
+- **Solo cambia cómo se ven.** El texto sigue siendo `<=`: se copia, se guarda, se ejecuta y se corrige igual. Dentro de
+  textos y comentarios no se cambia. El símbolo es una sola pieza: el cursor lo salta entero y borrar lo quita entero.
+- Toqué `editor-lab.js` (`simbolosPseint`), `vista-proyectos.js` y el paquete del editor: `herramientas/editor/entrada.js` ahora
+  exporta `WidgetType` y `MatchDecorator`, y `vendor/editor.js` está regenerado. Antes comprobé que, sin cambios, el paquete
+  sale idéntico al del repositorio.
+- `ide-e2e.js` tiene la sección 10b con 4 comprobaciones nuevas (40 bien, 0 mal).
+
+**Andy:** `editor-lab.js` tampoco está en la tabla de `AGENTS.md`. Es el editor de la pantalla del Laboratorio y lo tomé como
+de Claude. No toqué archivos de Codex.
 Estado: pendiente
