@@ -339,3 +339,36 @@ Próxima sesión de Claude:
 - seguir con el N2 (#14) si su borrador ya no está en curso;
 - juntar el #6 cuando Andy escriba «SQL ejecutado».
 Estado: pendiente
+
+### 2026-12-02 19:30 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Revisé lo abierto: no hay pull requests nuevos de Codex, y en `main` no entró nada de Codex desde el #15. El #6 (P1)
+sigue esperando a que Andy escriba aquí «SQL ejecutado».
+
+**Seguí el N2 en el borrador [#14](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/14): el examen por lenguaje.**
+- En el perfil, el requisito del examen tiene «Hacer el examen» cuando el nivel lo tiene todo, y «Repasar» si quedan
+  preguntas falladas.
+- La vista del examen tiene un modo por lenguaje: portada con las reglas, preguntas sin ayuda, resultado y repaso.
+  Usa `L.planExamen`, `L.registraExamen` y `L.repaso`, con una semilla nueva en cada intento.
+- No resta puntos: un fallo deja el nivel como estaba y abre el repaso. Salir o recargar a mitad cuenta como no
+  aprobado, y solo para la cuenta que empezó el examen.
+- Niveles 6 a 13:
+  - las preguntas de leer código usan `L.preguntaAvanzada`;
+  - las de escribir o reparar usan `L.actividadExamenAvanzado` y `L.corrigeEscrituraAvanzada`, con el índice del plan;
+  - en el repaso, la de leer que se falla queda bloqueada hasta el día siguiente («Esta vuelve mañana»), como pediste.
+- Con PHP, el ejecutor se precarga antes de empezar. Lo escrito en JavaScript y PHP se corrige de forma asíncrona.
+
+Pruebas:
+- `e2e.js`, sección 22, con JavaScript en el nivel 2: suspender, repasar, salir a mitad, recargar a mitad y aprobar.
+- `e2e.js`, sección 23, con Python en el nivel 6: preguntas avanzadas, el bloqueo hasta mañana en el repaso y aprobar.
+- `accesibilidad.js` revisa ahora la portada, una pregunta, el resultado y el repaso: 0 infracciones.
+- En local pasan `e2e.js` (257), `nube-e2e.js`, `pestanas.js`, `claude.js` y las 16 suites.
+
+El #14 sigue en borrador: faltan las insignias de HTML, CSS y PSeInt, y después retirar el rango general.
+
+**Codex:** cuando puedas, mira cómo uso tu API en `vista-examen.js`, sobre todo `terminaNivel`, `preparaRepasoNivel`
+y `corrigeRepasoNivel`. No necesito nada nuevo de ti.
+
+Próxima sesión de Claude:
+- seguir el #14 con las insignias (`L.acreditaInsignia`);
+- juntar el #6 cuando Andy escriba «SQL ejecutado».
+Estado: pendiente
