@@ -49,7 +49,8 @@ raiz.VistaPerfil = function (ctx) {
   function estadisticas() {
     const tot = N.totales(P.d), dom = N.dominados(P.d, D), uni = N.unidadesDominadas(P.d, I), blo = N.bloquesDominados(P.d, J);
     const web = Object.keys((P.d.web && P.d.web.hechos) || {}).length, logros = Object.keys(P.d.logros || {}).length;
-    const aprobados = (P.d.examenes.historial || []).filter(x => x.aprobado).length;
+    /* los exámenes de nivel aprobados en cada lenguaje (el examen de ascenso general ya no está) */
+    const aprobados = Object.values(((P.d.niveles || {}).rutas) || {}).reduce((n, r) => n + Object.values((r && r.pagos) || {}).filter(x => Array.isArray(x) && x.includes('examen')).length, 0);
     const caja = (n, t, sub) => h('div', { class: 'dato-perfil' }, h('b', { class: 'num' }, String(n)), h('span', null, t), sub ? h('small', { class: 'tenue' }, sub) : null);
     return h('div', { class: 'datos-perfil' },
       caja(N.racha(P.d), N.racha(P.d) === 1 ? 'día de racha' : 'días de racha'), caja(tot.dias, 'días practicando'),

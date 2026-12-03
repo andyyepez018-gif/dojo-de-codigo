@@ -242,14 +242,11 @@ function pintaRango() {
       h('span', { class: 'insignia kihada num', title: 'Días seguidos practicando (5 retos, 5 ejercicios de inglés o 10 min de foco)' }, `${r} ${r === 1 ? 'día' : 'días'}`));
   }
 }
-/* Después de cualquier respuesta: guardar, repintar la cabecera y vibrar. El aviso de «subir de rango» solo queda para
-   el examen de ascenso general, que se retira aparte. */
+/* Después de cualquier respuesta: guardar, repintar la cabecera y vibrar. Los niveles se celebran en su examen
+   por lenguaje (vista-examen.js); el rango general ya no se anuncia. */
 function trataPuntos(res, ok) {
   U.vibra(ok ? 18 : [40, 50, 40], P.d.ajustes.vibrar);
   P.cambio(); pintaRango(); tic();
-  const c = res && res.cambio; if (!c || c.tipo !== 'sube') return;
-  const R = N.RANGOS[c.i], sig = N.RANGOS[c.i + 1];
-  U.celebra(c.i, `Examen aprobado. ${R.lema} ${sig ? `El examen de «${sig.n}» se abre con ${U.miles(sig.min)} puntos.` : 'Llegaste al rango más alto del Dojo.'}`, { figura: U.emblema(c.i, 92, R.n), etiqueta: `Nuevo rango · ${c.i + 1} de ${N.RANGOS.length}`, titulo: R.n });
 }
 /* Los puntos generales ya no se muestran: lo que cuenta es el avance de cada lenguaje (en el perfil) */
 function chipPuntos() { return null; }
@@ -354,7 +351,7 @@ function mostrar(v, forzar) {
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : v === 'insignia' ? 'Insignia' : v === 'ficha' ? VF.titulo() : 'Examen de ascenso');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : v === 'insignia' ? 'Insignia' : v === 'ficha' ? VF.titulo() : 'Exámenes');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -498,9 +495,7 @@ function empiezaFoco(minutos) {
   if (sesion) terminaSesion(false);
   foco = { inicio: Date.now(), minutos: minutos || P.d.ajustes.foco }; ls.set('foco', foco); pintaBandas();
   if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
-  const ex = N.estadoExamen(P.d);
-  if (minutos >= 60 && ex && ex.puntosOk && !ex.proyectoHecho && N.rangoActual(P.d).i === P.d.rangoMax) { aviso('Una hora da para avanzar tu proyecto del rango.', 4000); VE.abreProyecto(); }
-  else abrirTema(temaActual().id);
+  abrirTema(temaActual().id);
 }
 function terminaFoco(completo) {
   if (!foco) return;
@@ -573,14 +568,27 @@ function botonTutor(texto, hacerPrompt) {
 
 /* ───────────── HOY ───────────── */
 const PINTA = {};
+/* El examen de ascenso general ya no está en las pantallas: los exámenes son por lenguaje, desde el perfil.
+   N.siguientePaso todavía puede proponer ese examen, su proyecto, su repaso o lo que le falta. Entonces se pide el
+   paso a un progreso sin examen general pendiente (una copia, que no se guarda), y lo siguiente es lo de siempre. */
+const PASOS_EXAMEN_GENERAL = ['proyecto', 'repaso-examen', 'requisito', 'examen'];
+function pasoDeHoy() {
+  const estado = { foco: !!foco, sinExamenGeneral: true };
+  let paso = N.siguientePaso(P.d, D, estado, I);
+  if (PASOS_EXAMEN_GENERAL.includes(paso.id)) {
+    const copia = Object.assign({}, P.d, { rangoMax: N.RANGOS.length - 1 });
+    try { paso = N.siguientePaso(copia, D, estado, I); } catch (e) { paso = null; }
+    if (!paso || PASOS_EXAMEN_GENERAL.includes(paso.id)) paso = { id: 'niveles', titulo: 'Mira qué te falta para tu siguiente nivel', texto: 'Cada lenguaje tiene sus temas, su entrega y su examen. En tu perfil ves lo que falta y lo abres desde ahí.', accion: 'perfil', boton: 'Ver qué te falta' };
+  }
+  return paso;
+}
 let retoDirigido = null;
 function accionPaso(p) {
   if (p.accion === 'retos') { nuevoReto(); ir('retos'); }
   else if (p.accion === 'repaso') { P.d.ajustes.tema = 'repaso'; P.cambio(); nuevoReto(); ir('retos'); }
   else if (p.accion === 'ejercicio') { const t = temaActual(); const ej = t.ejercicios.find(e => !N.ejercicioHecho(P.d, e.id)) || t.ejercicios[0]; abrirLab({ ejercicio: ej.id }); }
   else if (p.accion === 'ingles') VI.practicar();
-  else if (p.accion === 'examen') { if (p.id === 'proyecto') VE.abreProyecto(); else if (N.estadoExamen(P.d) && N.estadoExamen(P.d).repaso) VE.empiezaRepaso(); else ir('examen'); }
-  else if (p.accion === 'requisito') practicaRequisito(p.req);
+  else if (p.accion === 'perfil') ir('perfil');
   else if (p.accion === 'foco') empiezaFoco();
   else if (p.accion === 'tema') abrirTema(temaActual().id);
   else abrirLab({});
@@ -964,7 +972,7 @@ PINTA.hoy = function () {
     foco ? h('button', { class: 'btn primario grande', onclick: () => abrirTema(t.id) }, 'Abrir la lección')
       : sesion ? h('button', { class: 'btn primario grande', onclick: () => ir('retos') }, 'Seguir practicando')
       : h('div', { class: 'pila' }, h('div', { class: 'tiempos' }, boton('corta', '5 minutos', 'Retos y repasos'), boton('media', '20 minutos', 'Retos, inglés y habla'), boton('larga', '1 hora', 'Lección, laboratorio o proyecto'))));
-  const paso = N.siguientePaso(P.d, D, { foco: !!foco }, I);
+  const paso = pasoDeHoy();
   const siguiente = h('section', { class: 'tarjeta siguiente', 'aria-labelledby': 'sig-t' },
     h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, 'Siguiente paso'), h('span', { class: 'insignia ai' }, `Tema ${D.temas.indexOf(t) + 1}: ${t.titulo}`)),
     h('h2', { id: 'sig-t' }, paso.titulo), h('p', { class: 'tenue' }, paso.texto),
@@ -2090,22 +2098,7 @@ function tarjetaPrivacidad() {
 }
 
 /* ───────────── INGLÉS (vista-ingles.js) ───────────── */
-const VE = window.VistaExamen({ P, N, D, I, J, W, U, Voz, ir, aviso, trataPuntos, chipPuntos, practica: x => practicaRequisito(x), vista: () => vista, dueno: () => duenoEntrega() });
-/* Ir a practicar justo lo que falta dominar para el examen (un tema, una unidad o un bloque) */
-function practicaRequisito(x) {
-  if (!x) return;
-  if (x.area === 'codigo') {
-    const e = N.estadoTema(P.d, D, x.id), t = D.temas.find(y => y.id === x.id);
-    if (e.retos && !e.ej) { const ej = t.ejercicios.find(z => !N.ejercicioHecho(P.d, z.id)) || t.ejercicios[0]; abrirLab({ ejercicio: ej.id }); return; }
-    P.d.ajustes.tema = x.id; practicaFoco = null; P.cambio(); reto = null; nuevoReto(); ir('retos');
-  } else if (x.area === 'ingles') { const e = N.estadoUnidad(P.d, I, x.id); if (e.retos && !e.conversa) VI.abrirUnidad(x.id); else VI.practicar(x.id); }
-  else if (x.area === 'habla') VH.practicar(x.id);
-  /* Requisitos de los rangos altos: el capítulo de la guía, los ejercicios web o la práctica avanzada */
-  const a = x.accion || {};
-  if (a.tipo === 'estudio') VS.abreCapitulo(a.lang, a.capitulo);
-  else if (a.tipo === 'web') VS.abreWeb(a.lang);
-  else if (a.tipo === 'avanzado') VS.abreAvanzado(a);
-}
+const VE = window.VistaExamen({ P, N, D, I, J, W, U, Voz, ir, aviso, vista: () => vista, dueno: () => duenoEntrega() });
 /* Rutas web: ir a los proyectos del laboratorio y los puntos de lo web (una sola vez por ejercicio, paso o proyecto) */
 function irAProyectos() { if (lab.lang !== 'proyectos') { lab.lang = 'proyectos'; ls.set('lab-lang', 'proyectos'); } lab.ejercicio = null; if (vista === 'lab') { const l = $('#v-lab'); if (l) l.textContent = ''; PINTA.lab(); } else ir('lab'); }
 function alAprobarWeb(x) {

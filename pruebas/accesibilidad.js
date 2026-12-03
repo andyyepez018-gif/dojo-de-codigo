@@ -6,8 +6,8 @@ const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const URL = 'http://localhost:8770/';
 const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan', 'perfil', 'perfil-entrega'];
 /* El examen por lenguaje se revisa con un progreso de Python que deja abierto el del nivel 6 (preguntas avanzadas):
-   la portada, una pregunta, el resultado y el repaso */
-const EXAMEN = ['examen-portada', 'examen-pregunta', 'examen-resultado', 'examen-repaso'];
+   la lista de exámenes de #examen, la portada, una pregunta, el resultado y el repaso */
+const EXAMEN = ['examen-lista', 'examen-portada', 'examen-pregunta', 'examen-resultado', 'examen-repaso'];
 function progresoExamen() {
   globalThis.Motor = require('../motor.js');
   const path = require('path'), N = require('../nucleo.js'), D = require('../contenido.js'), I = require('../ingles.js'), J = require('../habla.js'), A = require('../avanzado.js'), L = N.niveles;
@@ -66,7 +66,8 @@ function progresoHerramientas() {
     const pe = await ce.newPage();
     await pe.goto(URL + '#perfil'); await pe.waitForSelector('#niveles-lenguaje');
     for (const v of EXAMEN) {
-      if (v === 'examen-portada') { await pe.getByRole('button', { name: 'Hacer el examen de Python' }).click(); await pe.waitForSelector('#ex-empezar'); }
+      if (v === 'examen-lista') { await pe.goto(URL + '#examen'); await pe.waitForSelector('#v-examen .examenes-lenguaje'); }
+      if (v === 'examen-portada') { await pe.goto(URL + '#perfil'); await pe.waitForSelector('#niveles-lenguaje'); await pe.getByRole('button', { name: 'Hacer el examen de Python' }).click(); await pe.waitForSelector('#ex-empezar'); }
       if (v === 'examen-pregunta') { await pe.click('#ex-empezar'); await pe.waitForSelector('#v-examen .pregunta'); }
       if (v === 'examen-resultado') {   // se responde cualquier cosa hasta el final
         for (let k = 0; k < 80 && await pe.locator('#v-examen .pregunta').count(); k++) {
