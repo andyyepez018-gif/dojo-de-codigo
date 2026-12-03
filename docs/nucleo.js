@@ -1343,9 +1343,19 @@ function normalizaNiveles(d) {
     }
     const siguiente = nivelRuta(ruta) + 1;
     if (r.repaso?.nivel === siguiente && disponibleNivel(id, siguiente) && semillaValida(r.repaso.semilla)) {
-      const plan = preguntasNivel(id, siguiente, r.repaso.semilla);
+      const bancoVariable = siguiente > 5 && r.repaso.bancoVariable === true;
+      const plan = preguntasNivel(id, siguiente, r.repaso.semilla, bancoVariable);
       const pendientes = [...new Set(listaRuta(r.repaso.pendientes).filter(i => Number.isInteger(i) && i >= 0 && i < plan.length))];
-      if (pendientes.length) ruta.repaso = { nivel: siguiente, semilla: r.repaso.semilla, pendientes };
+      if (pendientes.length) {
+        ruta.repaso = { nivel: siguiente, semilla: r.repaso.semilla, pendientes };
+        if (bancoVariable) ruta.repaso.bancoVariable = true;
+        const hoy = hoyClave();
+        for (const i of pendientes) {
+          const fallo = r.repaso.fallosLectura?.[i];
+          if (plan[i].area !== 'lectura' || !fechaPasada(fallo?.dia, hoy) || !semillaValida(fallo.intentos)) continue;
+          (ruta.repaso.fallosLectura ||= {})[i] = { dia: fallo.dia, intentos: fallo.intentos };
+        }
+      }
     }
     out.rutas[id] = ruta;
   }
@@ -1559,9 +1569,9 @@ function guardaEntregaNivel(d, id, nivel, { ok, resultados }) {
 }
 
 const semillaValida = x => Number.isInteger(x) && x > 0 && x <= 0xffffffff;
-function preguntasNivel(id, nivel, semilla) {
+function preguntasNivel(id, nivel, semilla, bancoVariable = true) {
   const { D, I, J } = datosNivel(), lang = motorNivel(id);
-  if (nivel > 5) return preguntasAvanzadasNivel(id, nivel, semilla, D, I, J);
+  if (nivel > 5) return preguntasAvanzadasNivel(id, nivel, semilla, D, I, J, bancoVariable);
   const anterior = RANGOS[nivel - 2].examen?.temas || 0;
   const temas = temasNivel(D, nivel);
   const r = I.rng(semilla);
@@ -1577,15 +1587,17 @@ function preguntasNivel(id, nivel, semilla) {
   });
 }
 
-function preguntasAvanzadasNivel(id, nivel, semilla, D, I, J) {
+function preguntasAvanzadasNivel(id, nivel, semilla, D, I, J, bancoVariable) {
   const A = bancoNivel(), lang = motorNivel(id), r = I.rng(semilla);
   const nuevaSemilla = () => Math.floor(r.f() * 0x7fffffff) + 1;
   const examen = planExamen(D, I, nivel - 1, semilla, { sale: false }, J, Escritos);
   const transversal = examen.filter(q => q.area === 'ingles' || q.area === 'habla');
-  const banco = A.bancoExamenNivel(nivel);
+  // Los repasos guardados antes de ampliar el banco conservan los índices de su examen.
+  const banco = A.bancoExamenNivel(nivel, !bancoVariable);
   const deLectura = (q, n, nueva) => ({ area: 'lectura', nueva,
     spec: { nivel: n, id: q.id, lang, seed: nuevaSemilla(), avanzada: true } });
-  const propiasNivel = banco.preguntas.map(q => deLectura(q, nivel, true));
+  const lecturas = bancoVariable ? r.shuffle(banco.preguntas).slice(0, nivel === 12 ? 4 : 2) : banco.preguntas;
+  const propiasNivel = lecturas.map(q => deLectura(q, nivel, true));
   const codigos = r.shuffle(banco.tareas).slice(0, nivel <= 7 ? 2 : 1);
   for (const t of codigos) {
     const seed = nuevaSemilla();
@@ -1594,7 +1606,7 @@ function preguntasAvanzadasNivel(id, nivel, semilla, D, I, J) {
       : { area: 'escribe-av', nueva: true, competencia: t.competencia, spec: { tarea: t.id, nivel, lang, seed, avanzada: true } });
   }
   const previas = nivel === 6 ? preguntasNivel(id, 5, semilla).filter(q => q.area === 'codigo').slice(0, 2)
-    : r.shuffle(A.bancoExamenNivel(nivel - 1).preguntas).slice(0, 2).map(q => deLectura(q, nivel - 1, false));
+    : r.shuffle(A.bancoExamenNivel(nivel - 1, !bancoVariable).preguntas).slice(0, 2).map(q => deLectura(q, nivel - 1, false));
   return r.shuffle([...propiasNivel, ...previas.map(q => ({ ...q, nueva: false })), ...transversal]);
 }
 
@@ -1619,7 +1631,7 @@ function corrigeEscrituraAvanzada(d, intento, indice, codigo) {
   const repaso = d.niveles.rutas[id]?.repaso;
   const esRepaso = repaso?.nivel === nivel && repaso.semilla === semilla && repaso.pendientes.includes(indice);
   if (!e.examenDisponible && !esRepaso) return null;
-  const q = preguntasNivel(id, nivel, semilla)[indice];
+  const q = preguntasNivel(id, nivel, semilla, !esRepaso || repaso.bancoVariable === true)[indice];
   if (q?.area !== 'escribe-av' && q?.area !== 'algoritmo') return null;
   const A = bancoNivel(), t = A.bancoExamenNivel(nivel).tareas.find(t => t.id === (q.spec.tarea || q.spec.id));
   return A.corrigeNivel(t, codigo, q.spec.lang, motorLocal(), q.spec.seed);
@@ -1635,6 +1647,7 @@ function registraExamenNivel(d, intento, resultados) {
   const pendientes = resultados.flatMap((ok, i) => ok ? [] : [i]);
   if (pendientes.length) {
     ruta.repaso = { nivel, semilla, pendientes };
+    if (nivel > 5) ruta.repaso.bancoVariable = true;
   } else {
     ruta.pagos[nivel].push('examen');
     puntos += PAGO_NIVEL.examen;
@@ -1642,15 +1655,50 @@ function registraExamenNivel(d, intento, resultados) {
   return { aprobado: !pendientes.length, puntos, nivel: nivelRuta(ruta) };
 }
 
-function repasoNivel(d, id, indice, ok) {
+function repasoNivel(d, id, indice, respuesta) {
   const e = estadoNivel(d, id), repaso = d?.niveles?.rutas[id]?.repaso;
   if (!e?.requisitos || !repaso?.pendientes.includes(indice)) return null;
-  const pregunta = preguntasNivel(id, repaso.nivel, repaso.semilla)[indice];
-  if (ok === true) {
-    repaso.pendientes.splice(repaso.pendientes.indexOf(indice), 1);
-    if (!repaso.pendientes.length) d.niveles.rutas[id].repaso = null;
+  const plan = preguntasNivel(id, repaso.nivel, repaso.semilla, repaso.bancoVariable === true);
+  const pregunta = plan[indice];
+  if (pregunta.area === 'lectura' && pregunta.spec.avanzada) {
+    return repasoLecturaAvanzada(d, id, plan, repaso, indice, respuesta);
   }
+  if (respuesta === true) cierraRepasoNivel(d, id, repaso, indice);
   return pregunta;
+}
+
+function cierraRepasoNivel(d, id, repaso, indice) {
+  repaso.pendientes.splice(repaso.pendientes.indexOf(indice), 1);
+  if (repaso.fallosLectura) delete repaso.fallosLectura[indice];
+  if (!repaso.pendientes.length) d.niveles.rutas[id].repaso = null;
+}
+
+function repasoLecturaAvanzada(d, id, plan, repaso, indice, respuesta) {
+  const { spec, nueva } = plan[indice];
+  const delNivel = q => q.area === 'lectura' && q.spec.nivel === spec.nivel;
+  const vistas = new Set(plan.filter(delNivel).map(q => q.spec.id));
+  const banco = bancoNivel().bancoExamenNivel(spec.nivel).preguntas.filter(q => !vistas.has(q.id));
+  const { I } = datosNivel();
+  const variantes = I.rng(repaso.semilla).shuffle(banco);
+  const posicion = plan.slice(0, indice).filter(delNivel).length;
+  const hoy = hoyClave(), fallo = repaso.fallosLectura?.[indice];
+  const bloqueada = fallo?.dia === hoy;
+  const intentos = fallo?.intentos || 0;
+  const avance = bloqueada ? intentos - 1 : intentos;
+  const variante = variantes[(posicion + avance) % variantes.length];
+  const actividad = { area: 'lectura', nueva, spec: { ...spec, id: variante.id },
+    bloqueadaHasta: bloqueada ? sumaDias(hoy, 1) : null };
+  if (bloqueada || respuesta?.spec?.id !== variante.id || respuesta.spec.seed !== spec.seed ||
+      !Number.isInteger(respuesta.opcion)) return actividad;
+  const pregunta = preguntaAvanzada(id, spec.nivel, variante.id, spec.seed);
+  if (!propias(pregunta.opciones, respuesta.opcion)) return actividad;
+  const resuelto = respuesta.opcion === pregunta.correcta;
+  if (resuelto) cierraRepasoNivel(d, id, repaso, indice);
+  else {
+    (repaso.fallosLectura ||= {})[indice] = { dia: hoy, intentos: Math.min(intentos + 1, 0xffffffff) };
+    actividad.bloqueadaHasta = sumaDias(hoy, 1);
+  }
+  return { ...actividad, resuelto };
 }
 
 const idEntregaValido = id => typeof id === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(id);
