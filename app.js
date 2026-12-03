@@ -343,7 +343,7 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'entrega' && v !== 'insignia' && v !== 'ficha') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'entrega' && v !== 'avanzada' && v !== 'insignia' && v !== 'ficha') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
   if (v === 'ficha' && cambia) VF.entra();   // al entrar, la lista se pide de nuevo
@@ -351,7 +351,7 @@ function mostrar(v, forzar) {
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : v === 'insignia' ? 'Insignia' : v === 'ficha' ? VF.titulo() : 'Exámenes');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : v === 'avanzada' ? 'Práctica del nivel' : v === 'insignia' ? 'Insignia' : v === 'ficha' ? VF.titulo() : 'Exámenes');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -709,6 +709,116 @@ PINTA.entrega = () => {
       entrega.comprobando ? 'Comprobando…' : `Comprobar el paso ${hechos + 1}`), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
   if (res) col.append(h('div', { class: 'respuesta ' + (res.ok ? 'si' : 'no'), role: 'status', id: 'resultado-entrega' },
     h('h3', null, res.ok ? `Paso ${res.paso + 1} aprobado` : `El paso ${res.paso + 1} todavía no funciona`), pruebasEntrega(res.resultados)));
+  el.append(col);
+};
+/* ── La práctica de los niveles 6 a 13 (N.niveles.practicaAvanzada): grupos con tareas de escribir y preguntas de leer ──
+   Cada grupo pendiente del perfil abre aquí. Una tarea se corrige ejecutándola con todas sus pruebas; una pregunta
+   tiene la semilla del día y, si se falla, queda bloqueada hasta mañana. Al fallar no se enseña la respuesta: al día
+   siguiente vuelve otra versión (o la misma decisión con las opciones en otro orden) y no basta con recordarla. */
+const avz = { id: ls.get('avanzada-ruta', null), grupo: ls.get('avanzada-grupo', null), item: null, res: null, elegida: null };
+function abrirAvanzada(id, grupo) {
+  Object.assign(avz, { id, grupo: grupo || null, item: null, res: null, elegida: null });
+  ls.set('avanzada-ruta', id); ls.set('avanzada-grupo', avz.grupo); ir('avanzada');
+}
+const claveAvanzada = (id, tarea) => `avanzada-${duenoEntrega()}-${id}-${tarea}`;
+const fechaAvanzada = dia => { try { return new Date(dia + 'T12:00:00').toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { return dia; } };
+function abreItemAvanzada(item) { avz.item = item; avz.res = null; avz.elegida = null; PINTA.avanzada(); window.scrollTo(0, 0); }
+function compruebaTareaAvanzada(t, codigo) {
+  const id = avz.id, cat = CATALOGO_RUTAS.find(x => x.id === id), d = P.d;
+  if (!codigo.trim()) { aviso('Escribe tu programa primero.'); return; }
+  let r = null; try { r = NV.registraPractica(d, id, avz.grupo, { tipo: 'tarea-avanzada', id: t.id, lang: cat.motor, codigo }); } catch (e) { r = null; }
+  if (!r) { aviso('Esa tarea ya no es de tu nivel. Vuelvo a cargar la práctica.'); avz.item = null; PINTA.avanzada(); return; }
+  /* el núcleo solo dice si pasa: para enseñar qué datos fallan, se vuelve a correr con el mismo corrector */
+  let resultados = [];
+  if (!r.ok) { const A = window.Avanzado, plan = A && A.planNivel(NV.estado(d, id).siguiente.nivel), tarea = plan && plan.grupos.flatMap(g => g.tareas).find(x => x.id === t.id);
+    try { resultados = tarea ? A.corrigeNivel(tarea, codigo, cat.motor, M).resultados : []; } catch (e) { resultados = []; } }
+  P.cambio(); avisaNivel(id, r.puntos || 0);
+  avz.res = { tarea: t.id, ok: r.ok, resultados };
+  PINTA.avanzada();
+}
+function respondeAvanzada(q, k) {
+  const id = avz.id, cat = CATALOGO_RUTAS.find(x => x.id === id);
+  if (avz.res || q.hecho || q.bloqueadaHasta) return;
+  let r = null; try { r = NV.registraPractica(P.d, id, avz.grupo, { tipo: 'lectura-avanzada', id: q.id, lang: cat.motor, semilla: q.semilla, opcion: k }); } catch (e) { r = null; }
+  if (!r) { aviso('Esa pregunta cambió (empezó otro día). Te pongo la de hoy.'); avz.item = { tipo: 'pregunta', id: q.id }; avz.res = null; PINTA.avanzada(); return; }
+  avz.elegida = k; avz.res = { pregunta: q.id, ok: r.ok, bloqueadaHasta: r.bloqueadaHasta || null };
+  P.cambio(); avisaNivel(id, r.puntos || 0);
+  PINTA.avanzada();
+}
+PINTA.avanzada = () => {
+  const el = $('#v-avanzada'); el.textContent = '';
+  const id = avz.id, cat = CATALOGO_RUTAS.find(x => x.id === id), e = cat && NV.estado(P.d, id);
+  const volver = h('button', { type: 'button', class: 'btn plano chico', onclick: () => ir('perfil') }, '← Tu perfil');
+  let grupos = []; try { grupos = e ? NV.practicaAvanzada(P.d, id) : []; } catch (err) { grupos = []; }
+  if (!grupos.length) {
+    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Práctica del nivel'),
+      h('p', { class: 'tenue' }, cat && e ? `No hay práctica avanzada pendiente en ${cat.nombre}: se abre al llegar al nivel 5.` : 'Elige qué practicar desde tu perfil, en «Tus niveles por lenguaje».')));
+    return;
+  }
+  const n = e.siguiente.nivel, lang = cat.motor, g = grupos.find(x => x.id === avz.grupo) || null;
+  const hechosDe = x => x.tareas.filter(t => t.hecho).length + x.preguntas.filter(q => q.hecho).length, totalDe = x => x.tareas.length + x.preguntas.length;
+  const nav = h('div', { class: 'fila' }, volver);
+  const cab = h('div', { class: 'pila' }, nav,
+    h('h1', { class: 'fila' }, U.marcaLang(lang), g ? g.titulo : `Práctica del nivel ${n} de ${cat.nombre}`),
+    h('p', null, g ? `Para el nivel ${n} · ${e.siguiente.nombre} de ${cat.nombre}. Cada ejercicio hecho cuenta una vez.`
+      : `${e.siguiente.descripcion} Demuéstralo en cada grupo: las tareas se comprueban ejecutándolas y las preguntas cambian cada día.`));
+  const col = h('div', { class: 'columna' }, cab);
+  if (!g) {   // la portada: todos los grupos del nivel, con lo hecho
+    col.append(h('ul', { class: 'grupos-avanzados' }, ...grupos.map(x => { const hechos = hechosDe(x), total = totalDe(x), listo = hechos >= total;
+      return h('li', null, h('button', { type: 'button', class: 'tarjeta acceso item-av' + (listo ? ' hecho' : ''), onclick: () => { avz.grupo = x.id; ls.set('avanzada-grupo', x.id); avz.item = null; avz.res = null; PINTA.avanzada(); window.scrollTo(0, 0); } },
+        h('b', null, (listo ? '✓ ' : '') + x.titulo), h('span', { class: 'tenue' }, `${hechos} de ${total} hechos` + (x.tareas.length ? ` · ${x.tareas.length} para escribir y ${x.preguntas.length} para leer` : ` · ${x.preguntas.length === 1 ? '1 pregunta' : `${x.preguntas.length} preguntas`}`))));
+    })));
+    el.append(col); return;
+  }
+  const aGrupos = h('button', { type: 'button', class: 'btn plano chico', onclick: () => { avz.grupo = null; ls.set('avanzada-grupo', null); avz.item = null; avz.res = null; PINTA.avanzada(); } }, `Todos los grupos del nivel ${n}`);
+  nav.append(aGrupos);
+  const lista = h('ol', { class: 'pasos-entrega items-avanzados' },
+    ...g.tareas.map((t, k) => h('li', { class: t.hecho ? 'hecho' : '' }, h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, t.hecho ? '✓' : '○'),
+      h('button', { type: 'button', class: 'btn plano item-avanzado', 'aria-pressed': String(!!(avz.item && avz.item.id === t.id)), onclick: () => abreItemAvanzada({ tipo: 'tarea', id: t.id }) },
+        h('span', null, h('b', null, `Escribir ${k + 1}`), h('span', { class: 'sr-only' }, t.hecho ? ' (hecho)' : ' (falta)'), ': ', t.enunciado.split('\n')[0].slice(0, 90) + (t.enunciado.length > 90 ? '…' : ''))))),
+    ...g.preguntas.map((q, k) => h('li', { class: q.hecho ? 'hecho' : '' }, h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, q.hecho ? '✓' : '○'),
+      h('button', { type: 'button', class: 'btn plano item-avanzado', 'aria-pressed': String(!!(avz.item && avz.item.id === q.id)), onclick: () => abreItemAvanzada({ tipo: 'pregunta', id: q.id }) },
+        h('span', null, h('b', null, g.tareas.length ? 'Leer código' : `Pregunta ${k + 1}`), h('span', { class: 'sr-only' }, q.hecho ? ' (hecha)' : ' (falta)'),
+          q.hecho ? '' : q.bloqueadaHasta ? ` · vuelve el ${fechaAvanzada(q.bloqueadaHasta)}` : '')))));
+  col.append(h('section', { class: 'tarjeta', 'aria-labelledby': 't-items-av' }, h('h2', { id: 't-items-av' }, `Hechos: ${hechosDe(g)} de ${totalDe(g)}`), lista));
+  const it = avz.item, t = it && it.tipo === 'tarea' && g.tareas.find(x => x.id === it.id), q = it && it.tipo === 'pregunta' && g.preguntas.find(x => x.id === it.id);
+  if (t) {
+    const k = claveAvanzada(id, t.id), res = avz.res && avz.res.tarea === t.id ? avz.res : null;
+    let codigo = ls.get(k, null) || '';
+    const hoja = U.hojaPapel({ id: 'hoja-avanzada', etiqueta: `Tu programa en ${cat.nombre}`, valor: codigo, lang, filas: 14,
+      alCambiar: v => { codigo = v; ls.set(k, v); }, alComprobar: () => compruebaTareaAvanzada(t, codigo) });
+    col.append(h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-tarea-av' },
+      h('h2', { id: 't-tarea-av' }, t.hecho ? 'Escríbelo tú · hecha ✓' : 'Escríbelo tú'), h('p', { class: 'enunciado', style: 'white-space:pre-line' }, t.enunciado),
+      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Se comprueba con muchos datos, también algunos que no ves. Se guarda solo mientras escribes.' + (lang === 'cpp' ? ' En C++ escribe el programa entero, con su main.' : '')),
+      hoja, h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'comprobar-avanzada', onclick: () => compruebaTareaAvanzada(t, codigo) }, 'Comprobar'), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
+    if (res) col.append(h('div', { class: 'respuesta ' + (res.ok ? 'si' : 'no'), role: 'status', id: 'resultado-avanzada' },
+      h('h3', null, res.ok ? 'Funciona: pasa todas las pruebas' : 'Todavía no funciona'), res.ok ? h('p', null, 'Cuenta para tu nivel una sola vez.') : pruebasEntrega(res.resultados)));
+  } else if (q) {
+    let p = null; try { p = NV.preguntaAvanzada(id, n, q.id, q.semilla); } catch (err) { p = null; }
+    const res = avz.res && avz.res.pregunta === q.id ? avz.res : null, cerrada = !!(res || q.hecho || q.bloqueadaHasta);
+    const sec = h('section', { class: 'tarjeta reto pila', 'aria-labelledby': 't-pregunta-av' });
+    if (!p) sec.append(h('h2', { id: 't-pregunta-av' }, 'Pregunta'), h('p', { class: 'tenue' }, 'Esta pregunta no se pudo preparar. Prueba con otra.'));
+    else {
+      sec.append(...[h('h2', { id: 't-pregunta-av' }, p.pregunta ? 'Lee y elige' : '¿Qué muestra este programa?'), p.pregunta ? h('p', { class: 'enunciado' }, p.pregunta) : null,
+        p.entradas && p.entradas.length ? h('p', { class: 'fila' }, h('span', { class: 'tenue' }, 'El usuario escribe:'), ...p.entradas.map(x => h('span', { class: 'insignia ai mono' }, x))) : null,
+        p.codigo ? bloqueCodigo(p.codigo, lang) : null].filter(Boolean));   // append de DOM escribiría «null»
+      if (q.hecho && !res) sec.append(h('div', { class: 'respuesta si', role: 'status' }, h('h3', null, 'Ya la resolviste'), h('p', null, 'Cuenta para tu nivel. Sigue con lo que falta del grupo.')));
+      else if (q.bloqueadaHasta && !res) sec.append(h('div', { class: 'respuesta no', role: 'status' }, h('h3', null, 'Esta vuelve mañana'), h('p', null, `Ya la fallaste hoy. El ${fechaAvanzada(q.bloqueadaHasta)} te sale otra versión.`)));
+      else {
+        const usaCodigo = p.opciones.some(o => String(o).split('\n').length > 1);
+        sec.append(h('div', { class: 'opciones una', role: 'group', 'aria-label': 'Opciones' }, ...p.opciones.map((o, k) => {
+          const b = h('button', { class: 'opcion', type: 'button', disabled: cerrada || null, 'aria-pressed': String(avz.elegida === k), onclick: () => respondeAvanzada(q, k) },
+            h('span', { class: 'letra', 'aria-hidden': 'true' }, String(k + 1)), usaCodigo ? h('pre', null, o === '' ? '(no muestra nada)' : o) : h('span', { class: 'texto-opcion' }, o === '' ? '(no muestra nada)' : o));
+          if (res && k === avz.elegida) b.classList.add(res.ok ? 'correcta' : 'fallada');   // al fallar no se marca la buena
+          return b;
+        })));
+        if (res) sec.append(h('div', { class: 'respuesta ' + (res.ok ? 'si' : 'no'), role: 'status', id: 'resultado-avanzada' },
+          h('h3', null, res.ok ? 'Correcto' : 'No era esa'),
+          h('p', null, res.ok ? 'Cuenta para tu nivel.' : `No te decimos cuál era: el ${fechaAvanzada(res.bloqueadaHasta)} te sale otra versión. Mientras tanto, repasa el tema en Estudio.`)));
+      }
+    }
+    col.append(sec);
+  }
   el.append(col);
 };
 /* ── Las insignias de las herramientas (N.niveles.acreditaInsignia): HTML, CSS y PSeInt ──
@@ -2118,7 +2228,7 @@ const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : n
 PINTA.ficha = () => VF.pinta();
 /* Perfil (se entra tocando la foto) */
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, cuenta: conCuentas ? C : null, ficha: () => VF.enPerfil(),
-  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
+  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), avanzada: (id, grupo) => abrirAvanzada(id, grupo), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;

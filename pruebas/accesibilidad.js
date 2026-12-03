@@ -34,6 +34,7 @@ function progresoHerramientas() {
 }
 (async () => {
   const b = await chromium.launch(); const hallazgos = new Map(), conExamen = progresoExamen(), conHerramientas = progresoHerramientas();
+  const conNivel5 = (() => { const d = JSON.parse(fs.readFileSync(require('path').join(__dirname, 'progreso-nivel5.json'), 'utf8')); d.bienvenida = true; return JSON.stringify(d); })();
   const revisa = async (p, donde) => {
     await p.addScriptTag({ content: AXE });
     const r = await p.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).violations.map(x => ({ id: x.id, impact: x.impact, help: x.help, nodos: x.nodes.slice(0, 3).map(n => n.target.join(' ') + ' — ' + (n.failureSummary || '').split('\n').slice(1, 2).join('')) })));
@@ -85,6 +86,25 @@ function progresoHerramientas() {
       await revisa(pe, `${v} ${ancho}px ${esquema}`);
     }
     await ce.close();
+    /* La práctica de los niveles 6 a 13 (Python 5 → 6): la portada de grupos, una tarea que no funciona y una pregunta fallada */
+    const ca = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: esquema, bypassCSP: true, serviceWorkers: 'block' });
+    await ca.addInitScript(d => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); if (!localStorage.getItem('dojo-iniciado')) { localStorage.setItem('dojo-progreso', d); localStorage.setItem('dojo-iniciado', '1'); } } catch (e) {} }, conNivel5);
+    const pa = await ca.newPage();
+    await pa.goto(URL + '#perfil'); await pa.waitForSelector('#niveles-lenguaje');
+    await pa.getByRole('button', { name: /^Practicar en Python: / }).first().click(); await pa.waitForSelector('#v-avanzada .items-avanzados');
+    await pa.getByRole('button', { name: /^Todos los grupos del nivel/ }).click(); await pa.waitForSelector('#v-avanzada .grupos-avanzados');
+    await pa.waitForTimeout(300);
+    await revisa(pa, `avanzada-grupos ${ancho}px ${esquema}`);
+    await pa.locator('#v-avanzada .grupos-avanzados .item-av').first().click(); await pa.waitForSelector('#v-avanzada .items-avanzados');
+    await pa.locator('#v-avanzada .item-avanzado').first().click(); await pa.waitForSelector('#hoja-avanzada');
+    await pa.fill('#hoja-avanzada', 'print(0)'); await pa.locator('#comprobar-avanzada').click(); await pa.waitForSelector('#resultado-avanzada');
+    await pa.waitForTimeout(300);
+    await revisa(pa, `avanzada-tarea ${ancho}px ${esquema}`);
+    await pa.locator('#v-avanzada .item-avanzado').last().click(); await pa.waitForSelector('#v-avanzada .opcion');
+    await pa.locator('#v-avanzada .opcion').first().click(); await pa.waitForSelector('#resultado-avanzada');
+    await pa.waitForTimeout(300);
+    await revisa(pa, `avanzada-pregunta ${ancho}px ${esquema}`);
+    await ca.close();
     /* Las insignias: el perfil con las tres herramientas, CSS con un resultado que falla y PSeInt con un programa que no funciona */
     const ci = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: esquema, bypassCSP: true, serviceWorkers: 'block' });
     await ci.addInitScript(d => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); if (!localStorage.getItem('dojo-iniciado')) { localStorage.setItem('dojo-progreso', d); localStorage.setItem('dojo-iniciado', '1'); } } catch (e) {} }, conHerramientas);

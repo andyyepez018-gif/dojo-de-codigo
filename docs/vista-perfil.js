@@ -81,8 +81,22 @@ raiz.VistaPerfil = function (ctx) {
   const enlaces = (ids, titulo, abrir, etiqueta) => h('span', { class: 'enlaces-requisito' }, ...ids.map(id => abrir
     ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abrir(id), 'aria-label': `${etiqueta}: ${titulo(id)}` }, titulo(id))
     : h('span', null, titulo(id))));
-  /* Cada tema que falta lleva a practicarlo en ese lenguaje. Los grupos de la práctica avanzada (niveles 6 a 13)
-     todavía no tienen pantalla aquí: salen como texto. */
+  /* Cada tema que falta lleva a practicarlo en ese lenguaje. En los niveles 6 a 13 lo que falta son los grupos de la
+     práctica avanzada (N.niveles.practicaAvanzada): cada uno abre su práctica. */
+  function gruposPendientes(ids, c) {
+    let grupos = []; try { grupos = NV.practicaAvanzada(P.d, c.id); } catch (e) { grupos = []; }
+    const titulo = id => (grupos.find(g => g.id === id) || { titulo: id }).titulo;
+    return h('span', { class: 'enlaces-requisito' }, ...ids.map(id => abre.avanzada
+      ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.avanzada(c.id, id), 'aria-label': `Practicar en ${c.nombre}: ${titulo(id)}` }, titulo(id))
+      : h('span', { class: 'tenue' }, titulo(id))));
+  }
+  /* Nivel 13: recordar lo aprendido. Cuentan los repasos de lo que viste hace más de dos semanas */
+  const NOMBRE_RETENCION = { codigo: 'Código', ingles: 'Inglés', habla: 'Habla' };
+  function retencion(r, lang) {
+    return h('ul', { class: 'retencion-nivel' }, ...Object.entries(r).map(([area, x]) => h('li', { class: x.cumple ? 'hecho' : '' },
+      h('b', null, `${NOMBRE_RETENCION[area] || area}${area === 'codigo' ? ` en ${lang}` : ''}: `),
+      x.cumple ? 'al día ✓' : `${x.bien} bien de ${x.total} repasos`)));
+  }
   function temasPendientes(ids, c) {
     return h('span', { class: 'enlaces-requisito' }, ...ids.map(id => D.temas.some(t => t.id === id) && abre.practica
       ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.practica(c.motor, id), 'aria-label': `Practicar en ${c.nombre}: ${tituloTema(id)}` }, tituloTema(id))
@@ -107,8 +121,14 @@ raiz.VistaPerfil = function (ctx) {
     }
     const ent = q.entrega || { pasos: 0, total: 0 };
     const lista = h('ul', { class: 'requisitos-nivel' },
-      requisito(!q.temas.length, q.temas.length ? `Domina en ${lang}: ${q.temas.length === 1 ? 'falta 1 tema' : `faltan ${q.temas.length} temas`}` : `Temas dominados en ${lang}`,
-        q.temas.length ? temasPendientes(q.temas, c) : null),
+      e.siguiente.nivel > 5
+        ? requisito(!q.temas.length, q.temas.length ? `Demuéstralo en ${lang}: ${q.temas.length === 1 ? 'falta 1 grupo' : `faltan ${q.temas.length} grupos`}` : `Práctica del nivel hecha en ${lang}`,
+          q.temas.length ? gruposPendientes(q.temas, c) : null)
+        : requisito(!q.temas.length, q.temas.length ? `Domina en ${lang}: ${q.temas.length === 1 ? 'falta 1 tema' : `faltan ${q.temas.length} temas`}` : `Temas dominados en ${lang}`,
+          q.temas.length ? temasPendientes(q.temas, c) : null),
+      q.retencion ? requisito(Object.values(q.retencion).every(x => x.cumple), 'Recuerda lo aprendido',
+        h('span', { class: 'pila', style: 'gap:4px' }, h('small', { class: 'tenue' }, 'Repasa lo que viste hace más de dos semanas: al menos 10 repasos en cada parte, con 9 de cada 10 bien. En código cuentan los retos de ' + lang + '.'),
+          retencion(q.retencion, lang))) : null,
       requisito(ent.total > 0 && ent.pasos >= ent.total, `Entrega del nivel: ${ent.pasos} de ${ent.total} pasos`,
         abre.entrega ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.entrega(id), 'aria-label': `${ent.pasos >= ent.total ? 'Ver' : ent.pasos ? 'Seguir' : 'Empezar'} la entrega de ${lang}` },
           ent.pasos >= ent.total ? 'Ver la entrega' : ent.pasos ? `Seguir con el paso ${ent.pasos + 1}` : 'Empezar la entrega'))
