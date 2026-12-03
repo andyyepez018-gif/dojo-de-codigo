@@ -351,8 +351,10 @@ raiz.VistaExamen = function (ctx) {
     const tarjeta = id => {
       const c = cat.find(x => x.id === id); let e = null; try { e = NV.estado(P.d, id); } catch (err) { e = null; }
       if (!e) return null;
-      const q = e.requisitos || {}, sig = e.siguiente;
+      const q = e.requisitos, sig = e.siguiente;
+      /* sin requisitos, el nivel siguiente todavía no tiene contenido: no se pide nada que no se pueda hacer */
       const [texto, boton] = !sig ? [`Llegaste al nivel más alto de ${c.nombre}.`, null]
+        : !q ? [`El nivel ${sig.nivel} todavía no está disponible: su contenido se está preparando.`, null]
         : e.examenDisponible ? [`El examen para subir al nivel ${sig.nivel} está abierto.`, h('button', { class: 'btn primario', onclick: () => abreNivel(id) }, `Hacer el examen de ${c.nombre}`)]
         : q.repaso ? [`Antes de repetir el examen del nivel ${sig.nivel}, repasa lo que fallaste.`, h('button', { class: 'btn primario', onclick: () => abreNivel(id, true) }, `Repasar el examen de ${c.nombre}`)]
         : [`El examen del nivel ${sig.nivel} se abre cuando tengas lo demás: los temas, la entrega, Inglés y Habla.`, h('button', { class: 'btn', onclick: () => ir('perfil') }, 'Ver lo que falta')];

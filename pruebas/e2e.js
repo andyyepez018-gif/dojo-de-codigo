@@ -814,6 +814,10 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
     const t5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'JavaScript' }).innerText();
     ok('un nivel sin contenido sale como «todavía no disponible»', /Nivel 5/.test(t5) && /Nivel 6 · [^\n]+[\s\S]*Todavía no disponible/.test(t5), t5);
+    await p.goto(URL + '#examen'); await p.waitForSelector('#v-examen .examenes-lenguaje');
+    const tx5 = await p.locator('#v-examen .examen-lenguaje', { hasText: 'JavaScript' }).textContent();
+    ok('#examen tampoco pide nada para un nivel sin contenido', /nivel 6 todavía no está disponible/.test(tx5) && !/se abre cuando tengas/.test(tx5)
+      && await p.locator('#v-examen .examen-lenguaje', { hasText: 'JavaScript' }).getByRole('button').count() === 0, tx5);
     await c.close();
     // Python 5 (con C3, el nivel 6 tiene contenido): enseña lo que falta para el 6; los grupos avanzados van sin enlace hasta N3
     const n5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')); n5.bienvenida = true;
