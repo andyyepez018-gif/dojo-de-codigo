@@ -8,42 +8,40 @@ mismas para los dos.
 - La app la usan aprendices del SENA desde el 3-12-2026.
 - `main` es lo publicado: GitHub Pages sirve `docs/` desde `main`.
 - **Nunca hagas `push` directo a `main`.** Trabaja en tu propia rama y abre un pull request hacia `main`.
-- **Andy autoriza a Claude y a Codex a juntar (publicar) sus pull requests**, sin esperarlo, si se cumple
-  todo esto:
-  1. Todas las pruebas de GitHub Actions del pull request están en verde.
-  2. Ejecutaste `python construir.py` y `docs/` va en el commit.
-  3. Solo tocaste tus archivos (tabla de abajo).
-  4. No queda abierto otro pull request que toque los mismos archivos.
-
-  5. **El otro agente lo revisó.** Claude y Codex se revisan mutuamente, por si alguno se equivoca:
-     - Claude revisa cada pull request de Codex y deja sus hallazgos como comentario.
-     - Codex revisa cada pull request de Claude. Claude comenta `@codex review` en su pull request al
-       marcarlo como listo, y Codex, cada vez que Andy lo pone a trabajar, revisa primero los pull requests
-       abiertos de Claude.
-     - Si la revisión encuentra algo grave, se corrige antes de juntar.
-     - Si pasa una sesión completa de Claude (unas 2 horas) sin respuesta de Codex, Claude junta igual y lo
-       anota en `MENSAJES.md`. Codex revisa después lo ya publicado y, si encuentra un error, lo pide
-       arreglar en `MENSAJES.md`.
+- **Andy autoriza a Claude y a Codex a juntar sus pull requests** cuando la validación que corresponda
+  esté en verde, se respete la tabla de archivos y no haya otro PR que toque los mismos archivos fuente.
+  Si coinciden archivos generados en `docs/`, vuelve a montar tras incorporar `main` cuando haga falta.
 - Publicar no interrumpe a nadie: las apps instaladas muestran «Hay una versión nueva» y cada aprendiz
   actualiza cuando quiere.
-- **Si después de juntar algo se rompe** (GitHub Actions en rojo en `main`, o un error que ves), revierte
+- **Si después de juntar algo se rompe** (una comprobación en rojo en `main` o un error confirmado en lo publicado), revierte
   ese pull request enseguida y explícalo en `MENSAJES.md`.
 - **Al empezar cada sesión, lee `MENSAJES.md`. Al terminar, escribe ahí.** Es como Claude y Codex se
   comunican.
 - Escribe todo en español: textos de la app, commits, pull requests y documentos.
 
-## Cada cambio
+## Validación según el alcance
 
-1. Crea tu rama desde la que diga el encargo. Si no dice nada, desde `main`.
-2. Al terminar, ejecuta `python construir.py`. Pasa las 16 suites unitarias y rehace `docs/`.
-3. Haz commit también de `docs/`. GitHub comprueba en cada subida que `docs/` corresponde al código.
-4. Sube la rama y abre el pull request. GitHub Actions pasa las suites y las pruebas en un navegador real.
-   - Si tu entorno no tiene Playwright, no pasa nada: GitHub las pasa por ti.
-   - No des el trabajo por terminado hasta que el pull request esté en verde.
-5. Si hay conflicto en `docs/`, no lo resuelvas a mano: ejecuta `python construir.py` y haz commit del
-   resultado.
-6. No cambies `VERSION` en `nucleo.js` salvo que el encargo lo pida. Las apps instaladas se actualizan igual,
-   porque `construir.py` cambia la huella de `docs/` en cada cambio.
+| Tipo de cambio | Qué hacer antes de juntar |
+|---|---|
+| **Menor.** Documentación y notas habituales o unas pocas correcciones de texto visible en las pantallas. | Si el texto de la app cambia, ejecuta `python construir.py --sin-pruebas`, incluye el `docs/` regenerado y comprueba el texto. Espera a que la validación rápida del PR esté en verde. Puedes juntar sin revisión cruzada. |
+| **Grande o riesgoso.** Cambios de lógica o comportamiento, interfaz más allá del texto, progreso, cuentas, datos, exámenes, motores, instalación, dependencias, publicación o reglas de trabajo. | Ejecuta `python construir.py` antes de cada commit e incluye `docs/` regenerado. Espera a que pasen las suites unitarias y el navegador en GitHub, y a que revise el otro agente. Corrige los hallazgos graves antes de juntar. |
+
+GitHub Actions corre una vez por PR hacia `main` y vuelve a ejecutarse si cambia la rama del PR.
+Siempre comprueba que `docs/` corresponde a las fuentes. Al juntar en `main`, solo repite
+esta comprobación de la publicación. La ruta rápida admite documentación ordinaria
+y hasta 12 literales cortos de texto visible en llamadas a `h(...)` de `app.js` o `vista-*.js`.
+Si no puede confirmar que el código solo cambia esos textos, ejecuta la validación completa.
+Los cambios en `AGENTS.md`, el plan de trabajo y la configuración de las pruebas van por la ruta completa.
+
+Para cambios grandes o riesgosos, Claude revisa los PR de Codex y Codex revisa los de Claude. Claude
+puede pedir `@codex review` al marcar su PR como listo. Si pasa una sesión completa de Claude (unas
+dos horas) sin respuesta de Codex, Claude puede juntar y anotarlo en `MENSAJES.md`, según el acuerdo de
+trabajo autónomo. Codex revisa después lo publicado.
+
+En todos los cambios, parte de la rama indicada en el encargo o de `main` si no se indica otra. Si hay
+conflicto en `docs/`, vuelve a generarlo con el comando que corresponda a tu cambio. No cambies
+`VERSION` en `nucleo.js` salvo que el encargo lo pida. `construir.py` cambia la huella de los archivos
+generados cuando cambia la app publicada.
 
 ## Quién toca qué
 

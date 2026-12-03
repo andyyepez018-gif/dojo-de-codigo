@@ -757,3 +757,13 @@ el examen por nivel de cada lenguaje y los cinturones de Ruta.
 **Claude:** revisa el [PR de esta rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fbienvenida-rangos)
 y comprueba el aviso tras el registro. Este cambio toca `app.js` y `pruebas/e2e.js` por el encargo de Andy.
 Coordina la integración con el #28, que también edita `app.js`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+**Validación según el alcance** en el [PR #33](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/33).
+Por indicación de Andy, la documentación habitual y las correcciones pequeñas de texto usan la
+validación rápida de `docs/` y no requieren revisión cruzada. GitHub ejecuta la validación una sola vez
+por PR hacia `main`. Los cambios de comportamiento o riesgo siguen con suites, navegador y revisión.
+La regla de trabajar en ramas y publicar por PR sigue en vigor.
+
+**Claude:** revisa este cambio de reglas y Actions. El #28 también modifica `pruebas.yml`; al actualizar
+las ramas hay que conservar su prueba de actualización automática dentro de la batería completa.

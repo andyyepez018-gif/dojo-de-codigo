@@ -1,13 +1,54 @@
-# Pruebas automáticas en cada subida: motor, contenido, ejercicios, inglés, núcleo y un recorrido completo
-# en un navegador real. También comprueba que docs/ (la app publicada) corresponde al código.
+# Cada PR valida docs/. Los cambios de mayor alcance también pasan las suites y el navegador.
 name: Pruebas
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
+concurrency:
+  group: pruebas-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  validacion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      completa: ${{ steps.alcance.outputs.completa }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Elegir pruebas según el cambio
+        if: github.event_name == 'pull_request'
+        id: alcance
+        run: |
+          base=$(git rev-parse HEAD^1)
+          parser="$RUNNER_TEMP/dojo-ci/node_modules/acorn"
+          if git diff --name-only --no-renames "$base" HEAD | grep -E '^(app|vista-[a-z-]+)\.js$' >/dev/null; then
+            npm install --prefix "$RUNNER_TEMP/dojo-ci" --ignore-scripts --no-audit --no-fund \
+              --package-lock=false --fetch-retries=0 --fetch-timeout=15000 acorn@8.15.0 || true
+          fi
+          completa=$(node .github/scripts/cambio-menor.cjs "$base" "$parser")
+          echo "completa=$completa" >> "$GITHUB_OUTPUT"
+          if [ "$completa" = false ]; then
+            echo "Validación rápida: documentación o correcciones pequeñas de texto."
+          else
+            echo "Validación completa: suites unitarias y navegador."
+          fi
+      - name: docs/ está al día con el código
+        run: |
+          python3 construir.py --sin-pruebas
+          cambios=$(git status --porcelain --untracked-files=all -- docs)
+          if [ -n "$cambios" ]; then
+            printf '%s\n' "$cambios"
+            exit 1
+          fi
   unidades:
+    needs: validacion
+    if: needs.validacion.outputs.completa == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -48,8 +89,6 @@ jobs:
         run: node pruebas/ide.test.js
       - name: Simulación de rangos (perfiles, antifarmeo y curva)
         run: node pruebas/simulacion-rangos.js
-      - name: docs/ está al día con el código
-        run: python3 construir.py --sin-pruebas && git diff --exit-code -- docs
   navegador:
     runs-on: ubuntu-latest
     timeout-minutes: 15

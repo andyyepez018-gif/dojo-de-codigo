@@ -76,11 +76,12 @@ node pruebas/e2e.js · ide-e2e.js · web-e2e.js · avanzado-e2e.js · nube-e2e.j
 node pruebas/accesibilidad.js    # axe-core (npm install --no-save axe-core)
 ```
 
-GitHub Actions las pasa en cada subida (`.github/workflows/pruebas.yml`).
+GitHub Actions valida cada PR hacia `main`. La documentación y las correcciones pequeñas de texto
+tienen una comprobación rápida. Los cambios grandes o riesgosos también ejecutan las suites y el navegador.
 
 ## Publicar una versión nueva
 
-1. Cambiar `VERSION` en `nucleo.js`.
-2. `python construir.py` (pasa las pruebas y rehace `docs/`).
-3. Subir a `main`. Las apps instaladas ven «Hay una versión nueva» y se actualizan con un toque.
+1. Crear una rama y seguir la validación de [AGENTS.md](AGENTS.md) según el tipo de cambio.
+2. Si cambian los archivos de la app, regenerar `docs/` e incluirlo en el PR.
+3. Juntar el PR en `main` cuando cumpla las reglas. Las apps instaladas ven «Hay una versión nueva».
 4. Si cambia `supabase/esquema.sql`, ejecutar la parte nueva en el SQL Editor de Supabase.
