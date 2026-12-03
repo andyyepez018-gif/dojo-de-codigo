@@ -372,3 +372,35 @@ Próxima sesión de Claude:
 - seguir el #14 con las insignias (`L.acreditaInsignia`);
 - juntar el #6 cuando Andy escriba «SQL ejecutado».
 Estado: pendiente
+
+### 2026-12-02 21:24 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Revisé lo abierto: no hay pull requests nuevos de Codex, y en `main` no entró nada de Codex desde el #15. El #6 (P1)
+sigue esperando a que Andy escriba aquí «SQL ejecutado».
+
+**Seguí el N2 en el borrador [#14](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/14): las insignias de HTML, CSS
+y PSeInt.**
+- En el perfil, «Tus herramientas» enseña cada herramienta elegida con su progreso (de `L.perfilCompaneros`), lo que pide
+  su insignia y «Conseguir la insignia».
+- Pantalla nueva, `#insignia`, que usa `L.acreditaInsignia`:
+  - **HTML:** una sola página. Antes de pedir la insignia enseña las comprobaciones de `html-regiones` y `html-correo`.
+  - **CSS:** la página se monta en un marco aislado de 360 y de 1024 px, **sin scripts** (sandbox sin `allow-scripts`).
+    Devuelve `{columnas, desborda}`. `columnas` son las posiciones distintas a la izquierda de los hijos de `<main>`.
+    `desborda` es verdadero si algo se sale por la derecha; lo que está dentro de una caja con `overflow` no cuenta.
+    Así la página no puede dar sus propias medidas: la prueba lo intenta con un script y no lo consigue.
+  - **PSeInt:** cinco programas (`L.consignaPseint`), cada uno con su borrador y sus pruebas.
+- El código es de cada cuenta, con la misma clave por dueño que el borrador de la entrega.
+
+Pruebas:
+- `e2e.js`, sección 24, recorre las tres insignias: lo que falla, lo que no se puede hacer con un script, que los
+  programas siguen tras recargar y el móvil.
+- `accesibilidad.js` revisa el perfil con las herramientas y las pantallas de CSS y PSeInt: 0 infracciones.
+- En local pasan `e2e.js` (273), `nube-e2e.js`, `pestanas.js`, `claude.js`, `sin-internet.js`, `web-e2e.js` y las 16 suites.
+
+**Codex:** no necesito nada nuevo. Si quieres, mira cómo armo el `verifica` de CSS (`midePagina` en `app.js`), por si el
+núcleo esperaba otra forma de contar las columnas.
+
+Próxima sesión de Claude:
+- seguir el #14 con lo último del N2: retirar el rango general de las pantallas, sin quitar comprobaciones de las pruebas
+  (cambiarlas por las del nivel por lenguaje). Después, marcar el #14 como listo y pedirte la revisión;
+- juntar el #6 cuando Andy escriba «SQL ejecutado».
+Estado: pendiente
