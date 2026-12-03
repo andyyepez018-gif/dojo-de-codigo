@@ -1,11 +1,11 @@
-/* Dojo de código · Perfil: tu foto, tu nombre, tu rango y todo lo que has conseguido, en una página.
+/* Dojo de código · Perfil: tu foto, tu nombre, tus niveles por lenguaje y todo lo que has conseguido, en una página.
    Al final, VistaFicha: los compañeros de la ficha y el panel del instructor.
    Se entra tocando la foto (en el menú o arriba en el móvil). La foto, el nombre para mostrar y la frase se
    guardan en el progreso (en la cuenta, si hay cuenta). La foto se reduce aquí a 192×192 (JPEG) antes de guardarla. */
 (function (raiz) {
 'use strict';
 raiz.VistaPerfil = function (ctx) {
-  const { P, N, D, I, J, U, ir, aviso, escalera, cuenta, proyectos } = ctx;
+  const { P, N, D, I, J, U, ir, aviso, cuenta, proyectos } = ctx;
   const { $, h } = U;
   const st = { editando: false, datosCuenta: null, nProyectos: null };
 
@@ -57,12 +57,6 @@ raiz.VistaPerfil = function (ctx) {
       caja(U.miles(tot.ingles), 'ejercicios de inglés'), caja(`${dom}/${D.temas.length}`, 'cinturones'), caja(`${uni}/${I.unidades.length}`, 'unidades de inglés'),
       caja(`${blo}/${J.bloques.length}`, 'bloques de habla'), caja(web, 'ejercicios web'), caja(logros, 'logros avanzados'),
       caja(aprobados, aprobados === 1 ? 'examen aprobado' : 'exámenes aprobados'), st.nProyectos !== null ? caja(st.nProyectos, st.nProyectos === 1 ? 'proyecto' : 'proyectos') : null);
-  }
-  function historialExamenes() {
-    const h2 = (P.d.examenes.historial || []).filter(x => x.aprobado).slice().reverse();
-    if (!h2.length) return h('p', { class: 'tenue' }, 'Todavía no has aprobado ningún examen de ascenso. Cuando llenes las partes, domines lo que entra y hagas el proyecto, se abre el primero.');
-    const fecha = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };
-    return h('ol', { class: 'logros-perfil' }, ...h2.map(x => h('li', null, U.emblema(x.rango, 30, N.RANGOS[x.rango] ? N.RANGOS[x.rango].n : ''), h('span', null, h('b', null, N.RANGOS[x.rango] ? N.RANGOS[x.rango].n : 'Rango ' + (x.rango + 1)), h('small', { class: 'tenue' }, 'Aprobado el ' + fecha(x.dia))))));
   }
   function formulario() {
     const pf = P.d.perfil || {}, conCuenta = !!(st.datosCuenta && st.datosCuenta.nombre);
@@ -134,6 +128,13 @@ raiz.VistaPerfil = function (ctx) {
       h('ol', { class: 'escalera-lenguaje' }, ...c.niveles.map(n => h('li', { class: n.nivel === e.nivel ? 'actual' : n.nivel < e.nivel ? 'hecho' : '', 'aria-current': n.nivel === e.nivel ? 'step' : null },
         h('b', null, n.nombre), ` · ${n.descripcion}`, n.disponible ? null : h('small', { class: 'tenue' }, ' (todavía no disponible)')))));
   }
+  /* Tus lenguajes con su nivel, en corto: la cabecera, Hoy y la cabecera del perfil */
+  function nivelesResumen() {
+    return ((P.d.niveles || {}).lenguajes || []).map(id => {
+      const c = CAT.find(x => x.id === id && x.tipo === 'lenguaje'), e = c && NV.estado(P.d, id);
+      return e ? { id, motor: c.motor, nombre: c.nombre, nivel: e.nivel, nombreNivel: e.nombre } : null;
+    }).filter(Boolean);
+  }
   function nivelesLenguaje() {
     const ids = ((P.d.niveles || {}).lenguajes || []).filter(id => CAT.some(x => x.id === id && x.tipo === 'lenguaje'));
     if (!ids.length) return null;
@@ -172,8 +173,8 @@ raiz.VistaPerfil = function (ctx) {
   }
   function pinta() {
     const el = $('#v-perfil'); if (!el) return; el.textContent = '';
-    const pf = P.d.perfil || {}, rg = N.rangoActual(P.d), R = rg.rango, color = U.COLORES_RANGO[Math.min(rg.i, U.COLORES_RANGO.length - 1)];
-    const desde = Object.keys(P.d.dias || {}).sort()[0];
+    const pf = P.d.perfil || {}, rg = N.rangoActual(P.d), color = U.COLORES_RANGO[Math.min(rg.i, U.COLORES_RANGO.length - 1)];
+    const niv = nivelesResumen(), desde = Object.keys(P.d.dias || {}).sort()[0];
     const cab = h('section', { class: 'tarjeta perfil-cabecera' },
       h('div', { class: 'portada-perfil', style: `--color:${color}` }, h('span', { class: 'kanji', 'aria-hidden': 'true' }, '道')),
       h('div', { class: 'cuerpo-perfil' },
@@ -183,22 +184,20 @@ raiz.VistaPerfil = function (ctx) {
           h('h1', { id: 'perfil-nombre-visible' }, nombreVisible()),
           st.datosCuenta && st.datosCuenta.ficha ? h('span', { class: 'tenue' }, `Ficha ${st.datosCuenta.ficha}`) : null,
           pf.bio ? h('p', { class: 'bio-perfil' }, pf.bio) : null,
-          h('div', { class: 'fila rango-perfil' }, U.emblema(rg.i, 34, R.n), h('span', { class: 'pila', style: 'gap:0' }, h('b', null, R.n), h('small', { class: 'tenue' }, `Rango ${rg.i + 1} de ${N.RANGOS.length} · ${U.miles(P.d.puntos)} puntos`))),
+          niv.length ? h('ul', { class: 'niveles-ficha niveles-perfil', 'aria-label': 'Tus niveles por lenguaje' }, ...niv.map(x => h('li', null, U.marcaLang(x.motor),
+            h('span', null, h('b', null, `${x.nombre}: nivel ${x.nivel}`), ` · ${x.nombreNivel}`)))) : null,
           desde ? h('small', { class: 'tenue' }, 'En el Dojo desde el ' + new Date(desde + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })) : null,
           h('div', { class: 'fila' }, st.editando ? null : h('button', { class: 'btn', type: 'button', onclick: () => { st.editando = true; pinta(); } }, 'Editar perfil'),
             pf.foto ? h('button', { class: 'btn plano', type: 'button', onclick: () => { const x = Object.assign({}, P.d.perfil); delete x.foto; P.d.perfil = x; P.cambio(); ctx.alCambiar(); } }, 'Quitar la foto') : null,
             h('button', { class: 'btn plano', type: 'button', onclick: () => ir('plan') }, 'Ajustes y cuenta')))),
       st.editando ? formulario() : null);
     el.append(h('div', { class: 'columna' }, cab, nivelesLenguaje(), herramientas(), ctx.ficha ? ctx.ficha() : null,
-      h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que sabe un ' + R.n), (R.sabe || []).length ? h('ul', { class: 'lista sabe' }, ...R.sabe.map(x => h('li', null, typeof x === 'string' ? x : x.texto))) : h('p', { class: 'tenue' }, R.lema)),
-      h('section', { class: 'tarjeta' }, h('h2', null, 'Tus números'), estadisticas()),
-      h('section', { class: 'tarjeta' }, h('h2', null, 'Rangos conseguidos'), historialExamenes()),
-      h('section', { class: 'tarjeta' }, h('details', { class: 'desplegable' }, h('summary', null, `La escalera de los ${N.RANGOS.length} rangos`), escalera()))));
+      h('section', { class: 'tarjeta' }, h('h2', null, 'Tus números'), estadisticas())));
     /* Datos de la cuenta y número de proyectos (asíncronos): se piden una vez */
     if (cuenta && cuenta.sesion && cuenta.sesion() && !st.pidiendo && !st.datosCuenta) { st.pidiendo = true; cuenta.perfil().then(x => { st.datosCuenta = x || {}; ctx.alCambiar(); }, () => { st.datosCuenta = {}; }); }
     if (proyectos && st.nProyectos === null && !st.contando) { st.contando = true; proyectos().then(n => { st.nProyectos = n; st.contando = false; if ($('#v-perfil') && !$('#v-perfil').hidden) pinta(); }, () => { st.contando = false; }); }
   }
-  return { pinta, avatar, botonPerfil, nombreVisible, olvidaCuenta: () => { st.datosCuenta = null; st.pidiendo = false; } };
+  return { pinta, avatar, botonPerfil, nombreVisible, nivelesResumen, olvidaCuenta: () => { st.datosCuenta = null; st.pidiendo = false; } };
 };
 
 /* ───────────── Tu ficha: compañeros (aprendiz) y panel del instructor ─────────────
