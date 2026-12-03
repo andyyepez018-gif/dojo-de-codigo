@@ -473,6 +473,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.locator('.banda.foco').getByRole('button', { name: 'Terminar' }).click(); await p.waitForSelector('.banda.foco', { state: 'detached' });
   // recordatorio diario
   await p.goto(URL + '#plan'); await p.waitForSelector('#recordatorio');
+  ok('Plan ya no muestra Prepara el terreno', await p.getByRole('heading', { name: 'Prepara el terreno', exact: true }).count() === 0);
   const [descarga] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Añadir al calendario' }).click()]);
   const ics = fs.readFileSync(await descarga.path(), 'utf8');
   ok('el recordatorio es un evento diario con aviso', /BEGIN:VCALENDAR/.test(ics) && /RRULE:FREQ=DAILY/.test(ics) && /BEGIN:VALARM/.test(ics) && /T180000/.test(ics), ics.slice(0, 200));

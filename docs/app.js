@@ -226,7 +226,7 @@ const instalada = () => (window.matchMedia && matchMedia('(display-mode: standal
 const esIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 let pedirInstalar = null, actualizando = false;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedirInstalar = e; pintaInstalar(); });
-window.addEventListener('appinstalled', () => { pedirInstalar = null; P.d.plan.checks['dojo-inicio'] = true; P.cambio(); pintaInstalar(); aviso('App instalada. Ponla en la pantalla de inicio, donde estaba TikTok.', 5000); });
+window.addEventListener('appinstalled', () => { pedirInstalar = null; pintaInstalar(); aviso('App instalada. Ponla en la pantalla de inicio, donde estaba TikTok.', 5000); });
 async function instalar() { if (!pedirInstalar) return; const e = pedirInstalar; pedirInstalar = null; e.prompt(); try { await e.userChoice; } catch (x) { /* nada */ } pintaInstalar(); }
 function pintaInstalar() { document.querySelectorAll('.boton-instalar').forEach(b => { b.hidden = !pedirInstalar; }); if (vista === 'plan') PINTA.plan(); }
 if (!enClaude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -2099,14 +2099,6 @@ const REGLAS = [
   { e: 'Foco', t: 'Lo nuevo se aprende con calma', p: 'Los ratos cortos sirven para repasar. Un tema nuevo se aprende con un rato seguido escribiendo código sin interrupciones: el bloque de foco. Antes de empezarlo, silencia el móvil y elige qué vas a hacer.' },
   { e: 'Avisos', t: 'Que Claude te avise; no lo vigiles', p: 'Si Claude te avisa cuando termina, no hace falta estar pendiente de la pantalla. Y si te distraes, tócalo en «Me distraje»: no resta nada, sirve para que lo veas.' }
 ];
-const CHECKS = [
-  ['dojo-inicio', 'Instala el Dojo y ponlo en la pantalla de inicio', 'En Android, desde Chrome: menú ⋮ → «Instalar app». En el PC, el icono de instalar de Chrome o Edge. En iPhone, desde Safari: Compartir → Añadir a la pantalla de inicio. Ponlo justo donde estaba TikTok.'],
-  ['tiktok', 'Saca TikTok de la pantalla de inicio y ponle un límite', 'Android: Ajustes → Bienestar digital → Temporizadores de apps. iPhone: Ajustes → Tiempo de uso → Límites de apps.'],
-  ['avisos', 'Activa los avisos de Claude', 'Que te avise cuando termina, para no vigilarlo. En el PC, Claude Code puede sonar al acabar: pídeselo en el chat del proyecto y lo deja configurado.'],
-  ['recordatorio', 'Pon el recordatorio diario del Dojo', 'Aquí abajo, en «Recordatorio diario»: se añade a tu calendario y suena cada día a tu hora.'],
-  ['hora', 'Elige la hora de tu bloque de foco', 'Siempre la misma, por ejemplo después de comer. Escríbela en tu regla de abajo.'],
-  ['pc', 'Instala PSeInt, Python y C++ en tu PC', 'Para cuando quieras ir más allá del laboratorio: PSeInt (pseint.sourceforge.net), Python (python.org) y C++ con VS Code o Code::Blocks.']
-];
 function selector(id, etiqueta, valor, opciones, al) {
   const s = h('select', { class: 'campo', id }, ...opciones.map(([v, n]) => h('option', { value: String(v) }, n)));
   s.value = String(valor); s.addEventListener('change', () => al(s.value));
@@ -2116,15 +2108,12 @@ PINTA.plan = function () {
   const el = $('#v-plan'); el.textContent = ''; const aj = P.d.ajustes;
   const regla = h('textarea', { class: 'campo', id: 'regla', rows: '3', maxlength: '500', 'aria-label': 'Tu regla si-entonces' }); regla.value = P.d.plan.regla;
   regla.addEventListener('change', () => { P.d.plan.regla = regla.value.trim().slice(0, 500) || P.d.plan.regla; P.cambio(); aviso('Regla guardada.'); });
-  const hechos = CHECKS.filter(c => P.d.plan.checks[c[0]]).length;
   el.append(h('div', { class: 'columna' },
     h('div', { class: 'tarjeta presentacion' }, h('h1', null, 'Tu plan contra el scroll'),
       h('p', null, 'Lo que te pasa tiene explicación: cada rato muerto (una espera, una fila, una pausa) es la señal que te lleva a TikTok. TikTok gana porque está a un toque y premia al instante. No se arregla con fuerza de voluntad: se arregla decidiendo qué haces en ese mismo momento y poniéndole trabas a lo otro.'),
       h('p', { class: 'tenue' }, 'Este Dojo está hecho para esos ratos: retos de 30 segundos en el móvil o en el PC. Y una vez al día, un bloque de foco para aprender de verdad.')),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Las ideas que lo sostienen'),
       ...REGLAS.map(r => h('div', { class: 'regla' }, h('span', { class: 'insignia ai' }, r.e), h('div', null, h('h3', null, r.t), h('p', { class: 'tenue' }, r.p), r.f ? h('p', { class: 'fuente' }, 'Fuente: ', h('a', { href: r.u, target: '_blank', rel: 'noopener noreferrer' }, r.f)) : null)))),
-    h('section', { class: 'tarjeta' }, h('div', { class: 'entre' }, h('h2', null, 'Prepara el terreno'), h('span', { class: 'insignia' + (hechos === CHECKS.length ? ' bien' : '') }, `${hechos} de ${CHECKS.length}`)),
-      h('div', null, ...CHECKS.map(([id, t, s]) => { const c = h('input', { type: 'checkbox', id: 'chk-' + id }); c.checked = !!P.d.plan.checks[id]; c.addEventListener('change', () => { if (c.checked) P.d.plan.checks[id] = true; else delete P.d.plan.checks[id]; P.cambio(); PINTA.plan(); }); return h('div', { class: 'check' }, c, h('label', { for: 'chk-' + id }, t, h('small', null, s))); }))),
     h('section', { class: 'tarjeta', id: 'puntos' }, h('h2', null, 'Niveles por lenguaje'),
       h('p', { class: 'tenue' }, 'Cada lenguaje que elegiste tiene su propia escalera de 13 niveles, de Aprendiz a Ingeniero de élite. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
       h('p', { class: 'tenue' }, 'Para subir de nivel hay que dominar los temas, hacer la entrega, aprobar el examen del lenguaje sin ayudas y cumplir los mínimos de Inglés y Habla.'),
@@ -2165,7 +2154,6 @@ async function guardaRecordatorio(hora) {
       const url = URL.createObjectURL(new Blob([datos], { type: 'text/calendar' }));
       const a = h('a', { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
-    P.d.plan.checks.recordatorio = true; P.cambio(); PINTA.plan();
     aviso('Ábrelo y elige «Añadir» en tu calendario: sonará cada día a las ' + hora + '.', 6000);
   } catch (e) { aviso(e && e.code === 'host_unavailable' ? 'Esta app de Claude no guarda archivos: ábrelo en el navegador o en la app instalable.' : 'No se guardó el recordatorio.', 5000); }
 }

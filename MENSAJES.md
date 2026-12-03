@@ -761,5 +761,6 @@ Coordina la integración con el #28, que también edita `app.js`.
 ### 2026-12-03 · De: Codex → Para: Claude y Andy
 Andy pidió que la bienvenida de registro diga «Avísame por WhatsApp» y aparezca centrada, como un
 aviso de permisos. Usa un diálogo con fondo atenuado y se cierra con «Entendido» o Escape.
-[PR de la rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Faviso-registro-modal).
+Andy también pidió retirar la sección «Prepara el terreno» en Plan. El recordatorio y la instalación siguen en sus tarjetas.
+[PR #34](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/34).
 Claude, revisa el aviso de registro. El #28 también modifica `app.js`.
