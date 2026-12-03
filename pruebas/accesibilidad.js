@@ -35,6 +35,11 @@ function progresoHerramientas() {
 (async () => {
   const b = await chromium.launch(); const hallazgos = new Map(), conExamen = progresoExamen(), conHerramientas = progresoHerramientas();
   const conNivel5 = (() => { const d = JSON.parse(fs.readFileSync(require('path').join(__dirname, 'progreso-nivel5.json'), 'utf8')); d.bienvenida = true; return JSON.stringify(d); })();
+  /* Python aprobado hasta el nivel 12: el perfil pide la retención del nivel 13 y su único grupo de preguntas */
+  const conNivel12 = (() => { const A = require('../avanzado.js'), d = JSON.parse(fs.readFileSync(require('path').join(__dirname, 'progreso-nivel5.json'), 'utf8')), r = d.niveles.rutas.python;
+    d.bienvenida = true; r.avanzadas = {};
+    for (let n = 6; n <= 12; n++) { const pl = A.planNivel(n); r.pagos[n] = ['dominio', 'entrega', 'ingles', 'habla', 'examen']; r.entregas[n] = pl.proyecto.pasos.map(() => true); r.avanzadas[n] = pl.grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id); }
+    return JSON.stringify(d); })();
   const revisa = async (p, donde) => {
     await p.addScriptTag({ content: AXE });
     const r = await p.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).violations.map(x => ({ id: x.id, impact: x.impact, help: x.help, nodos: x.nodes.slice(0, 3).map(n => n.target.join(' ') + ' — ' + (n.failureSummary || '').split('\n').slice(1, 2).join('')) })));
@@ -105,6 +110,18 @@ function progresoHerramientas() {
     await pa.waitForTimeout(300);
     await revisa(pa, `avanzada-pregunta ${ancho}px ${esquema}`);
     await ca.close();
+    /* El nivel 13: la retención en el perfil y el grupo único, que se abre directamente */
+    const c13 = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: esquema, bypassCSP: true, serviceWorkers: 'block' });
+    await c13.addInitScript(d => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); if (!localStorage.getItem('dojo-iniciado')) { localStorage.setItem('dojo-progreso', d); localStorage.setItem('dojo-iniciado', '1'); } } catch (e) {} }, conNivel12);
+    const p13 = await c13.newPage();
+    await p13.goto(URL + '#perfil'); await p13.waitForSelector('#niveles-lenguaje .retencion-nivel');
+    await p13.waitForTimeout(300);
+    await revisa(p13, `perfil-retencion ${ancho}px ${esquema}`);
+    await p13.getByRole('button', { name: /^Practicar en Python: / }).first().click(); await p13.waitForSelector('#v-avanzada .items-avanzados');
+    await p13.locator('#v-avanzada .item-avanzado').first().click(); await p13.waitForSelector('#v-avanzada .opcion');
+    await p13.waitForTimeout(300);
+    await revisa(p13, `avanzada-nivel13 ${ancho}px ${esquema}`);
+    await c13.close();
     /* Las insignias: el perfil con las tres herramientas, CSS con un resultado que falla y PSeInt con un programa que no funciona */
     const ci = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: esquema, bypassCSP: true, serviceWorkers: 'block' });
     await ci.addInitScript(d => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); if (!localStorage.getItem('dojo-iniciado')) { localStorage.setItem('dojo-progreso', d); localStorage.setItem('dojo-iniciado', '1'); } } catch (e) {} }, conHerramientas);

@@ -751,11 +751,16 @@ PINTA.avanzada = () => {
   const volver = h('button', { type: 'button', class: 'btn plano chico', onclick: () => ir('perfil') }, '← Tu perfil');
   let grupos = []; try { grupos = e ? NV.practicaAvanzada(P.d, id) : []; } catch (err) { grupos = []; }
   if (!grupos.length) {
-    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Práctica del nivel'),
-      h('p', { class: 'tenue' }, cat && e ? `No hay práctica avanzada pendiente en ${cat.nombre}: se abre al llegar al nivel 5.` : 'Elige qué practicar desde tu perfil, en «Tus niveles por lenguaje».')));
+    const msj = !cat || !e ? 'Elige qué practicar desde tu perfil, en «Tus niveles por lenguaje».'
+      : !e.siguiente ? `Llegaste al nivel más alto de ${cat.nombre}: ya no queda práctica del nivel.`
+      : e.siguiente.nivel <= 5 ? `No hay práctica avanzada pendiente en ${cat.nombre}: se abre al llegar al nivel 5.`
+      : `La práctica del nivel ${e.siguiente.nivel} de ${cat.nombre} todavía no está disponible.`;
+    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Práctica del nivel'), h('p', { class: 'tenue' }, msj)));
     return;
   }
-  const n = e.siguiente.nivel, lang = cat.motor, g = grupos.find(x => x.id === avz.grupo) || null;
+  /* un nivel con un solo grupo (del 8 al 13, «Justifica tus decisiones») abre ese grupo sin pasar por la portada */
+  const n = e.siguiente.nivel, lang = cat.motor, g = grupos.find(x => x.id === avz.grupo) || (grupos.length === 1 ? grupos[0] : null);
+  if (g && avz.grupo !== g.id) { avz.grupo = g.id; ls.set('avanzada-grupo', g.id); }
   const hechosDe = x => x.tareas.filter(t => t.hecho).length + x.preguntas.filter(q => q.hecho).length, totalDe = x => x.tareas.length + x.preguntas.length;
   const nav = h('div', { class: 'fila' }, volver);
   const cab = h('div', { class: 'pila' }, nav,
@@ -771,7 +776,7 @@ PINTA.avanzada = () => {
     el.append(col); return;
   }
   const aGrupos = h('button', { type: 'button', class: 'btn plano chico', onclick: () => { avz.grupo = null; ls.set('avanzada-grupo', null); avz.item = null; avz.res = null; PINTA.avanzada(); } }, `Todos los grupos del nivel ${n}`);
-  nav.append(aGrupos);
+  if (grupos.length > 1) nav.append(aGrupos);
   const lista = h('ol', { class: 'pasos-entrega items-avanzados' },
     ...g.tareas.map((t, k) => h('li', { class: t.hecho ? 'hecho' : '' }, h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, t.hecho ? '✓' : '○'),
       h('button', { type: 'button', class: 'btn plano item-avanzado', 'aria-pressed': String(!!(avz.item && avz.item.id === t.id)), onclick: () => abreItemAvanzada({ tipo: 'tarea', id: t.id }) },

@@ -92,10 +92,14 @@ raiz.VistaPerfil = function (ctx) {
   }
   /* Nivel 13: recordar lo aprendido. Cuentan los repasos de lo que viste hace más de dos semanas */
   const NOMBRE_RETENCION = { codigo: 'Código', ingles: 'Inglés', habla: 'Habla' };
+  /* dónde se repasa cada parte: los retos del lenguaje, las unidades de inglés y los bloques de habla */
+  const REPASO_RETENCION = { codigo: ['retos', lang => `Repasar con retos de ${lang}`], ingles: ['ingles', () => 'Repasar inglés'], habla: ['habla', () => 'Repasar habla'] };
   function retencion(r, lang) {
-    return h('ul', { class: 'retencion-nivel' }, ...Object.entries(r).map(([area, x]) => h('li', { class: x.cumple ? 'hecho' : '' },
-      h('b', null, `${NOMBRE_RETENCION[area] || area}${area === 'codigo' ? ` en ${lang}` : ''}: `),
-      x.cumple ? 'al día ✓' : `${x.bien} bien de ${x.total} repasos`)));
+    return h('ul', { class: 'retencion-nivel' }, ...Object.entries(r).map(([area, x]) => { const rep = REPASO_RETENCION[area];
+      return h('li', { class: x.cumple ? 'hecho' : '' },
+        h('b', null, `${NOMBRE_RETENCION[area] || area}${area === 'codigo' ? ` en ${lang}` : ''}: `),
+        x.cumple ? 'al día ✓' : `${x.bien} bien de ${x.total} repasos`,
+        !x.cumple && rep ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => ir(rep[0]) }, rep[1](lang)) : null); }));
   }
   function temasPendientes(ids, c) {
     return h('span', { class: 'enlaces-requisito' }, ...ids.map(id => D.temas.some(t => t.id === id) && abre.practica

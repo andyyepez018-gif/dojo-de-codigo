@@ -1151,6 +1151,54 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await c.close();
   }
 
+  console.log('25b. Los niveles 12 → 13 y el más alto: un solo grupo, la retención y «Llegaste al nivel más alto»');
+  {
+    const Am = require('../avanzado.js'), base5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8'));
+    /* Python aprobado hasta el nivel `hasta`: en cada nivel avanzado, la práctica, la entrega y el examen */
+    const hastaNivel = hasta => { const d = JSON.parse(JSON.stringify(base5)), r = d.niveles.rutas.python; d.bienvenida = true; r.avanzadas = {};
+      for (let n = 6; n <= hasta; n++) { const pl = Am.planNivel(n); r.pagos[n] = ['dominio', 'entrega', 'ingles', 'habla', 'examen'];
+        r.entregas[n] = pl.proyecto.pasos.map(() => true); r.avanzadas[n] = pl.grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id); }
+      return d; };
+    const g13 = Am.planNivel(13).grupos;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, hastaNivel(12)));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const t12 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('nivel 12: el perfil pide el grupo del nivel 13 con su enlace', /Nivel 12/.test(t12) && /falta 1 grupo/.test(t12) && g13.length === 1
+      && await p.locator('#niveles-lenguaje').getByRole('button', { name: `Practicar en Python: ${g13[0].titulo}` }).count() === 1, t12.slice(0, 600));
+    ok('nivel 12: pide «Recuerda lo aprendido» con código, inglés y habla', /Recuerda lo aprendido/.test(t12) && /Código en Python:\s*0 bien de 0 repasos/.test(t12)
+      && /Inglés:\s*0 bien de 0 repasos/.test(t12) && /Habla:\s*0 bien de 0 repasos/.test(t12), t12.slice(0, 900));
+    ok('cada parte de la retención que falta lleva a repasarla', await p.locator('#niveles-lenguaje .retencion-nivel .btn').count() === 3
+      && await p.getByRole('button', { name: 'Repasar con retos de Python' }).count() === 1);
+    await p.getByRole('button', { name: 'Repasar inglés' }).click(); await pausa(300);
+    ok('«Repasar inglés» abre Inglés', /#ingles$/.test(p.url()), p.url());
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: `Practicar en Python: ${g13[0].titulo}` }).click(); await p.waitForSelector('#v-avanzada .items-avanzados');
+    const tx13 = await p.locator('#v-avanzada').innerText();
+    ok('con un solo grupo, abre el grupo directamente, sin «Todos los grupos»', tx13.includes(g13[0].titulo) && new RegExp(`Hechos: 0 de ${g13[0].preguntas.length}`).test(tx13)
+      && /Pregunta 1/.test(tx13) && await p.getByRole('button', { name: /^Todos los grupos del nivel/ }).count() === 0, tx13.slice(0, 500));
+    const q = g13[0].preguntas[0].id, r = await p.evaluate(qid => { const L = window.Nucleo.niveles, d = JSON.parse(localStorage.getItem('dojo-progreso'));
+      const x = L.practicaAvanzada(window.Nucleo.normaliza(d, window.Dojo, window.Ingles, window.Habla), 'python').flatMap(g => g.preguntas).find(y => y.id === qid);
+      return L.preguntaAvanzada('python', 13, qid, x.semilla).correcta; }, q);
+    await p.locator('#v-avanzada .item-avanzado').first().click(); await p.waitForSelector('#v-avanzada .opcion');
+    await p.locator('#v-avanzada .opcion').nth(r).click(); await p.waitForSelector('#resultado-avanzada.si');
+    ok('acertar una pregunta del nivel 13 cuenta', new RegExp(`Hechos: 1 de ${g13[0].preguntas.length}`).test(await p.locator('#v-avanzada').innerText())
+      && ((await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.python.avanzadas))['13'] || []).includes(q));
+    await p.setViewportSize({ width: 390, height: 800 }); await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje'); await pausa(200);
+    ok('móvil · el perfil con la retención no se sale de la pantalla', await sinDesbordar(p));
+    await p.screenshot({ path: path.join(CAPTURAS, '52-nivel13-retencion.png'), fullPage: true });
+    await c.close();
+    /* como quien practicaba el grupo del nivel 13 y aprobó el examen: la práctica guardada sigue apuntando a Python */
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, hastaNivel(13),
+      () => { try { localStorage.setItem('dojo-avanzada-ruta', '"python"'); localStorage.setItem('dojo-avanzada-grupo', '"decisiones-13"'); } catch (e) { /* nada */ } }));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const t13 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('nivel 13: el perfil dice que es el nivel más alto y no pide nada más', /Nivel 13/.test(t13) && /Llegaste al nivel más alto de Python/.test(t13)
+      && !/Recuerda lo aprendido|Practicar en Python/.test(t13), t13.slice(0, 500));
+    await p.goto(URL + '#avanzada'); await p.waitForSelector('#v-avanzada h1');
+    ok('nivel 13: la práctica del nivel lo dice en lugar de hablar del nivel 5', /Llegaste al nivel más alto de Python/.test(await p.locator('#v-avanzada').innerText()));
+    await c.close();
+  }
+
   console.log('10. Móvil (claro y oscuro): nada se sale de la pantalla');
   for (const esquema of ['light', 'dark']) {
     ({ c, p } = await nueva(b, { ...devices['iPhone 13'], colorScheme: esquema }, { v: 2, bienvenida: true }));
