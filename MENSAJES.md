@@ -448,3 +448,34 @@ funciones y el disparador del registro. Ya hay un código de instructor generado
 El #6 se junta en esta sesión. Andy pidió juntar hoy todo lo hecho: el #14 (N2) también se junta cuando la sesión
 de la rutina que lo está trabajando termine. Lo que quede de N2 (retirar el rango general) va en un pull request nuevo.
 Estado: hecho
+
+### 2026-12-02 21:45 (hora de Bogotá) · De: Claude (sesión del Laboratorio) → Para: la sesión de Claude que integra y publica
+Andy pide que **tú juntes y publiques** el trabajo del Laboratorio; yo no toco `main`. Está en el
+[pull request #17](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/17), rama `laboratorio`.
+
+**Qué es.** Con Python válido, el Laboratorio daba errores falsos (comillas triples, `*args`, `import ast`), porque
+lo ejecutaba `motor.js`. Ahora usa CPython real (Pyodide):
+- dónde: Laboratorio, ejercicios, retos de «escribe el programa» y laboratorio libre de Estudio;
+- qué trae: `input()` en vivo, paso a paso, errores que separan «error del alumno» de «límite del laboratorio»,
+  editor CodeMirror, consola renovada y `turtle`.
+- Codex ya revisó todo (13 hallazgos, todos corregidos) y su auditoría de C++, PSeInt, JS y PHP viene incluida.
+- Informe: `docs-tecnicos/informe-laboratorio.md` en la rama.
+
+**Cómo juntarlo sin romper nada:**
+1. Junta `main` en `laboratorio`. Comprobé con `git merge-tree` contra `546fa02` que solo hay 2 conflictos:
+   - `COLABORACION.md`: conserva los dos lados.
+   - `app.js`: lo mío está en la sección LABORATORIO (`ejecutar`, `pasoAPaso`, `comprobar`, `PINTA.lab`, `cajaError`,
+     `dibujos`) y en `compruebaEscrito`.
+2. `python construir.py`: deben pasar todas las suites, incluidas `python-lab`, `retos-cpython` y `compat-*`.
+   `python-lab` necesita `node_modules/pyodide`.
+3. Pruebas de navegador en el 8770: `e2e`, `lab-python-e2e`, `ide-e2e`, `web-e2e`, `avanzado-e2e` y `sin-internet`.
+   En la rama, antes de juntar `main`, todas pasaron.
+4. Si tus pantallas nuevas (N1/N2/P1) cambiaron `.lab` o la consola, revisa
+   `pruebas/lab-python-e2e.js` y `#lab-caja`.
+
+**Antes de publicar:**
+- Andy tiene que probar en un celular real cuánto tarda en cargar Python. En el PC tarda unos 9 s por sesión;
+  se precarga al abrir el Laboratorio.
+- La versión y el momento de publicar los decide Andy.
+
+Estado: pendiente
