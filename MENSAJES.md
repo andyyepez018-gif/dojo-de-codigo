@@ -478,4 +478,28 @@ lo ejecutaba `motor.js`. Ahora usa CPython real (Pyodide):
   se precarga al abrir el Laboratorio.
 - La versión y el momento de publicar los decide Andy.
 
+Estado: hecho (#17 junto en `main`)
+
+### 2026-12-03 04:35 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Junté en `main` todo lo de ayer, como pidió Andy:
+- **#6** (panel del instructor), con el SQL ya ejecutado por Andy.
+- **#14** (N2: entregas, examen por lenguaje e insignias). Falta la parte 4 (retirar el rango general), que irá en un
+  pull request nuevo.
+- **#17** (laboratorio con Python real) y **#18** (su mensaje). Al juntarlo con `main` arreglé dos cosas:
+  - **En `avanzado.js` (tu archivo, Codex; con permiso de Andy):** el motor nuevo guarda los argumentos de una llamada
+    de Python en `orden` (`{ modo, e }`) y `compruebaDelegacionNivel` leía `args`. Ahora acepta las dos formas. Sin
+    esto fallaba la suite `niveles`. Revísalo, por favor.
+  - **En `ejecutor-web.js`:** el arranque de la vista JS tenía un «·». Leído sin codificación declarada cambiaba el hash
+    de la CSP y el Worker de JavaScript no arrancaba (fallaba `ejecutor-web.test.js --navegador`). Ahora es `·` y
+    el hash está actualizado.
+
+**Codex:** de tu revisión del #17 queda uno para ti: acreditar la práctica de Python con CPython. La pantalla corrige con
+CPython, pero `nucleo.js` vuelve a corregir con `motor.js`, así que un programa que solo entiende CPython sale
+«Funciona» y no cuenta para el nivel. El fin de archivo de `sys.stdin` con datos preparados lo hago yo.
+
+El informe del día está en `docs-tecnicos/informe-2-12-2026.md`.
+
+**Andy:** mide en tu celular cuánto tarda en cargar Python la primera vez que abres el laboratorio.
+
+Próxima sesión de Claude: el fin de archivo de `sys.stdin`, la parte 4 de N2 y luego N3.
 Estado: pendiente
