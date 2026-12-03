@@ -1,8 +1,11 @@
 /* Python del Laboratorio con CPython real: los incidentes del 2-12-2026, la calculadora científica completa,
    input() en vivo, paso a paso y diagnósticos honestos. Si hay python instalado, compara con CPython oficial. */
 'use strict';
+const assert = require('node:assert/strict');
 const path = require('path'), fs = require('fs'), { spawnSync } = require('child_process');
+globalThis.Motor = require('../motor.js');
 const PL = require('../python-lab.js'), Diag = require('../diagnostico-python.js');
+const N = require('../nucleo.js'), D = require('../contenido.js'), W = require('../escribir.js');
 const casos = require('./programas/incidentes.js');
 let bien = 0, mal = 0;
 const ok = (c, msg) => { if (c) bien++; else { mal++; console.log('✗', msg); } };
@@ -91,6 +94,31 @@ function enVivo(codigo, datos) {
   }
   e = await diag('import sys\nsys.stdin.readline()\nn = input()\n', ['x']);
   ok(e && e.tipo === 'entrada', 'después de leer stdin, input() sin datos sigue avisando que falta: ' + JSON.stringify(e));
+
+  // Retos: se acredita la misma corrección de CPython, incluso si el intérprete del Dojo rechaza el programa.
+  const nivel = N.niveles;
+  const progreso = () => {
+    const d = N.NUEVO();
+    nivel.selecciona(d, { lenguajes: ['python'] });
+    return d;
+  };
+  const tarea = W.porId.menu;
+  const codigoCPython = 'exec(' + JSON.stringify(tarea.sol.py) + ')';
+  assert.equal(W.corrige(codigoCPython, 'py', tarea.pruebas, D).ok, false);
+  const corrige = codigo => PL.compruebaPruebas(W.prepara(codigo, 'py', D), tarea.pruebas);
+  const anota = (d, codigo) => {
+    nivel.registraPractica(d, 'python', tarea.tema, { tipo: 'escribe', id: tarea.id, lang: 'py', codigo, ok: true });
+    return d.niveles.rutas.python.temas[tarea.tema][0].ok;
+  };
+  const d = progreso();
+  assert((await corrige(codigoCPython)).every(r => r.ok));
+  assert.equal(anota(progreso(), 'print("otra cosa")'), false, 'otro programa no puede consumir el aprobado');
+  assert.equal(anota(d, codigoCPython), true, 'CPython acredita el programa que la pantalla mostró como correcto');
+  assert.equal(anota(progreso(), codigoCPython), false, 'una segunda anotación no reutiliza la corrección anterior');
+  assert((await corrige('print("otra cosa")')).every(r => !r.ok));
+  assert.equal(anota(progreso(), 'print("otra cosa")'), false, 'un fallo de CPython sigue contando como fallo');
+  assert.equal(anota(progreso(), tarea.sol.py), true, 'sin corrección previa se conserva el intérprete del Dojo');
+
   e = await diag('print(“hola”)\n');
   ok(e && e.tipo === 'sintaxis' && /comillas rectas/.test(e.pista), 'comillas tipográficas: ' + JSON.stringify(e));
   e = await diag('def f():\n    return 1\n');

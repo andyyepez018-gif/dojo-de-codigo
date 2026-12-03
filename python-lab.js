@@ -189,6 +189,17 @@ async function correr(codigo, entradas) {
 /* Mismo criterio que Dojo.compruebaEjercicio (contenido.js): las últimas líneas de la salida deben coincidir con las
    esperadas (se aceptan los textos de input() delante). Devuelve null si Python no se pudo cargar. */
 const limpia = s => String(s).split('\n').map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
+let ultimaCorreccion = null;
+
+/* La pantalla de Retos registra la práctica justo después de mostrar esta corrección. Conserva su veredicto
+   durante ese turno, ligado al programa preparado y a las pruebas exactas de la tarea. */
+function tomaCorreccionPractica(codigo, pruebas) {
+  if (!ultimaCorreccion || ultimaCorreccion.codigo !== codigo || ultimaCorreccion.pruebas !== pruebas) return undefined;
+  const { ok } = ultimaCorreccion;
+  ultimaCorreccion = null;
+  return ok;
+}
+
 async function compruebaPruebas(codigo, pruebas) {
   const res = [];
   for (const pr of pruebas) {
@@ -199,9 +210,12 @@ async function compruebaPruebas(codigo, pruebas) {
     const coincide = (a, e) => { a = a.trim(); e = e.trim(); return a === e || (a.endsWith(e) && /[\s:?¿]/.test(a[a.length - e.length - 1] || '')); };
     res.push({ ok: !r.error && ult.length === esp.length && esp.every((e, k) => coincide(ult[k], e)), entradas: pr.entradas, esperado: pr.salida, salida: out, error: r.error });
   }
+  const correccion = { codigo, pruebas, ok: res.every(r => r.ok) };
+  ultimaCorreccion = correccion;
+  setTimeout(() => { if (ultimaCorreccion === correccion) ultimaCorreccion = null; }, 0);
   return res;
 }
 
-const PythonLab = { ejecutar, ejecutarConDatos, correr, compruebaPruebas, compilar, precargar, get info() { return info; } };
+const PythonLab = { ejecutar, ejecutarConDatos, correr, compruebaPruebas, tomaCorreccionPractica, compilar, precargar, get info() { return info; } };
 if (enNode) module.exports = PythonLab; else raiz.PythonLab = PythonLab;
 })(typeof window !== 'undefined' ? window : globalThis);
