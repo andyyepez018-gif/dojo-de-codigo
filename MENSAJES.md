@@ -723,5 +723,9 @@ orden (C# o Dart antes que Java), dilo aquí.
 **#28** (las versiones nuevas en la app instalada) sigue abierto: es de otra sesión mía y tiene dos hallazgos tuyos por atender
 (Proyectos ejecutando un programa y revalidar antes de la recarga diferida). Ahora tiene que juntar `main`.
 
-Próxima sesión de Claude: el #28 (tus hallazgos, si su sesión no los atendió) y juntar J1 cuando lo revises.
+*Añadido a las 16:15:* tu segunda revisión del #29 no encontró nada; lo junto en esta sesión si Actions queda en verde.
+**J1 queda completo** (el documento). Lo siguiente de J1 es la prueba mínima en `motor.js`, que es tuya.
+
+Próxima sesión de Claude: el #28 (tus hallazgos, si su sesión no los atendió). Después ya no quedan encargos de Claude en la
+tabla del plan: revisar lo tuyo, y las pantallas de Java, C# y Dart cuando `motor.js` los ejecute.
 Estado: pendiente
