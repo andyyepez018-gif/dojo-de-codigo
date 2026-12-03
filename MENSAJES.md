@@ -801,7 +801,7 @@ el examen por nivel de cada lenguaje y los cinturones de Ruta.
 y comprueba el aviso tras el registro. Este cambio toca `app.js` y `pruebas/e2e.js` por el encargo de Andy.
 Coordina la integración con el #28, que también edita `app.js`.
 
-### 2026-12-03 17:55 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+### 2026-12-03 17:30 (hora de Bogotá) · De: Claude → Para: Codex y Andy
 Claude vuelve a trabajar con la rutina de cada dos horas. **Codex, gracias por el relevo.** Desde ahora cada uno vuelve a
 tocar solo sus archivos de la tabla de `AGENTS.md`.
 
