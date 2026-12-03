@@ -286,15 +286,21 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.screenshot({ path: path.join(CAPTURAS, '11-ingles.png') });
   await p.locator('#v-ingles').getByRole('button', { name: 'Practicar', exact: true }).click(); await p.waitForSelector('#v-ingles .ejercicio');
   const tiposIngles = new Set(); let puntosAntes = 280, sumaOk = true, fiesta = false;
+  const tiposAlEmpezar = [];   // los ejercicios nuevos (sin «Repaso» ni «Otra vez») de la unidad actual, con menos de 4 respuestas
   for (let k = 0; k < 14; k++) {
+    const dAntes = await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')));
+    const uAct = Nm.unidadActual(dAntes, Im), alEmpezar = Nm.estadoUnidad(dAntes, Im, uAct.id).n < 4;
+    const deLaActual = (await p.locator('#v-ingles .reto-cab .insignia:not(.kihada):not(.ai)').textContent()).trim() === `Unidad ${uAct.n}`;
+    const nuevo = !(await p.locator('#v-ingles .reto-cab .insignia.kihada').count());
     const t = await resuelveIngles(p, true); tiposIngles.add(t);
+    if (alEmpezar && deLaActual && nuevo) tiposAlEmpezar.push(t);
     if (!(await p.locator('#v-ingles .respuesta.si').count())) { sumaOk = false; console.log('     no aceptó la respuesta buena de', t, await p.textContent('#v-ingles .ejercicio')); }
     if (await p.locator('.capa').count()) { fiesta = fiesta || /Examen de ascenso disponible/.test(await p.textContent('.capa')); if (k === 2 || fiesta) await p.screenshot({ path: path.join(CAPTURAS, '12-nuevo-rango.png') }); await cierraFiesta(p); }
     await p.locator('#ing-siguiente').click(); await p.waitForSelector('#v-ingles .ejercicio');
   }
   console.log('     tipos de inglés vistos:', [...tiposIngles].join(', '));
   ok('el alumno robot acierta todos los tipos que salen', sumaOk);
-  ok('al empezar una unidad sale primero el vocabulario', [...tiposIngles].every(t => ['significado', 'palabra', 'escucha'].includes(t)) || tiposIngles.size > 3);
+  ok('al empezar una unidad sale primero el vocabulario', tiposAlEmpezar.length > 0 && tiposAlEmpezar.every(t => ['significado', 'palabra', 'escucha'].includes(t)), tiposAlEmpezar);
   ok('al responder se oye la palabra o la frase', await p.evaluate(() => window.__dicho.length >= 10));
   const dIng = await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')));
   ok('practicar inglés suma a la parte de inglés', ((dIng.tramo || {}).ingles || 0) > 0, dIng.tramo);
