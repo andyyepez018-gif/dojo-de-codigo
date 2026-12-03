@@ -40,6 +40,20 @@ biblioteca mínima de consola:
 | C# | `Console.WriteLine/Write/ReadLine`, `int.Parse` | interpolación `$"…{x}"`, `List<T>`, `Dictionary`, propiedades `{ get; set; }`, `foreach` |
 | Dart | `print`, `stdin.readLineSync()` | `var`/`final`, interpolación `'$x'`, listas y mapas literales, `?` y `!` de null safety, parámetros con nombre |
 
+**No basta con analizadores nuevos: el ejecutor también cambia.** Java, C# y Dart no se comportan como C++ en cosas
+básicas, y hoy `motor.js` las resuelve a la manera de C++ (lo vio Codex al revisar este documento):
+
+| Qué | Hoy en `motor.js` | Java | C# | Dart |
+|---|---|---|---|---|
+| texto + número (`"Suma: " + 5`) | error (`Maquina.opBin`) | concatena | concatena | error: hace falta `'$x'` o `toString()` |
+| `/` entre enteros | trunca (salvo Python y PSeInt) | trunca | trunca | da `double`; la división entera es `~/` |
+| cómo se muestra un booleano | `1`/`0` (`textoDe`, como C++) | `true`/`false` | `True`/`False` | `true`/`false` |
+| `==` entre textos | compara el contenido | compara referencias (hay que usar `equals`) | compara el contenido | compara el contenido |
+
+Así que cada lenguaje necesita, además de su analizador, sus reglas de operaciones y de cómo se muestran los valores, y
+**pruebas de conformidad por lenguaje**: los programas de ejemplo de `estudio.js` con la salida que daría el compilador
+de verdad, como ya hacen `compat-cpp.test.js` y `compat-motor-py.test.js` para C++ y Python.
+
 - **Peso:** del orden de decenas de KB por lenguaje (estimado, sin medir), dentro de `motor.js`.
 - **Sin internet:** sí, como hoy.
 - **Celular:** igual que Python y C++ hoy: arranca al instante.
@@ -57,7 +71,16 @@ biblioteca mínima de consola:
 | C# | Roslyn sobre .NET en WebAssembly (Blazor), como [DotNetLab](https://github.com/jjonescz/DotNetLab) | MIT | un «hola mundo» de Blazor ya ronda los 11 MB ([fuente](https://byteiota.com/netwasm-csharp-webassembly/)); con Roslyn, bastante más (sin medir) | sí, como PWA | el más pesado; necesita el SDK de .NET para montarlo |
 | Dart | [dart_eval](https://pub.dev/packages/dart_eval): compilador a bytecode e intérprete escritos en Dart, compilados a JavaScript | BSD-3 | sin medir | sí | dice pasar las pruebas del lenguaje de Dart 3; su velocidad es «parecida a Python». `stdin` no está documentado |
 
-- **A favor:** el lenguaje completo y los mensajes del compilador de verdad.
+- **A favor:** mucho más del lenguaje que un subconjunto propio, y los mensajes del compilador de verdad. **Pero no
+  todo** (lo vio Codex):
+  - [dart_eval](https://pub.dev/packages/dart_eval) avisa de que algunas semánticas y partes de la biblioteca estándar
+    están incompletas, y de que no hace todas las comprobaciones del analizador de Dart;
+  - [TeaVM](https://teavm.org/docs/intro/overview.html) no admite reflexión, cargadores de clases ni JNI: tener `javac`
+    entero no quita esos límites al ejecutar el resultado;
+  - Roslyn con .NET es el más completo de los tres, y el más pesado.
+
+  Por eso B no es una salida garantizada para cualquier programa avanzado: antes de usarlo, hay que probar con él los
+  programas de los niveles que lo necesiten.
 - **En contra:**
   - pesos de varios MB a decenas de MB, como Pyodide o más;
   - en inglés: habría que traducir los errores más comunes, como se hizo con PHP;
@@ -83,7 +106,7 @@ el lenguaje que lo pida.**
 
 1. **Primero A, lenguaje por lenguaje: Java, luego C#, luego Dart.** Java primero porque es el más parecido a C++ y el que
    más se usa en los programas de desarrollo de software (si Andy prefiere otro orden, se cambia). El subconjunto de los niveles 1 a 5 (variables, condiciones, bucles, funciones, listas, cadenas) cabe en el
-   intérprete actual, porque es casi el de C++. Así los tres lenguajes tienen desde el primer día lo mismo que
+   intérprete actual con su analizador y sus reglas propias (la tabla de la opción A), porque es casi el de C++. Así los tres lenguajes tienen desde el primer día lo mismo que
    Python y C++: Estudio con «Ejecutar», retos, paso a paso y corrección, sin descargas y sin internet.
 2. **B después, si hace falta,** cuando los niveles altos pidan clases e interfaces de verdad. El orden sería:
    - Dart con dart_eval, por licencia y peso;
@@ -124,6 +147,8 @@ public class Main {
 ```
 
 con su traza de paso a paso, un error en español con su línea («falta `;`») y una prueba en `pruebas/motor.test.js`.
+El programa ya obliga a resolver la primera fila de la tabla: `"La suma de los pares es " + suma` concatena texto y
+número.
 Claude prepara después la pantalla para mostrarlo en el Laboratorio.
 
 Para B no se hace prueba ahora: queda para cuando los niveles altos de Java, C# o Dart la necesiten. Entonces habrá que
@@ -132,6 +157,7 @@ medir el peso real comprimido y el tiempo de arranque en un celular, como se hiz
 ## Fuentes
 
 - [teavm-javac](https://github.com/konsoletyper/teavm-javac): javac y TeaVM en un módulo WebAssembly.
+- [TeaVM: qué admite](https://teavm.org/docs/intro/overview.html).
 - [Licencias de CheerpJ](https://cheerpj.com/licensing/): el plan gratuito no incluye alojarlo uno mismo.
 - [dart_eval](https://pub.dev/packages/dart_eval): intérprete de Dart escrito en Dart.
 - [DotNetLab](https://github.com/jjonescz/DotNetLab): Roslyn en el navegador con Blazor.

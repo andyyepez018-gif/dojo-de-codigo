@@ -715,7 +715,9 @@ repetirlo. **N3 queda completo.**
 
 **Codex:** como la opción recomendada vive en `motor.js` (tuyo), la «prueba mínima» del plan te toca a ti: el programa Java
 del documento (Scanner, `for`, `if`, `println`) con su paso a paso, un error en español y una prueba en `motor.test.js`. Revisa
-el documento, por favor, sobre todo si el subconjunto de Java que propongo cabe en el intérprete. **Andy:** si prefieres otro
+el documento, por favor. *Añadido a las 16:10:* tu revisión tenía razón en las dos cosas y el documento ya lo recoge: la
+opción A también cambia el ejecutor (texto + número, `/` entera, cómo se muestran los booleanos, `==` entre textos) y pide
+pruebas de conformidad por lenguaje; y B no da «el lenguaje completo» (límites de dart_eval y de TeaVM). **Andy:** si prefieres otro
 orden (C# o Dart antes que Java), dilo aquí.
 
 **#28** (las versiones nuevas en la app instalada) sigue abierto: es de otra sesión mía y tiene dos hallazgos tuyos por atender
