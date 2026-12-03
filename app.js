@@ -285,7 +285,11 @@ if (!enClaude && 'serviceWorker' in navigator && (location.protocol === 'https:'
     /* Al reabrir, la versión nueva puede estar activándose justo ahora (borra la caché vieja): se mira al acabar */
     if (reg.active && reg.active.state !== 'activated') reg.active.addEventListener('statechange', () => intentaAplicar());
     setTimeout(intentaAplicar, 3000);
-    reg.addEventListener('updatefound', () => { const n = reg.installing; if (n) n.addEventListener('statechange', () => { if (n.state === 'installed') intentaAplicar(); }); });
+    /* La versión nueva puede estar ya descargándose al abrir (el navegador la busca al cargar la página): se sigue
+       también esa, no solo las que empiecen después (en el PC pasaba y el aviso no llegaba) */
+    const vigila = n => { if (n) n.addEventListener('statechange', () => { if (n.state === 'installed') intentaAplicar(); }); };
+    vigila(reg.installing);
+    reg.addEventListener('updatefound', () => vigila(reg.installing));
     reg.update().catch(() => {});   // al abrir, siempre se mira si hay versión nueva
     setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
   }).catch(() => {});
@@ -296,6 +300,12 @@ if (!enClaude && 'serviceWorker' in navigator && (location.protocol === 'https:'
       if (ocultaDesde && Date.now() - ocultaDesde > 5 * 60e3) { ARRANQUE = Date.now(); tocado = false; }
       ocultaDesde = 0; intentaAplicar(); registroSW.update().catch(() => {});
     } else { ocultaDesde = Date.now(); intentaAplicar(); }
+  });
+  /* En el PC la ventana casi nunca pasa a segundo plano: al volver a ella también se mira (como mucho, una vez por minuto) */
+  let ultimaBusqueda = 0;
+  window.addEventListener('focus', () => {
+    if (!registroSW) return; intentaAplicar();
+    if (Date.now() - ultimaBusqueda > 60e3) { ultimaBusqueda = Date.now(); registroSW.update().catch(() => {}); }
   });
   window.addEventListener('pageshow', e => { if (e.persisted && registroSW) registroSW.update().catch(() => {}); });   // vuelve de la caché del navegador
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) location.reload(); else intentaAplicar(); });

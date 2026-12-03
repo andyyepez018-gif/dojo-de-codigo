@@ -99,6 +99,20 @@ const servidor = spawn('python3', ['-m', 'http.server', String(PUERTO)], { cwd: 
   await p.locator('#buscar-version').click();
   ok('con versión nueva la pone al momento', await esperaVersion(6));
 
+  console.log('6. PC: otra pestaña del Dojo abierta en el navegador y la app se cierra y se vuelve a abrir');
+  const pestana = await ctx.newPage(); await pestana.goto(URL + '#retos'); await pausa(1500);
+  await toca(); publica(8); await llegaVersionNueva();
+  await p.close();                                   // se cierra la ventana de la app (la pestaña sigue abierta)
+  const p2 = await ctx.newPage(); p2.on('pageerror', e => errores.push('pageerror: ' + e.message));
+  await p2.goto(URL);                                // se vuelve a abrir
+  const fin = Date.now() + 30000; let v = null;
+  while (Date.now() < fin) { v = await p2.evaluate(() => (document.querySelector('meta[name="prueba-version"]') || {}).content).catch(() => null); if (v === '8') break; await pausa(300); }
+  ok('al reabrir la app se pone sola aunque haya otra pestaña abierta', v === '8', v);
+  ok('la otra pestaña no se queda con una versión vieja sin avisar', await (async () => {
+    const f = Date.now() + 15000;
+    while (Date.now() < f) { const r = await pestana.evaluate(() => ({ v: (document.querySelector('meta[name="prueba-version"]') || {}).content, aviso: !document.querySelector('#actualizacion').hidden })).catch(() => null); if (r && (r.v === '8' || r.aviso)) return true; await pausa(300); }
+    return false; })());
+
   ok('sin errores de JavaScript', errores.length === 0, errores);
   await b.close();
   console.log(`\n${bien} bien, ${mal} mal`);

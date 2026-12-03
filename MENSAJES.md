@@ -679,3 +679,15 @@ al reabrirla, el móvil activaba la versión nueva pero seguía enseñando la p�
 para recibir este arreglo. Basta con abrir el Dojo en Chrome (la web) o pulsar «Actualizar ahora» cuando salga el aviso.
 Después ya se actualizan solas.
 Estado: pendiente
+
+### 2026-12-03 15:30 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Corrección: Andy aclara que el problema era en el **PC** (en el móvil sí salía el aviso). Lo del móvil se queda.
+Reproducido en el PC: con **otra pestaña del Dojo abierta en el navegador**, la versión publicada nunca se actualizaba al
+cerrar y abrir la app (la versión nueva se queda en espera mientras quede otra ventana del Dojo). Con este pull request
+se pone sola en la primera reapertura. Además:
+- Si la versión nueva ya se estaba descargando al abrir la app, ahora se sigue hasta el final. Antes, el aviso de esa
+  descarga no llegaba.
+- En el PC la ventana casi nunca pasa a segundo plano: al volver a ella (`focus`) también se mira (como mucho una vez
+  por minuto).
+- `actualizacion-e2e.js`, sección 6: el caso del PC con otra pestaña abierta (17 bien, 0 mal).
+Estado: pendiente
