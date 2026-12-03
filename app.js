@@ -120,14 +120,17 @@ function pintaPie() {
   el.append(' Versión ' + VERSION + '.');
 }
 /* ── Entrar o crear la cuenta (correo, contraseña, nombre y ficha del SENA) ── */
-function avisoRegistro() {
-  return h('section', { id: 'bienvenida-registro', class: 'tarjeta pila', 'aria-labelledby': 'bienvenida-registro-t' },
+function muestraAvisoRegistro() {
+  const dialogo = h('dialog', { id: 'bienvenida-registro', class: 'tarjeta bienvenida-registro',
+    'aria-labelledby': 'bienvenida-registro-t', onclose: () => dialogo.remove() },
     h('h2', { id: 'bienvenida-registro-t' }, '¡Te damos la bienvenida al Dojo!'),
     h('p', null, 'El Dojo está en desarrollo. Todavía faltan funciones por implementar, así que la app se actualizará con frecuencia.'),
-    h('p', null, 'Si encuentras un error, avísale a Andy por WhatsApp. Cuéntale en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
-    h('div', { class: 'fila' }, h('button', { class: 'btn chico', type: 'button', onclick: () => $('#bienvenida-registro').remove() }, 'Entendido')));
+    h('p', null, '¿Encontraste un error? Avísame por WhatsApp. Cuéntame en qué parte de la app estabas y qué pasó. Si puedes, adjunta una captura de pantalla o una foto.'),
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario', type: 'button', onclick: () => dialogo.close() }, 'Entendido')));
+  document.body.append(dialogo);
+  dialogo.showModal();
 }
-function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
+function muestraAcceso(modo = 'entrar', mensaje = '') {
   $('#bienvenida-registro')?.remove();
   let capa = $('#acceso'); if (capa) capa.remove();
   document.querySelectorAll('body > .app, body > .aviso').forEach(x => { x.inert = true; });
@@ -153,7 +156,12 @@ function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
     const acepta = h('input', { type: 'checkbox', id: 'acceso-acepta', name: 'acceso-acepta' });
     form = h('form', { class: 'pila', novalidate: true, onsubmit: e => { e.preventDefault(); enviar(form, b, async f => {
       const r = await C.registra({ nombre: f.get('acceso-nombre'), correo: f.get('acceso-correo'), ficha: f.get('acceso-ficha'), clave: f.get('acceso-clave'), clave2: f.get('acceso-clave2'), acepta: acepta.checked });
-      if (r.confirmar) { muestraAcceso('entrar', 'Cuenta creada. Te enviamos un correo para confirmarla: ábrelo (mira también en spam) y luego entra aquí.', true); $('#acceso .error-acceso').classList.add('bien'); return; }
+      if (r.confirmar) {
+        muestraAcceso('entrar', 'Cuenta creada. Te enviamos un correo para confirmarla: ábrelo (mira también en spam) y luego entra aquí.');
+        $('#acceso .error-acceso').classList.add('bien');
+        muestraAvisoRegistro();
+        return;
+      }
       await entraCuenta(true);
     }); } },
       campo('acceso-nombre', 'Nombre y apellido', { type: 'text', autocomplete: 'name', maxlength: '80' }),
@@ -172,7 +180,7 @@ function muestraAcceso(modo = 'entrar', mensaje = '', cuentaCreada = false) {
       h('div', { class: 'marca' }, h('span', { class: 'sello', 'aria-hidden': 'true' }, '道'), h('span', null, h('b', null, 'Dojo de código'), h('small', null, 'Código · Inglés · Habla'))),
       h('h1', { id: 'acceso-t' }, modo === 'entrar' ? 'Entra con tu cuenta' : 'Crea tu cuenta'),
       h('p', { class: 'tenue' }, modo === 'entrar' ? 'Tu progreso se guarda en tu cuenta: entra desde cualquier PC o celular y sigue donde ibas.' : 'Solo una vez. Con tu cuenta, tu progreso queda guardado aunque cambies de aparato.'),
-      cuentaCreada ? avisoRegistro() : null, tabs, form));
+      tabs, form));
   document.body.append(capa);
   const primero = capa.querySelector('input'); if (primero) primero.focus();
 }
@@ -188,7 +196,7 @@ async function entraCuenta(nueva) {
   }
   const caja = $('#acceso .acceso-tarjeta'); if (caja) caja.append(h('p', { class: 'tenue', role: 'status' }, 'Cargando tu progreso…'));
   await P.cargaNube(pasar); quitaAcceso();   // la pantalla de entrar se queda hasta tener su progreso
-  if (nueva) $('#bandas').after(avisoRegistro());
+  if (nueva) muestraAvisoRegistro();
   else aviso(`Hola, ${(s.user.nombre || '').split(' ')[0] || 'de nuevo'}.`, 4000);
 }
 function preguntaPasar(local) {
@@ -218,7 +226,7 @@ const instalada = () => (window.matchMedia && matchMedia('(display-mode: standal
 const esIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 let pedirInstalar = null, actualizando = false;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedirInstalar = e; pintaInstalar(); });
-window.addEventListener('appinstalled', () => { pedirInstalar = null; P.d.plan.checks['dojo-inicio'] = true; P.cambio(); pintaInstalar(); aviso('App instalada. Ponla en la pantalla de inicio, donde estaba TikTok.', 5000); });
+window.addEventListener('appinstalled', () => { pedirInstalar = null; pintaInstalar(); aviso('App instalada. Ponla en la pantalla de inicio, donde estaba TikTok.', 5000); });
 async function instalar() { if (!pedirInstalar) return; const e = pedirInstalar; pedirInstalar = null; e.prompt(); try { await e.userChoice; } catch (x) { /* nada */ } pintaInstalar(); }
 function pintaInstalar() { document.querySelectorAll('.boton-instalar').forEach(b => { b.hidden = !pedirInstalar; }); if (vista === 'plan') PINTA.plan(); }
 if (!enClaude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
@@ -2091,14 +2099,6 @@ const REGLAS = [
   { e: 'Foco', t: 'Lo nuevo se aprende con calma', p: 'Los ratos cortos sirven para repasar. Un tema nuevo se aprende con un rato seguido escribiendo código sin interrupciones: el bloque de foco. Antes de empezarlo, silencia el móvil y elige qué vas a hacer.' },
   { e: 'Avisos', t: 'Que Claude te avise; no lo vigiles', p: 'Si Claude te avisa cuando termina, no hace falta estar pendiente de la pantalla. Y si te distraes, tócalo en «Me distraje»: no resta nada, sirve para que lo veas.' }
 ];
-const CHECKS = [
-  ['dojo-inicio', 'Instala el Dojo y ponlo en la pantalla de inicio', 'En Android, desde Chrome: menú ⋮ → «Instalar app». En el PC, el icono de instalar de Chrome o Edge. En iPhone, desde Safari: Compartir → Añadir a la pantalla de inicio. Ponlo justo donde estaba TikTok.'],
-  ['tiktok', 'Saca TikTok de la pantalla de inicio y ponle un límite', 'Android: Ajustes → Bienestar digital → Temporizadores de apps. iPhone: Ajustes → Tiempo de uso → Límites de apps.'],
-  ['avisos', 'Activa los avisos de Claude', 'Que te avise cuando termina, para no vigilarlo. En el PC, Claude Code puede sonar al acabar: pídeselo en el chat del proyecto y lo deja configurado.'],
-  ['recordatorio', 'Pon el recordatorio diario del Dojo', 'Aquí abajo, en «Recordatorio diario»: se añade a tu calendario y suena cada día a tu hora.'],
-  ['hora', 'Elige la hora de tu bloque de foco', 'Siempre la misma, por ejemplo después de comer. Escríbela en tu regla de abajo.'],
-  ['pc', 'Instala PSeInt, Python y C++ en tu PC', 'Para cuando quieras ir más allá del laboratorio: PSeInt (pseint.sourceforge.net), Python (python.org) y C++ con VS Code o Code::Blocks.']
-];
 function selector(id, etiqueta, valor, opciones, al) {
   const s = h('select', { class: 'campo', id }, ...opciones.map(([v, n]) => h('option', { value: String(v) }, n)));
   s.value = String(valor); s.addEventListener('change', () => al(s.value));
@@ -2108,15 +2108,12 @@ PINTA.plan = function () {
   const el = $('#v-plan'); el.textContent = ''; const aj = P.d.ajustes;
   const regla = h('textarea', { class: 'campo', id: 'regla', rows: '3', maxlength: '500', 'aria-label': 'Tu regla si-entonces' }); regla.value = P.d.plan.regla;
   regla.addEventListener('change', () => { P.d.plan.regla = regla.value.trim().slice(0, 500) || P.d.plan.regla; P.cambio(); aviso('Regla guardada.'); });
-  const hechos = CHECKS.filter(c => P.d.plan.checks[c[0]]).length;
   el.append(h('div', { class: 'columna' },
     h('div', { class: 'tarjeta presentacion' }, h('h1', null, 'Tu plan contra el scroll'),
       h('p', null, 'Lo que te pasa tiene explicación: cada rato muerto (una espera, una fila, una pausa) es la señal que te lleva a TikTok. TikTok gana porque está a un toque y premia al instante. No se arregla con fuerza de voluntad: se arregla decidiendo qué haces en ese mismo momento y poniéndole trabas a lo otro.'),
       h('p', { class: 'tenue' }, 'Este Dojo está hecho para esos ratos: retos de 30 segundos en el móvil o en el PC. Y una vez al día, un bloque de foco para aprender de verdad.')),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Las ideas que lo sostienen'),
       ...REGLAS.map(r => h('div', { class: 'regla' }, h('span', { class: 'insignia ai' }, r.e), h('div', null, h('h3', null, r.t), h('p', { class: 'tenue' }, r.p), r.f ? h('p', { class: 'fuente' }, 'Fuente: ', h('a', { href: r.u, target: '_blank', rel: 'noopener noreferrer' }, r.f)) : null)))),
-    h('section', { class: 'tarjeta' }, h('div', { class: 'entre' }, h('h2', null, 'Prepara el terreno'), h('span', { class: 'insignia' + (hechos === CHECKS.length ? ' bien' : '') }, `${hechos} de ${CHECKS.length}`)),
-      h('div', null, ...CHECKS.map(([id, t, s]) => { const c = h('input', { type: 'checkbox', id: 'chk-' + id }); c.checked = !!P.d.plan.checks[id]; c.addEventListener('change', () => { if (c.checked) P.d.plan.checks[id] = true; else delete P.d.plan.checks[id]; P.cambio(); PINTA.plan(); }); return h('div', { class: 'check' }, c, h('label', { for: 'chk-' + id }, t, h('small', null, s))); }))),
     h('section', { class: 'tarjeta', id: 'puntos' }, h('h2', null, 'Niveles por lenguaje'),
       h('p', { class: 'tenue' }, 'Cada lenguaje que elegiste tiene su propia escalera de 13 niveles, de Aprendiz a Ingeniero de élite. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
       h('p', { class: 'tenue' }, 'Para subir de nivel hay que dominar los temas, hacer la entrega, aprobar el examen del lenguaje sin ayudas y cumplir los mínimos de Inglés y Habla.'),
@@ -2157,7 +2154,6 @@ async function guardaRecordatorio(hora) {
       const url = URL.createObjectURL(new Blob([datos], { type: 'text/calendar' }));
       const a = h('a', { href: url, download: nombre }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
-    P.d.plan.checks.recordatorio = true; P.cambio(); PINTA.plan();
     aviso('Ábrelo y elige «Añadir» en tu calendario: sonará cada día a las ' + hora + '.', 6000);
   } catch (e) { aviso(e && e.code === 'host_unavailable' ? 'Esta app de Claude no guarda archivos: ábrelo en el navegador o en la app instalable.' : 'No se guardó el recordatorio.', 5000); }
 }

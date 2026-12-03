@@ -199,6 +199,9 @@ a { color: var(--ai); }
 .requisitos li.si b { color: var(--bien); } .requisitos li.no b { color: var(--mal); }
 .capa-acceso { position: fixed; inset: 0; z-index: 60; background: var(--papel); overflow-y: auto; display: grid; place-items: start center; padding: max(24px, env(safe-area-inset-top)) 16px 32px; }
 .acceso-tarjeta { width: 100%; max-width: 460px; display: grid; gap: 12px; margin-top: 4vh; }
+.bienvenida-registro { width: min(420px, calc(100% - 32px)); color: var(--tinta); }
+.bienvenida-registro:not([open]) { display: none; }
+.bienvenida-registro::backdrop { background: rgba(8, 12, 24, .45); }
 .acceso-tarjeta .marca { display: flex; align-items: center; gap: 10px; }
 .acceso-tarjeta .marca small { display: block; color: var(--tinta-2); }
 .acceso-tarjeta h1 { margin: 4px 0 0; }
@@ -560,11 +563,6 @@ details.desplegable[open] { display: grid; gap: 14px; }
 .regla .n { font: 900 26px/1 var(--f-titulo); color: var(--ai); min-width: 1.2em; }
 .regla h3 { font-size: 16.5px; margin-bottom: 4px; }
 .fuente { font-size: 12.5px; color: var(--tinta-3); margin-top: 4px; }
-.check { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--linea); }
-.check:last-child { border-bottom: 0; }
-.check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--bien); flex: none; }
-.check label { cursor: pointer; }
-.check small { display: block; color: var(--tinta-2); }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* Paso a paso */

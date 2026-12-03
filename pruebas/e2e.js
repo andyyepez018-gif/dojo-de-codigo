@@ -473,6 +473,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.locator('.banda.foco').getByRole('button', { name: 'Terminar' }).click(); await p.waitForSelector('.banda.foco', { state: 'detached' });
   // recordatorio diario
   await p.goto(URL + '#plan'); await p.waitForSelector('#recordatorio');
+  ok('Plan ya no muestra Prepara el terreno', await p.getByRole('heading', { name: 'Prepara el terreno', exact: true }).count() === 0);
   const [descarga] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Añadir al calendario' }).click()]);
   const ics = fs.readFileSync(await descarga.path(), 'utf8');
   ok('el recordatorio es un evento diario con aviso', /BEGIN:VCALENDAR/.test(ics) && /RRULE:FREQ=DAILY/.test(ics) && /BEGIN:VALARM/.test(ics) && /T180000/.test(ics), ics.slice(0, 200));
@@ -666,9 +667,15 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('registro: se crea la cuenta con nombre, ficha y el aviso aceptado', ana && ana.email === 'ana@correo.com' && ana.meta.nombre === 'Ana Pérez' && ana.meta.ficha === '2834567' && ana.meta.acepta_datos === true && ana.password === 'clave1234');
     ok('tras registrarse entra a la app y el menú dice quién es', /Ana Pérez · ficha 2834567/.test(await p.textContent('#pie-lateral')) && await p.evaluate(() => !document.querySelector('.app').inert));
     const bienvenidaRegistro = p.locator('#bienvenida-registro');
+    await p.locator('#bienvenida-registro:modal').waitFor();
+    ok('el aviso de registro se abre en el centro de la pantalla', await bienvenidaRegistro.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return Math.abs(r.x + r.width / 2 - innerWidth / 2) < 2 && Math.abs(r.y + r.height / 2 - innerHeight / 2) < 2;
+    }));
     ok('el registro avisa de las actualizaciones y pide reportar errores con una captura',
-      /en desarrollo.*actualizará con frecuencia.*WhatsApp.*captura de pantalla/.test(await bienvenidaRegistro.textContent()));
+      /en desarrollo.*actualizará con frecuencia.*Avísame por WhatsApp.*captura de pantalla/.test(await bienvenidaRegistro.textContent()));
     await bienvenidaRegistro.getByRole('button', { name: 'Entendido' }).click();
+    await bienvenidaRegistro.waitFor({ state: 'detached' });
     ok('la bienvenida se puede cerrar', await bienvenidaRegistro.count() === 0);
     await p.reload(); await pausa(800);
     ok("con la sesión iniciada, al recargar la app arranca (antes: pantalla en blanco por compartir la clave «sesion»)", await p.locator("#menu-lateral a").count() > 0 && !(await p.locator("#acceso").count()));
@@ -690,6 +697,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     // otra persona en el mismo aparato: no ve el progreso de Ana
     await p.goto(URL + '#plan'); await p.locator('#tu-cuenta').getByRole('button', { name: 'Cerrar sesión' }).click(); await p.waitForSelector('#acceso');
     await p.getByRole('tab', { name: 'Crear cuenta' }).click(); await rellena({ nombre: 'Luis Gómez', correo: 'luis@correo.com', ficha: '2834567', clave: 'luis12345', clave2: 'luis12345' }); await p.check('#acceso-acepta'); await p.click('#acceso-crear'); await p.waitForSelector('#acceso', { state: 'detached' });
+    await bienvenidaRegistro.getByRole('button', { name: 'Entendido' }).click();
     ok('otra persona en el mismo aparato empieza de cero (no se mezclan los progresos)', await p.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); return d.puntos === 0 && Object.keys(d.dias).length === 0; }) && /Luis Gómez/.test(await p.textContent('#pie-lateral')));
     await p.getByRole('tab', { name: 'Crear cuenta' }).count();
     // sin conexión: sigue funcionando y lo sube al volver
