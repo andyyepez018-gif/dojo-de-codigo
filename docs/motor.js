@@ -14,6 +14,7 @@ const limitacion = (que, linea, pista) =>
 class Real { constructor(v) { this.v = v; } }
 const R = v => new Real(v);
 const esR = x => x instanceof Real;
+class ScannerJava {}
 class Car { constructor(c) { this.c = c; } }   // un char de C++
 class Dic { constructor() { this.m = new Map(); } }   // un diccionario de Python (conserva el orden)
 class Conjunto {
@@ -104,6 +105,7 @@ function parecido(nombre, candidatos) {
 const OPS = {
   ps: ['<-', '<=', '>=', '<>', '==', '!=', '=', '<', '>', '+', '-', '*', '/', '^', '%', '(', ')', '[', ']', ',', ':', ';', '&', '|', '~'],
   py: ['**=', '//=', '**', '//', '==', '!=', '<=', '>=', '+=', '-=', '*=', '/=', '%=', '=', '<', '>', '+', '-', '*', '/', '%', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}', '|', '&', '^', '@'],
+  java: ['<=', '>=', '==', '!=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '=', '<', '>', '+', '-', '*', '/', '%', '!', '(', ')', '[', ']', '{', '}', ';', '.'],
   cpp: ['<<=', '>>=', '::', '<<', '>>', '<=', '>=', '==', '!=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '->', '=', '<', '>', '+', '-', '*', '/', '%', '!', '(', ')', '[', ']', '{', '}', ',', ';', '.', '&', '?', ':', '|', '^', '~']
 };
 for (const k in OPS) OPS[k].sort((a, b) => b.length - a.length);
@@ -138,7 +140,7 @@ function escanear(src, lang) {
     if (c === ' ' || c === '\t') { i++; continue; }
     if (lang === 'py' && c === '#') { while (i < n && src[i] !== '\n') i++; continue; }
     if (lang !== 'py' && c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i++; continue; }
-    if (lang === 'cpp' && c === '/' && src[i + 1] === '*') {
+    if ((lang === 'cpp' || lang === 'java') && c === '/' && src[i + 1] === '*') {
       i += 2; while (i < n && !(src[i] === '*' && src[i + 1] === '/')) { if (src[i] === '\n') linea++; i++; } i += 2; continue;
     }
     if (lang === 'cpp' && c === '#') {
@@ -183,7 +185,7 @@ function escanear(src, lang) {
       }
       if (j >= n) throw sinCierre();
       i = j + (triple ? 3 : 1);
-      if (lang === 'cpp' && q === "'") add('chr', s); else if (prefijo?.includes('f')) add('fstr', s); else add('str', s);
+      if ((lang === 'cpp' || lang === 'java') && q === "'") add('chr', s); else if (prefijo?.includes('f')) add('fstr', s); else add('str', s);
       linea = finLinea;
       continue;
     }
@@ -198,7 +200,7 @@ function escanear(src, lang) {
     if (lang === 'py') { if ('([{'.includes(m)) prof++; else if (')]}'.includes(m)) prof = Math.max(0, prof - 1); }
     add('op', m); i += m.length;
   }
-  if (lang !== 'cpp' && toks.length && toks[toks.length - 1].t !== 'nl') add('nl');
+  if ((lang === 'py' || lang === 'ps') && toks.length && toks[toks.length - 1].t !== 'nl') add('nl');
   if (lang === 'py') while (pila.length > 1) { pila.pop(); add('dedent', 0); }
   add('eof');
   if (lang === 'ps') {
@@ -906,6 +908,113 @@ function punterosCpp(P, tipo) {
   while (P.tomaOp('*')) tipo = { base: 'puntero', elem: tipo, constante: !!P.tomaId('const') };
   return tipo;
 }
+/* ───────────── Prueba mínima de Java (J1) ───────────── */
+function palabraJava(P, palabra) {
+  if (!P.tomaId(palabra)) throw P.err(`Se esperaba «${palabra}».`);
+}
+function nombreJava(P) {
+  const t = P.sig();
+  if (t.t !== 'id') throw P.err('Se esperaba un nombre.', '', t);
+  return t.v;
+}
+function finJava(P) {
+  if (!P.tomaOp(';')) throw P.err('Falta «;» al final de esta instrucción.', '', P.previa());
+}
+function leerJava(src) {
+  const P = new Lector(escanear(src, 'java'), 'java');
+  P.scannerImportado = !!P.tomaId('import');
+  if (P.scannerImportado) {
+    palabraJava(P, 'java'); P.pideOp('.');
+    palabraJava(P, 'util'); P.pideOp('.');
+    palabraJava(P, 'Scanner'); finJava(P);
+  }
+  P.tomaId('public');
+  palabraJava(P, 'class'); nombreJava(P); P.pideOp('{');
+  for (const palabra of ['public', 'static', 'void', 'main']) palabraJava(P, palabra);
+  const linea = P.previa().linea;
+  P.pideOp('('); palabraJava(P, 'String'); P.pideOp('['); P.pideOp(']');
+  nombreJava(P); P.pideOp(')');
+  const cuerpo = bloqueJava(P).cuerpo;
+  P.pideOp('}');
+  if (P.t.t !== 'eof') throw limitacion('más declaraciones después de la clase principal', P.t.linea);
+  return { cuerpo: [], funcs: [{ n: 'main', id: 'main', params: [], cuerpo, linea }] };
+}
+function bloqueJava(P) {
+  const { linea } = P.pideOp('{');
+  const cuerpo = [];
+  while (!P.tomaOp('}')) {
+    if (P.t.t === 'eof') throw new ErrorDojo('Falta «}» para cerrar el bloque.', linea, '', 'sintaxis');
+    cuerpo.push(stmtJava(P));
+  }
+  return { k: 'bloque', cuerpo, linea };
+}
+function stmtJava(P) {
+  const { linea } = P.t;
+  if (P.esOp('{')) return bloqueJava(P);
+  if (P.tomaOp(';')) return { k: 'pass', linea };
+  if (P.tomaId('if')) {
+    P.pideOp('('); const c = exprCpp(P); P.pideOp(')');
+    const a = [stmtJava(P)];
+    const b = P.tomaId('else') ? [stmtJava(P)] : null;
+    return { k: 'si', c, a, b, linea };
+  }
+  if (P.tomaId('for')) {
+    P.pideOp('(');
+    const init = stmtSimpleJava(P);
+    const c = P.esOp(';') ? null : exprCpp(P);
+    finJava(P);
+    const upd = P.esOp(')') ? null : exprCpp(P);
+    P.pideOp(')');
+    return { k: 'forc', init, c, upd, cuerpo: [stmtJava(P)], linea };
+  }
+  if (P.tomaId('System')) {
+    P.pideOp('.'); palabraJava(P, 'out'); P.pideOp('.'); palabraJava(P, 'println');
+    P.pideOp('('); const e = exprCpp(P); P.pideOp(')'); finJava(P);
+    return { k: 'imprimeJava', e, linea };
+  }
+  return stmtSimpleJava(P);
+}
+function stmtSimpleJava(P) {
+  const { linea, v: base } = P.t;
+  if (P.tomaOp(';')) return { k: 'pass', linea };
+  if (P.tomaId('int') || P.tomaId('Scanner')) {
+    const n = nombreJava(P);
+    let init = null;
+    if (base === 'Scanner') {
+      if (!P.scannerImportado) throw P.err('Falta importar Scanner con «import java.util.Scanner;».');
+      P.pideOp('='); palabraJava(P, 'new'); palabraJava(P, 'Scanner');
+      P.pideOp('('); palabraJava(P, 'System'); P.pideOp('.'); palabraJava(P, 'in'); P.pideOp(')');
+      init = { k: 'scannerJava', linea };
+    } else if (P.tomaOp('=')) init = exprCpp(P);
+    finJava(P);
+    return { k: 'decl', ds: [{ n, id: n, tipo: { base }, init, linea }], linea };
+  }
+  const e = exprCpp(P);
+  if (e.k !== 'asigx' && e.k !== 'inc') throw limitacion('esta instrucción de Java', linea);
+  finJava(P);
+  return { k: 'expr', e, linea };
+}
+function postJava(P) {
+  const { t, v, linea, real } = P.t;
+  if (P.tomaOp('(')) {
+    const e = exprCpp(P); P.pideOp(')'); return e;
+  }
+  if (t === 'num' && !real && v <= 2147483647) { P.sig(); return { k: 'num', v, linea }; }
+  if (t === 'str') { P.sig(); return { k: 'str', v, linea }; }
+  if (t === 'id') {
+    P.sig();
+    if (v === 'true' || v === 'false') return { k: 'bool', v: v === 'true', linea };
+    const obj = { k: 'var', n: v, id: v, linea };
+    if (P.tomaOp('.')) {
+      palabraJava(P, 'nextInt'); P.pideOp('('); P.pideOp(')');
+      return { k: 'nextIntJava', obj, linea };
+    }
+    if (P.esOp('++') || P.esOp('--')) return { k: 'inc', op: P.sig().v, pre: false, t: obj, linea };
+    return obj;
+  }
+  throw limitacion('esta expresión de Java', linea);
+}
+
 function leerCpp(src) {
   const P = new Lector(escanear(src, 'cpp'), 'cpp'); P.avisos = []; P.clases = new Ambito(null);
   const funcs = [], cuerpo = [];
@@ -1117,14 +1226,14 @@ function esLvalor(e) { return ['var', 'idx', 'attr', 'deref'].includes(e.k); }
 function asigCpp(P) {
   const L = P.t.linea; const a = ternCpp(P);
   for (const op of ['=', '+=', '-=', '*=', '/=', '%=']) if (P.esOp(op)) {
-    P.sig(); if (!esLvalor(a)) throw new ErrorDojo('A la izquierda de «' + op + '» tiene que ir una variable.', L, op === '=' ? '¿Querías comparar? En C++ se compara con «==».' : '');
+    P.sig(); if (!esLvalor(a)) throw new ErrorDojo('A la izquierda de «' + op + '» tiene que ir una variable.', L, op === '=' ? '¿Querías comparar? Se compara con «==».' : '');
     return { k: 'asigx', op, t: a, e: asigCpp(P), linea: L };
   }
   return a;
 }
 function ternCpp(P) { const a = orCpp(P); if (P.esOp('?')) { const L = P.sig().linea; const x = asigCpp(P); P.pideOp(':', 'Falta «:» en la expresión con «?».'); const y = asigCpp(P); return { k: 'tern', c: a, a: x, b: y, linea: L }; } return a; }
-function orCpp(P) { let a = andCpp(P); while (P.esOp('||') || P.esId('or')) { const L = P.sig().linea; a = { k: 'log', op: 'o', a, b: andCpp(P), linea: L }; } return a; }
-function andCpp(P) { let a = eqCpp(P); while (P.esOp('&&') || P.esId('and')) { const L = P.sig().linea; a = { k: 'log', op: 'y', a, b: eqCpp(P), linea: L }; } return a; }
+function orCpp(P) { let a = andCpp(P); while (P.esOp('||') || (P.lang === 'cpp' && P.esId('or'))) { const L = P.sig().linea; a = { k: 'log', op: 'o', a, b: andCpp(P), linea: L }; } return a; }
+function andCpp(P) { let a = eqCpp(P); while (P.esOp('&&') || (P.lang === 'cpp' && P.esId('and'))) { const L = P.sig().linea; a = { k: 'log', op: 'y', a, b: eqCpp(P), linea: L }; } return a; }
 function eqCpp(P) { let a = relCpp(P); while (P.esOp('==') || P.esOp('!=')) { const t = P.sig(); a = { k: 'cmp', ops: [t.v], es: [a, relCpp(P)], linea: t.linea }; } return a; }
 function relCpp(P) { let a = shCpp(P); while (['<', '>', '<=', '>='].some(o => P.esOp(o))) { const t = P.sig(); a = { k: 'cmp', ops: [t.v], es: [a, shCpp(P)], linea: t.linea }; } return a; }
 function shCpp(P) { let a = sumCpp(P); while (P.esOp('<<') || P.esOp('>>')) { const t = P.sig(); a = { k: 'flujo', op: t.v, a, b: sumCpp(P), linea: t.linea }; } return a; }
@@ -1132,14 +1241,14 @@ function sumCpp(P) { let a = mulCpp(P); while (P.esOp('+') || P.esOp('-')) { con
 function mulCpp(P) { let a = unCpp(P); while (P.esOp('*') || P.esOp('/') || P.esOp('%')) { const t = P.sig(); a = { k: 'bin', op: t.v, a, b: unCpp(P), linea: t.linea }; } return a; }
 function unCpp(P) {
   const t = P.t, L = t.linea;
-  if (P.esOp('&') || P.esOp('*')) { P.sig(); return { k: t.v === '&' ? 'direccion' : 'deref', a: unCpp(P), linea: L }; }
-  if (P.esOp('!') || P.esId('not')) { P.sig(); return { k: 'un', op: 'no', a: unCpp(P), linea: L }; }
+  if (P.lang !== 'java' && (P.esOp('&') || P.esOp('*'))) { P.sig(); return { k: t.v === '&' ? 'direccion' : 'deref', a: unCpp(P), linea: L }; }
+  if (P.esOp('!') || (P.lang === 'cpp' && P.esId('not'))) { P.sig(); return { k: 'un', op: 'no', a: unCpp(P), linea: L }; }
   if (P.esOp('-') || P.esOp('+')) { P.sig(); return { k: 'un', op: t.v, a: unCpp(P), linea: L }; }
   if (P.esOp('++') || P.esOp('--')) { P.sig(); const a = unCpp(P); if (!esLvalor(a)) throw P.err(`«${t.v}» solo funciona sobre una variable.`); return { k: 'inc', op: t.v, pre: true, t: a, linea: L }; }
-  if (P.esOp('(') && P.mira(1).t === 'id' && ['int', 'double', 'float', 'bool', 'char', 'long'].includes(P.mira(1).v) && P.mira(2).v === ')') {
+  if (P.lang !== 'java' && P.esOp('(') && P.mira(1).t === 'id' && ['int', 'double', 'float', 'bool', 'char', 'long'].includes(P.mira(1).v) && P.mira(2).v === ')') {
     P.sig(); const tp = tipoCpp(P); P.sig(); return { k: 'cast', tipo: tp, e: unCpp(P), linea: L };
   }
-  return postCpp(P);
+  return P.lang === 'java' ? postJava(P) : postCpp(P);
 }
 function postCpp(P) {
   let e = atomoCpp(P);
@@ -1233,6 +1342,8 @@ function textoDe(v, lang) {
   if (v instanceof ClasePy) return `<class '${v.n}'>`;
   if (typeof v === 'string') return v;
   if (v instanceof Car) return v.c;
+  if (typeof v === 'boolean' && lang === 'java') return String(v);
+  if (v instanceof ScannerJava) return 'Scanner';
   if (typeof v === 'boolean') return lang === 'py' ? (v ? 'True' : 'False') : lang === 'ps' ? (v ? 'VERDADERO' : 'FALSO') : (v ? '1' : '0');
   if (v === null) return lang === 'py' ? 'None' : '';
   if (v instanceof Real) return lang === 'py' ? reprFloat(v.v) : lang === 'cpp' ? fmtG(v.v) : fmtPs(v.v);
@@ -1479,6 +1590,7 @@ class Maquina {
         }
         return;
       case 'expr': yield* this.ev(s.e, amb); return;
+      case 'imprimeJava': this.escribe(textoDe(yield* this.ev(s.e, amb), 'java') + '\n'); return;
       case 'asig': {
         if (s.op === '=') { const v = yield* this.ev(s.e, amb); for (const t of s.ts) yield* this.asignar(t, v, amb, s.linea); return; }
         const t = s.ts[0]; const act = yield* this.ev(t, amb); const r = yield* this.ev(s.e, amb);
@@ -1834,6 +1946,10 @@ class Maquina {
     }
   }
   coerce(tipo, x, L) {
+    if (this.lang === 'java' && tipo && x !== undefined) {
+      if (tipo.base === 'int' ? Number.isInteger(x) : x instanceof ScannerJava) return x;
+      throw new ErrorDojo(`Se esperaba un valor de tipo ${tipo.base}.`, L);
+    }
     if (this.lang !== 'cpp' || !tipo || x === undefined) return x;
     if (tipo.dims && tipo.dims.length) throw new ErrorDojo('En C++ un arreglo no se puede copiar entero con «=».', L, 'Cópialo posición por posición con un for, o usa vector, que sí se puede copiar.');
     const malTexto = (pista) => new ErrorDojo(`No se puede guardar un texto en una variable ${tipo.base}.`, L, pista);
@@ -1981,7 +2097,7 @@ class Maquina {
       c.v = this.compruebaPs(c.tipo, v, L, t.n); return;
     }
     const c = this.celda(t, amb);
-    if (!c) { const sug = parecido(t.n, this.nombresVisibles(amb)); throw new ErrorDojo(`La variable «${t.n}» no está declarada.`, L, this.pistaAlcance(t.n) || (sug ? `¿Quisiste decir «${sug}»?` : `En C++ hay que declararla antes con su tipo, por ejemplo:  int ${t.n} = 0;`)); }
+    if (!c) { const sug = parecido(t.n, this.nombresVisibles(amb)); throw new ErrorDojo(`La variable «${t.n}» no está declarada.`, L, this.pistaAlcance(t.n) || (sug ? `¿Quisiste decir «${sug}»?` : `Declárala antes con su tipo, por ejemplo:  int ${t.n} = 0;`)); }
     this.guardaCpp(c, v, L);
   }
   *asignar(t, v, amb, L) {
@@ -2065,7 +2181,7 @@ class Maquina {
     if (this.lang === 'py') { if (v === null || v === false || v === 0 || v === '') return false; if (v instanceof Real) return v.v !== 0; if (Array.isArray(v)) return v.length > 0; if (v instanceof Dic || v instanceof Conjunto) return v.m.size > 0; return true; }
     if (typeof v === 'boolean') return v;
     if (this.lang === 'ps') throw new ErrorDojo('La condición tiene que ser verdadera o falsa, por ejemplo  x > 5.', L, esNum(v) ? 'Para comparar se usa «=», «<», «>»… y los valores lógicos se unen con Y / O.' : '');
-    if (esNum(v)) return N(v) !== 0;
+    if (this.lang !== 'java' && esNum(v)) return N(v) !== 0;
     throw new ErrorDojo('Aquí hace falta una condición (verdadera o falsa).', L);
   }
   igual(a, b) {
@@ -2081,6 +2197,10 @@ class Maquina {
     return a === b;
   }
   *compara(op, a, b, L) {
+    if (this.lang === 'java' && !(Number.isInteger(a) && Number.isInteger(b))) {
+      if (!['==', '!='].includes(op) || typeof a !== 'boolean' || typeof b !== 'boolean')
+        throw limitacion('la comparación de estos tipos en Java', L);
+    }
     if (op === '==') return this.igual(a, b);
     if (op === '!=') return !this.igual(a, b);
     if (op === 'in' || op === 'notin') {
@@ -2126,6 +2246,10 @@ class Maquina {
     if (op === '+') {
       if (typeof a === 'string' || typeof b === 'string') {
         if (typeof a === 'string' && typeof b === 'string') return a + b;
+        if (lang === 'java') {
+          if (a instanceof ScannerJava || b instanceof ScannerJava) throw limitacion('convertir Scanner a texto', L);
+          return textoDe(a, lang) + textoDe(b, lang);
+        }
         if (lang === 'cpp' && typeof a === 'string' && b instanceof Car) return a + b.c;
         if (lang === 'cpp' && a instanceof Car && typeof b === 'string') return a.c + b;
         const pista = lang === 'py' ? 'Convierte el número a texto con str(n), o usa una f-string: f"Tengo {n} años". Si el texto viene de input(), conviértelo con int(...).'
@@ -2144,14 +2268,16 @@ class Maquina {
       if (lang === 'py' && (typeof a === 'string' || typeof b === 'string')) throw error(`No se puede usar «${op}» con un texto y un número.`, 'Si el texto viene de input(), conviértelo antes con int(...) o float(...).');
       throw error(`No se puede usar «${op}» con un ${nombreTipo(a, lang)} y un ${nombreTipo(b, lang)}.`);
     }
+    if (lang === 'java' && !(Number.isInteger(a) && Number.isInteger(b)))
+      throw error(`«${op}» requiere dos enteros en esta prueba de Java.`);
     const real = esR(a) || esR(b), x = N(a), y = N(b);
-    const num = v => lang === 'ps' ? v : real ? R(v) : v;
+    const num = v => lang === 'java' ? v | 0 : lang === 'ps' ? v : real ? R(v) : v;
     const div0 = () => this.errorEjecucion('ZeroDivisionError', 'División entre cero.', L, 'Revisa que el divisor no valga 0.');
     switch (op) {
       case '+': return num(x + y);
       case '-': return num(x - y);
-      case '*': return num(x * y);
-      case '/': if (y === 0) throw div0(); if (lang === 'ps') return x / y; if (lang === 'py') return R(x / y); return real ? R(x / y) : Math.trunc(x / y);
+      case '*': return lang === 'java' ? Math.imul(x, y) : num(x * y);
+      case '/': if (y === 0) throw div0(); if (lang === 'ps') return x / y; if (lang === 'py') return R(x / y); return real ? R(x / y) : num(Math.trunc(x / y));
       case '//': if (y === 0) throw div0(); return num(Math.floor(x / y));
       case '%':
         if (y === 0) throw div0();
@@ -2183,6 +2309,16 @@ class Maquina {
       case 'bool': return e.v;
       case 'none': return null;
       case 'valorCpp': return e.v;
+      case 'scannerJava': return new ScannerJava();
+      case 'nextIntJava': {
+        const scanner = yield* this.ev(e.obj, amb);
+        if (!(scanner instanceof ScannerJava)) throw new ErrorDojo('nextInt() necesita un Scanner.', e.linea);
+        const dato = yield* this.tokenCin();
+        const n = Number(dato);
+        if (!/^[+-]?[0-9]+$/.test(dato) || n < -2147483648 || n > 2147483647)
+          throw new ErrorDojo('Scanner.nextInt() esperaba un número entero de 32 bits.', e.linea);
+        return n | 0;
+      }
       case 'lambdaCpp': return e;
       case 'direccion':
         if (!esLvalor(e.a)) throw new ErrorDojo('«&» necesita una variable, un campo o una posición.', e.linea, 'Por ejemplo: int* p = &x;');
@@ -2255,7 +2391,8 @@ class Maquina {
       case 'un': {
         const a = yield* this.ev(e.a, amb);
         if (e.op === 'no') return !this.verdad(a, e.linea);
-        if (!esNum(a)) throw this.errorEjecucion('TypeError', `No se puede poner «${e.op}» delante de un ${nombreTipo(a, this.lang)}.`, e.linea);
+        if (this.lang === 'java' && Number.isInteger(a)) return e.op === '-' ? (-a | 0) : a;
+        if (!esNum(a) || this.lang === 'java') throw this.errorEjecucion('TypeError', `No se puede poner «${e.op}» delante de un ${nombreTipo(a, this.lang)}.`, e.linea);
         if (e.op === '-') return esR(a) ? R(-a.v) : -N(a);
         return esR(a) ? a : N(a);
       }
@@ -3118,7 +3255,7 @@ const ALGORITMOS_CPP = new Set(('accumulate all_of any_of binary_search copy cou
 
 /* ───────────── Lo que usa la app ───────────── */
 function leer(src, lang) {
-  try { return lang === 'py' ? leerPy(src) : lang === 'ps' ? leerPs(src) : leerCpp(src); }
+  try { return lang === 'py' ? leerPy(src) : lang === 'ps' ? leerPs(src) : lang === 'java' ? leerJava(src) : leerCpp(src); }
   catch (error) {
     if (error instanceof ErrorDojo && error.tipo === 'ejecucion') error.tipo = 'sintaxis';
     throw error;
