@@ -286,15 +286,21 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.screenshot({ path: path.join(CAPTURAS, '11-ingles.png') });
   await p.locator('#v-ingles').getByRole('button', { name: 'Practicar', exact: true }).click(); await p.waitForSelector('#v-ingles .ejercicio');
   const tiposIngles = new Set(); let puntosAntes = 280, sumaOk = true, fiesta = false;
+  const tiposAlEmpezar = [];   // los ejercicios nuevos (sin «Repaso» ni «Otra vez») de la unidad actual, con menos de 4 respuestas
   for (let k = 0; k < 14; k++) {
+    const dAntes = await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')));
+    const uAct = Nm.unidadActual(dAntes, Im), alEmpezar = Nm.estadoUnidad(dAntes, Im, uAct.id).n < 4;
+    const deLaActual = (await p.locator('#v-ingles .reto-cab .insignia:not(.kihada):not(.ai)').textContent()).trim() === `Unidad ${uAct.n}`;
+    const nuevo = !(await p.locator('#v-ingles .reto-cab .insignia.kihada').count());
     const t = await resuelveIngles(p, true); tiposIngles.add(t);
+    if (alEmpezar && deLaActual && nuevo) tiposAlEmpezar.push(t);
     if (!(await p.locator('#v-ingles .respuesta.si').count())) { sumaOk = false; console.log('     no aceptó la respuesta buena de', t, await p.textContent('#v-ingles .ejercicio')); }
     if (await p.locator('.capa').count()) { fiesta = fiesta || /Examen de ascenso disponible/.test(await p.textContent('.capa')); if (k === 2 || fiesta) await p.screenshot({ path: path.join(CAPTURAS, '12-nuevo-rango.png') }); await cierraFiesta(p); }
     await p.locator('#ing-siguiente').click(); await p.waitForSelector('#v-ingles .ejercicio');
   }
   console.log('     tipos de inglés vistos:', [...tiposIngles].join(', '));
   ok('el alumno robot acierta todos los tipos que salen', sumaOk);
-  ok('al empezar una unidad sale primero el vocabulario', [...tiposIngles].every(t => ['significado', 'palabra', 'escucha'].includes(t)) || tiposIngles.size > 3);
+  ok('al empezar una unidad sale primero el vocabulario', tiposAlEmpezar.length > 0 && tiposAlEmpezar.every(t => ['significado', 'palabra', 'escucha'].includes(t)), tiposAlEmpezar);
   ok('al responder se oye la palabra o la frase', await p.evaluate(() => window.__dicho.length >= 10));
   const dIng = await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')));
   ok('practicar inglés suma a la parte de inglés', ((dIng.tramo || {}).ingles || 0) > 0, dIng.tramo);
@@ -1160,7 +1166,9 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
         r.entregas[n] = pl.proyecto.pasos.map(() => true); r.avanzadas[n] = pl.grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id); }
       return d; };
     const g13 = Am.planNivel(13).grupos;
-    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, hastaNivel(12)));
+    /* con los retos puestos en C++: «Repasar con retos de Python» tiene que dar retos de Python */
+    const d12 = hastaNivel(12); d12.ajustes = Object.assign({}, d12.ajustes, { lang: 'cpp' });
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d12));
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
     const t12 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
     ok('nivel 12: el perfil pide el grupo del nivel 13 con su enlace', /Nivel 12/.test(t12) && /falta 1 grupo/.test(t12) && g13.length === 1
@@ -1171,6 +1179,12 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
       && await p.getByRole('button', { name: 'Repasar con retos de Python' }).count() === 1);
     await p.getByRole('button', { name: 'Repasar inglés' }).click(); await pausa(300);
     ok('«Repasar inglés» abre Inglés', /#ingles$/.test(p.url()), p.url());
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Repasar con retos de Python' }).click(); await p.waitForSelector('#v-retos .reto .insignia.ai');
+    const trep = await p.locator('#v-retos').innerText(), langRep = (await p.locator('#v-retos .reto .insignia.ai').innerText()).trim();
+    ok('«Repasar con retos de Python» abre retos de Python aunque los retos estuvieran en C++', /#retos$/.test(p.url()) && langRep === 'Python'
+      && /Repasas lo aprendido en Python/.test(trep) && /Recuerda/.test(trep), `${langRep} · ${trep.slice(0, 400)}`);
+    ok('el repaso no cambia el lenguaje elegido para los retos', await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).ajustes.lang) === 'cpp');
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
     await p.getByRole('button', { name: `Practicar en Python: ${g13[0].titulo}` }).click(); await p.waitForSelector('#v-avanzada .items-avanzados');
     const tx13 = await p.locator('#v-avanzada').innerText();

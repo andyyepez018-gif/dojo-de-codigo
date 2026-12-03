@@ -28,6 +28,37 @@ const PALABRAS = {
 };
 const COMENTARIO = { py: '#', cpp: '//', ps: '//' };
 
+/* PSeInt: «<=», «>=», «<>» y «<-» se ven como ≤ ≥ ≠ ←, igual que en el programa PSeInt. Solo cambia cómo se ven:
+   el texto sigue siendo «<=» (se copia, se guarda y se ejecuta igual) y no se toca dentro de textos ni comentarios.
+   El símbolo cuenta como una sola pieza: el cursor lo salta entero y borrar lo quita entero. Lo usan el
+   Laboratorio y Proyectos (archivos .psc). */
+const SIMBOLOS_PS = { '<=': '≤', '>=': '≥', '<>': '≠', '<-': '←' };
+const simbolosHechos = new WeakMap();
+function simbolosPseint(C) {
+  if (!C || !C.WidgetType || !C.MatchDecorator) return [];
+  if (simbolosHechos.has(C)) return simbolosHechos.get(C);
+  class Simbolo extends C.WidgetType {
+    constructor(texto) { super(); this.texto = texto; }
+    eq(otro) { return otro.texto === this.texto; }
+    toDOM() { const e = document.createElement('span'); e.className = 'cm-simbolo-ps'; e.textContent = SIMBOLOS_PS[this.texto]; e.title = this.texto; return e; }
+    ignoreEvent() { return false; }
+  }
+  const enTextoOComentario = (estado, pos) => /string|comment/i.test(C.syntaxTree(estado).resolveInner(pos, 1).name);
+  const buscador = new C.MatchDecorator({
+    regexp: /<=|>=|<>|<-/g,
+    decorate: (añade, desde, hasta, m, vista) => { if (!enTextoOComentario(vista.state, desde)) añade(desde, hasta, C.Decoration.replace({ widget: new Simbolo(m[0]) })); }
+  });
+  const plugin = C.ViewPlugin.fromClass(class {
+    constructor(vista) { this.decorations = buscador.createDeco(vista); }
+    update(u) { this.decorations = buscador.updateDeco(u, this.decorations); }
+  }, {
+    decorations: p => p.decorations,
+    provide: p => C.EditorView.atomicRanges.of(vista => { const x = vista.plugin(p); return x ? x.decorations : C.Decoration.none; })
+  });
+  simbolosHechos.set(C, plugin);
+  return plugin;
+}
+
 function crear(op) {
   const { lang } = op;
   const caja = h('div', { class: 'editor-lab', 'data-lang': lang });
@@ -155,7 +186,7 @@ function crear(op) {
         C.indentOnInput(), C.syntaxHighlighting(estilo()), C.bracketMatching(), C.closeBrackets(), C.highlightActiveLine(), C.highlightSelectionMatches(),
         C.search({ top: true }), C.autocompletion({ activateOnTyping: true }), C.lintGutter(), fuenteErrores(), pegar,
         C.keymap.of([...teclas, ...C.closeBracketsKeymap, ...C.defaultKeymap, ...C.searchKeymap, ...C.historyKeymap, ...C.foldKeymap, ...C.completionKeymap, ...C.lintKeymap, C.indentWithTab]),
-        C.EditorState.tabSize.of(4), C.indentUnit.of('    '), idioma(), ...palabras, compLetra.of(temaLetra()), tema,
+        C.EditorState.tabSize.of(4), C.indentUnit.of('    '), idioma(), lang === 'ps' ? simbolosPseint(C) : [], ...palabras, compLetra.of(temaLetra()), tema,
         C.EditorView.updateListener.of(u => { if (u.docChanged) { errorRun = null; op.alCambiar && op.alCambiar(u.state.doc.toString()); } }),
         C.EditorView.contentAttributes.of({ 'aria-label': op.etiqueta || 'Tu código', spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', id: op.id || 'editor-codigo' })
       ]
@@ -170,5 +201,5 @@ function crear(op) {
   return obj;
 }
 
-raiz.EditorLab = { crear, cargaEditor };
+raiz.EditorLab = { crear, cargaEditor, simbolosPseint };
 })(typeof window !== 'undefined' ? window : globalThis);

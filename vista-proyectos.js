@@ -168,7 +168,7 @@ function lenguaje(ruta) {
     case 'php': return CM.php();
     case 'py': return CM.python();
     case 'cpp': return CM.cpp();
-    case 'ps': return pseint();
+    case 'ps': return [pseint(), window.EditorLab && window.EditorLab.simbolosPseint ? window.EditorLab.simbolosPseint(CM) : []];   // ≤ ≥ ≠ ← como en PSeInt
     default: return [];
   }
 }

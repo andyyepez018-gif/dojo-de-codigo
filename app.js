@@ -1169,6 +1169,26 @@ function practicaParaNivel(lang, tema) {
   practicaFoco = { lang, tema }; reto = null; retoListo = null;
   if (vista === 'retos') PINTA.retos(); else ir('retos');
 }
+/* «Recuerda lo aprendido» (nivel 13): retos de ese lenguaje y solo de él, aunque los retos estuvieran en otro o en una
+   práctica dirigida. Primero los que viste hace más de dos semanas (son los que cuentan); si no hay, los que aún no has
+   visto, que contarán dentro de dos semanas. Sin «traducir», que el núcleo no cuenta. */
+const ESPERA_RETENCION = 14;
+function retosRetencion(lang) {
+  const id = rutaDeMotor(lang), r = id && ((P.d.niveles || {}).rutas || {})[id], visto = (r && r.vistoCodigo) || {}, limite = N.diasAtras(ESPERA_RETENCION);
+  let todas = []; try { todas = D.plantillasNivel(lang) || []; } catch (e) { todas = []; }
+  return { todas, viejas: todas.filter(t => visto[t.id] && visto[t.id] <= limite), nuevas: todas.filter(t => !visto[t.id]) };
+}
+function repasoRetencion(lang) {
+  practicaFoco = { lang, repaso: true }; retoDirigido = null; reto = null; retoListo = null;
+  if (vista === 'retos') PINTA.retos(); else ir('retos');
+}
+function specRetencion(lang) {
+  const { todas, viejas, nuevas } = retosRetencion(lang), cands = viejas.length ? viejas : nuevas.length ? nuevas : todas;
+  if (!cands.length) return null;
+  const t = sorteo(cands, x => (x.id === ultimaPlantilla && cands.length > 1 ? 0.15 : 1)); ultimaPlantilla = t.id;
+  const tipo = RETOS_WEB.includes(lang) ? 'salida' : tipoAlAzar();
+  return { tpl: t.id, lang, tipo: tipo === 'traducir' ? 'salida' : tipo, seed: semilla(), marca: 'Recuerda' };
+}
 /* Un reto de salida de JavaScript o PHP para su nivel: de un tema que falta (o del indicado) */
 function specWeb(lang, tema) {
   const id = rutaDeMotor(lang), e = id && NV.estado(P.d, id), faltan = (e && e.requisitos && e.requisitos.temas) || [];
@@ -1202,6 +1222,10 @@ function tareaNivel(lang, tema) {
 function elegirSpec() {
   const aj = P.d.ajustes;
   colaSesion.forEach(x => { x.tras++; });
+  if (practicaFoco && practicaFoco.repaso) {
+    const spec = specRetencion(practicaFoco.lang); if (spec) return spec;
+    practicaFoco = null;
+  }
   if (practicaFoco) {
     const f = practicaFoco, id = rutaDeMotor(f.lang), e = id && NV.estado(P.d, id);
     if (!e || !e.requisitos || !e.requisitos.temas.includes(f.tema)) { practicaFoco = null; if (e) aviso(`Ya dominas ese tema en ${NL[f.lang] || f.lang}.`, 4000); }
@@ -1265,7 +1289,7 @@ function nuevoReto() {
 }
 /* El siguiente reto se prepara en segundo plano mientras respondes el actual: «Siguiente» sale al instante */
 let retoListo = null;
-const claveAjustes = () => P.d.ajustes.lang + '|' + P.d.ajustes.tema + '|' + (practicaFoco ? practicaFoco.lang + ':' + practicaFoco.tema : '');
+const claveAjustes = () => P.d.ajustes.lang + '|' + P.d.ajustes.tema + '|' + (practicaFoco ? practicaFoco.lang + ':' + (practicaFoco.repaso ? 'repaso' : practicaFoco.tema) : '');
 function preparaSiguiente() {
   if (retoListo || retoDirigido) return;
   const hazlo = () => { if (retoListo || retoDirigido) return; const r = generaReto(); if (r) retoListo = { reto: r, clave: claveAjustes() }; };
@@ -1561,7 +1585,10 @@ PINTA.retos = function () {
   retoPintado = r;   // la animación de entrada solo con un reto nuevo
   el.append(h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Retos'),
     h('div', { class: 'entre' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Lenguaje de los retos' }, chipLang('mezcla', 'Tus lenguajes'), chipLang('ps', 'PSeInt'), chipLang('py', 'Python'), chipLang('cpp', 'C++')), sel),
-    practicaFoco ? h('p', { class: 'foco-nivel fila' }, h('span', null, `Practicas para tu nivel de ${NL[practicaFoco.lang] || practicaFoco.lang}: `, h('b', null, (D.temas.find(t => t.id === practicaFoco.tema) || {}).titulo || practicaFoco.tema)),
+    practicaFoco && practicaFoco.repaso ? h('p', { class: 'foco-nivel fila' }, h('span', null, `Repasas lo aprendido en ${NL[practicaFoco.lang] || practicaFoco.lang}. `,
+      retosRetencion(practicaFoco.lang).viejas.length ? 'Cuentan los retos que viste hace más de dos semanas.' : 'Aún no hay retos que vieras hace más de dos semanas: los de hoy contarán como repaso dentro de dos semanas.'),
+      h('button', { type: 'button', class: 'btn chico plano', onclick: () => { practicaFoco = null; nuevoReto(); PINTA.retos(); } }, 'Volver a la mezcla'))
+    : practicaFoco ? h('p', { class: 'foco-nivel fila' }, h('span', null, `Practicas para tu nivel de ${NL[practicaFoco.lang] || practicaFoco.lang}: `, h('b', null, (D.temas.find(t => t.id === practicaFoco.tema) || {}).titulo || practicaFoco.tema)),
       h('button', { type: 'button', class: 'btn chico plano', onclick: () => { practicaFoco = null; nuevoReto(); PINTA.retos(); } }, 'Volver a la mezcla')) : null,
     tarjeta,
     h('div', { class: 'entre' }, h('span', { class: 'tenue num', style: 'font-size:13.5px' }, `Hoy: ${d.retos} ${d.retos === 1 ? 'reto' : 'retos'}${d.retos ? ` · ${Math.round(d.aciertos / d.retos * 100)} % de aciertos` : ''}${pend ? ` · ${pend} repasos pendientes` : ''}`),
@@ -2233,7 +2260,7 @@ const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : n
 PINTA.ficha = () => VF.pinta();
 /* Perfil (se entra tocando la foto) */
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, cuenta: conCuentas ? C : null, ficha: () => VF.enPerfil(),
-  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), avanzada: (id, grupo) => abrirAvanzada(id, grupo), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
+  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), avanzada: (id, grupo) => abrirAvanzada(id, grupo), retencion: motor => repasoRetencion(motor), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;

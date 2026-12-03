@@ -94,12 +94,12 @@ raiz.VistaPerfil = function (ctx) {
   const NOMBRE_RETENCION = { codigo: 'Código', ingles: 'Inglés', habla: 'Habla' };
   /* dónde se repasa cada parte: los retos del lenguaje, las unidades de inglés y los bloques de habla */
   const REPASO_RETENCION = { codigo: ['retos', lang => `Repasar con retos de ${lang}`], ingles: ['ingles', () => 'Repasar inglés'], habla: ['habla', () => 'Repasar habla'] };
-  function retencion(r, lang) {
+  function retencion(r, lang, motor) {
     return h('ul', { class: 'retencion-nivel' }, ...Object.entries(r).map(([area, x]) => { const rep = REPASO_RETENCION[area];
       return h('li', { class: x.cumple ? 'hecho' : '' },
         h('b', null, `${NOMBRE_RETENCION[area] || area}${area === 'codigo' ? ` en ${lang}` : ''}: `),
         x.cumple ? 'al día ✓' : `${x.bien} bien de ${x.total} repasos`,
-        !x.cumple && rep ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => ir(rep[0]) }, rep[1](lang)) : null); }));
+        !x.cumple && rep ? h('button', { type: 'button', class: 'btn chico plano', onclick: () => area === 'codigo' && abre.retencion ? abre.retencion(motor) : ir(rep[0]) }, rep[1](lang)) : null); }));
   }
   function temasPendientes(ids, c) {
     return h('span', { class: 'enlaces-requisito' }, ...ids.map(id => D.temas.some(t => t.id === id) && abre.practica
@@ -132,7 +132,7 @@ raiz.VistaPerfil = function (ctx) {
           q.temas.length ? temasPendientes(q.temas, c) : null),
       q.retencion ? requisito(Object.values(q.retencion).every(x => x.cumple), 'Recuerda lo aprendido',
         h('span', { class: 'pila', style: 'gap:4px' }, h('small', { class: 'tenue' }, 'Repasa lo que viste hace más de dos semanas: al menos 10 repasos en cada parte, con 9 de cada 10 bien. En código cuentan los retos de ' + lang + '.'),
-          retencion(q.retencion, lang))) : null,
+          retencion(q.retencion, lang, c.motor))) : null,
       requisito(ent.total > 0 && ent.pasos >= ent.total, `Entrega del nivel: ${ent.pasos} de ${ent.total} pasos`,
         abre.entrega ? h('span', { class: 'enlaces-requisito' }, h('button', { type: 'button', class: 'btn chico plano', onclick: () => abre.entrega(id), 'aria-label': `${ent.pasos >= ent.total ? 'Ver' : ent.pasos ? 'Seguir' : 'Empezar'} la entrega de ${lang}` },
           ent.pasos >= ent.total ? 'Ver la entrega' : ent.pasos ? `Seguir con el paso ${ent.pasos + 1}` : 'Empezar la entrega'))
