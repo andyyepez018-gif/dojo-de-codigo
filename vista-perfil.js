@@ -141,6 +141,34 @@ raiz.VistaPerfil = function (ctx) {
       h('p', { class: 'tenue' }, 'Cada lenguaje tiene sus propios niveles. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
       ...ids.map(id => h('div', { class: 'pila' }, tarjetaLenguaje(id), escaleraLenguaje(id))));
   }
+  /* ── Tus herramientas (HTML, CSS y PSeInt): no suben niveles; tienen su progreso y su insignia ── */
+  const PIDE_INSIGNIA = {
+    html: 'Una página con sus regiones y un formulario de correo accesible.',
+    css: 'Una composición que en un celular va en una columna y en un computador en dos, sin salirse de la pantalla.',
+    pseint: 'Cinco programas: datos de entrada, decisiones, bucles, funciones y arreglos.'
+  };
+  function herramientas() {
+    const ids = ((P.d.niveles || {}).herramientas || []).filter(id => CAT.some(x => x.id === id && x.tipo === 'herramienta'));
+    if (!ids.length) return null;
+    const resumen = NV.perfilCompaneros(P.d).herramientas, insignias = (P.d.niveles || {}).insignias || {};
+    const progreso = (id, n) => {
+      if (id === 'pseint') return `${n} de ${D.temas.length} temas con un ejercicio de PSeInt hecho.`;
+      const total = raiz.Web ? raiz.Web.ejercicios.filter(x => x.lang === id).length : 0;
+      return `${n}${total ? ` de ${total}` : ''} ejercicios de ${id === 'css' ? 'CSS' : 'HTML'} hechos en Estudio.`;
+    };
+    return h('section', { class: 'tarjeta', id: 'herramientas-perfil', 'aria-labelledby': 'titulo-herramientas' },
+      h('div', { class: 'entre' }, h('h2', { id: 'titulo-herramientas' }, 'Tus herramientas'), h('button', { type: 'button', class: 'btn chico plano', onclick: () => ir('plan') }, 'Cambiar herramientas')),
+      h('p', { class: 'tenue' }, 'Las herramientas no suben tus niveles: tienen su propio progreso y una insignia que demuestra que sabes usarlas.'),
+      h('div', { class: 'pila' }, ...ids.map(id => {
+        const c = CAT.find(x => x.id === id), r = resumen.find(x => x.id === id) || { completados: 0 }, ya = !!insignias[id];
+        return h('article', { class: 'nivel-lang herramienta-perfil', 'aria-labelledby': 'herramienta-' + id },
+          h('div', { class: 'entre' }, h('h3', { id: 'herramienta-' + id, class: 'fila' }, U.marcaLang(c.motor), c.nombre),
+            ya ? h('span', { class: 'insignia' }, '✓ Insignia conseguida') : null),
+          h('p', { class: 'tenue' }, progreso(id, r.completados)),
+          ya ? null : h('p', { class: 'requisito-insignia' }, h('b', null, 'Para la insignia: '), PIDE_INSIGNIA[id] || ''),
+          ya || !abre.insignia ? null : h('div', { class: 'fila' }, h('button', { type: 'button', class: 'btn chico primario', onclick: () => abre.insignia(id), 'aria-label': `Conseguir la insignia de ${c.nombre}` }, 'Conseguir la insignia')));
+      })));
+  }
   function pinta() {
     const el = $('#v-perfil'); if (!el) return; el.textContent = '';
     const pf = P.d.perfil || {}, rg = N.rangoActual(P.d), R = rg.rango, color = U.COLORES_RANGO[Math.min(rg.i, U.COLORES_RANGO.length - 1)];
@@ -160,7 +188,7 @@ raiz.VistaPerfil = function (ctx) {
             pf.foto ? h('button', { class: 'btn plano', type: 'button', onclick: () => { const x = Object.assign({}, P.d.perfil); delete x.foto; P.d.perfil = x; P.cambio(); ctx.alCambiar(); } }, 'Quitar la foto') : null,
             h('button', { class: 'btn plano', type: 'button', onclick: () => ir('plan') }, 'Ajustes y cuenta')))),
       st.editando ? formulario() : null);
-    el.append(h('div', { class: 'columna' }, cab, nivelesLenguaje(),
+    el.append(h('div', { class: 'columna' }, cab, nivelesLenguaje(), herramientas(),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que sabe un ' + R.n), (R.sabe || []).length ? h('ul', { class: 'lista sabe' }, ...R.sabe.map(x => h('li', null, typeof x === 'string' ? x : x.texto))) : h('p', { class: 'tenue' }, R.lema)),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Tus números'), estadisticas()),
       h('section', { class: 'tarjeta' }, h('h2', null, 'Rangos conseguidos'), historialExamenes()),

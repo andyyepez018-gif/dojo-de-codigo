@@ -390,14 +390,14 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'entrega') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'entrega' && v !== 'insignia') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
   if (vista === 'lab' && v !== 'lab') { detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : 'Examen de ascenso');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : v === 'insignia' ? 'Insignia' : 'Examen de ascenso');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -742,6 +742,167 @@ PINTA.entrega = () => {
       entrega.comprobando ? 'Comprobando…' : `Comprobar el paso ${hechos + 1}`), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
   if (res) col.append(h('div', { class: 'respuesta ' + (res.ok ? 'si' : 'no'), role: 'status', id: 'resultado-entrega' },
     h('h3', null, res.ok ? `Paso ${res.paso + 1} aprobado` : `El paso ${res.paso + 1} todavía no funciona`), pruebasEntrega(res.resultados)));
+  el.append(col);
+};
+/* ── Las insignias de las herramientas (N.niveles.acreditaInsignia): HTML, CSS y PSeInt ──
+   HTML: una página con sus regiones y un formulario accesible. CSS: una composición que a 360 px tiene una columna
+   y a 1024 px dos, sin salirse por la derecha; se mide en un marco aislado y sin scripts, así que la página no puede
+   dar sus propias medidas. PSeInt: cinco programas. El código es de cada cuenta, como el borrador de la entrega. */
+const NOMBRE_INSIGNIA = { html: 'HTML', css: 'CSS', pseint: 'PSeInt' };
+const ENTREGA_INSIGNIA = { html: 'pagina-html', css: 'composicion-css', pseint: 'programas-pseint' };
+const PARTES_PSEINT = { entradas: 'Datos de entrada', decisiones: 'Decisiones', bucles: 'Bucles', funciones: 'Funciones', arreglos: 'Arreglos' };
+const INICIO_INSIGNIA = {
+  html: '<!doctype html>\n<html lang="es">\n<head>\n  <meta charset="utf-8">\n  <title>Mi página</title>\n</head>\n<body>\n\n</body>\n</html>\n',
+  css: '<!doctype html>\n<html lang="es">\n<head>\n  <meta charset="utf-8">\n  <title>Mis tarjetas</title>\n  <style>\n    main { }\n  </style>\n</head>\n<body>\n  <main>\n    <article><h2>Uno</h2><p>La primera tarjeta.</p></article>\n    <article><h2>Dos</h2><p>La segunda tarjeta.</p></article>\n  </main>\n</body>\n</html>\n',
+  pseint: 'Algoritmo MiPrograma\n    \nFinAlgoritmo\n'
+};
+const insignia = { id: ls.get('insignia-id', null), parte: 0, res: null, resParte: null, comprobando: false, ancho: 360 };
+function abrirInsignia(id) { Object.assign(insignia, { id, parte: 0, res: null, resParte: null, comprobando: false }); ls.set('insignia-id', id); ir('insignia'); }
+const claveInsignia = (id, parte) => `insignia-${duenoEntrega()}-${id}` + (parte ? '-' + parte : '');
+const codigoInsignia = (id, parte) => { const v = ls.get(claveInsignia(id, parte), null); return typeof v === 'string' ? v : INICIO_INSIGNIA[id]; };
+/* Monta la página en un marco del ancho pedido, sin scripts (sandbox sin allow-scripts), y la mide: cuántas columnas
+   forman los hijos de <main> (cuántas posiciones distintas tienen a la izquierda) y si algo se sale por la derecha.
+   Lo que queda dentro de una caja con su propio desplazamiento (overflow) no cuenta: no saca la página de la pantalla. */
+/* La página sin sus scripts ni sus atributos on…: en el marco aislado no se ejecutarían, y así el navegador no avisa */
+function sinScripts(html) {
+  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  doc.querySelectorAll('script').forEach(x => x.remove());
+  doc.querySelectorAll('*').forEach(x => { for (const a of [...x.attributes]) if (/^on/i.test(a.name)) x.removeAttribute(a.name); });
+  return (doc.doctype ? '<!doctype html>' : '') + doc.documentElement.outerHTML;
+}
+function midePagina(html, ancho) {
+  return new Promise(resuelve => {
+    const f = h('iframe', { sandbox: 'allow-same-origin', title: `Medición de la página a ${ancho} px`, 'aria-hidden': 'true', tabindex: '-1',
+      style: `position:fixed;left:-20000px;top:0;width:${ancho}px;height:800px;border:0;visibility:hidden;pointer-events:none` });
+    let hecho = false, t = 0;
+    const fin = r => { if (hecho) return; hecho = true; clearTimeout(t); f.remove(); resuelve(r); };
+    t = setTimeout(() => fin(null), 8000);
+    f.addEventListener('load', () => {
+      try {
+        const doc = f.contentDocument, win = f.contentWindow, raizDoc = doc.documentElement, vw = raizDoc.clientWidth;
+        const caja = el => el.getBoundingClientRect(), visible = el => { const r = caja(el); return r.width > 0 && r.height > 0; };
+        const main = doc.querySelector('main'), hijos = main ? [...main.children].filter(visible) : [];
+        const columnas = hijos.length >= 2 ? new Set(hijos.map(x => Math.round(caja(x).left))).size : hijos.length;
+        const recortado = el => { for (let x = el.parentElement; x && x !== doc.body && x !== raizDoc; x = x.parentElement) if (win.getComputedStyle(x).overflowX !== 'visible') return true; return false; };
+        const sale = doc.body ? [...doc.body.querySelectorAll('*')].slice(0, 3000).some(el => { const r = caja(el); return r.width > 0 && r.right > vw + 1 && !recortado(el); }) : false;
+        fin({ columnas, hijos: hijos.length, desborda: raizDoc.scrollWidth > vw + 1 || sale });
+      } catch (e) { fin(null); }
+    });
+    f.srcdoc = sinScripts(html); document.body.append(f);
+  });
+}
+const herramientaElegida = id => !!NOMBRE_INSIGNIA[id] && ((P.d.niveles || {}).herramientas || []).includes(id);
+const insigniaConseguida = id => !!((P.d.niveles || {}).insignias || {})[id];
+function correPseint(regla) {
+  const c = NV.consignaPseint(regla), t = c && W.porId[c.id]; if (!t) return null;
+  try { return W.corrige(codigoInsignia('pseint', regla), 'ps', t.pruebas, D); } catch (e) { return null; }
+}
+async function compruebaInsignia() {
+  const id = insignia.id, d = P.d; if (insignia.comprobando || !herramientaElegida(id) || insigniaConseguida(id)) return;
+  insignia.comprobando = true; insignia.res = null; insignia.resParte = null; PINTA.insignia();
+  let res = null, ok = false;
+  try {
+    if (id === 'html') {
+      const codigo = codigoInsignia('html'), CW = window.ComprobarWeb;
+      const partes = await Promise.all(['html-regiones', 'html-correo'].map(x => CW.ejercicio(window.Web.ejercicios.find(e => e.id === x), codigo)));
+      res = { checks: partes.flatMap(r => r.resultados) };
+      if (partes.every(r => r.ok)) ok = await NV.acreditaInsignia(d, 'html', ENTREGA_INSIGNIA.html, () => codigo);
+    } else if (id === 'css') {
+      const codigo = codigoInsignia('css'), e = await midePagina(codigo, 360), a = await midePagina(codigo, 1024);
+      const cols = m => !m ? 'No se pudo medir la página.' : m.hijos < 2 ? `Dentro de <main> hay ${m.hijos === 1 ? 'una tarjeta' : 'ninguna tarjeta'}: pon al menos dos.` : (m.columnas === 1 ? 'Se ve una columna.' : `Se ven ${m.columnas} columnas.`);
+      res = { checks: [
+        { ok: !!e && e.hijos >= 2 && e.columnas === 1, que: 'En un celular (360 px), las tarjetas van en una columna', detalle: cols(e) },
+        { ok: !!e && e.desborda === false, que: 'En un celular (360 px), nada se sale por la derecha', detalle: e ? 'Algo es más ancho que la pantalla.' : 'No se pudo medir la página.' },
+        { ok: !!a && a.hijos >= 2 && a.columnas === 2, que: 'En un computador (1024 px), las tarjetas van en dos columnas', detalle: cols(a) },
+        { ok: !!a && a.desborda === false, que: 'En un computador (1024 px), nada se sale por la derecha', detalle: a ? 'Algo es más ancho que la pantalla.' : 'No se pudo medir la página.' }] };
+      if (res.checks.every(x => x.ok)) ok = await NV.acreditaInsignia(d, 'css', ENTREGA_INSIGNIA.css, (regla, entrega, ancho) => midePagina(codigo, ancho));
+    } else {
+      const reglas = NV.reglasInsignias().pseint;
+      res = { checks: reglas.map(r => { const x = correPseint(r); return { ok: !!(x && x.ok), que: `${PARTES_PSEINT[r] || r}: ${NV.consignaPseint(r).enunciado}`, detalle: x && x.vacio ? 'Todavía no lo has escrito.' : 'Todavía no pasa sus pruebas.' }; }) };
+      if (res.checks.every(x => x.ok)) ok = await NV.acreditaInsignia(d, 'pseint', ENTREGA_INSIGNIA.pseint, regla => codigoInsignia('pseint', regla));
+    }
+  } catch (err) { res = null; }
+  insignia.comprobando = false;
+  if (P.d !== d || insignia.id !== id) return;   // cambió la cuenta o la insignia mientras se comprobaba
+  insignia.res = res || { checks: [], error: true };
+  if (ok) { P.cambio(); aviso(`¡Conseguiste la insignia de ${NOMBRE_INSIGNIA[id]}!`, 5000); }
+  if (vista === 'insignia') PINTA.insignia();
+}
+function vistaPreviaInsignia(id, codigo) {
+  const marco = h('iframe', { class: 'vista-ejemplo vista-insignia', id: 'vista-insignia', title: 'Así se ve tu página', sandbox: '', referrerpolicy: 'no-referrer' });
+  const pon = v => { marco.srcdoc = sinScripts(v); };
+  if (id === 'css') marco.style.width = insignia.ancho + 'px';
+  pon(codigo);
+  const anchos = id === 'css' ? h('div', { class: 'fila', role: 'group', 'aria-label': 'Ancho de la vista previa' }, ...[[360, 'Celular (360 px)'], [1024, 'Computador (1024 px)']].map(([w, t]) =>
+    h('button', { type: 'button', class: 'btn chico' + (insignia.ancho === w ? ' primario' : ''), 'aria-pressed': String(insignia.ancho === w), onclick: ev => {
+      insignia.ancho = w; marco.style.width = w + 'px';
+      ev.currentTarget.parentNode.querySelectorAll('button').forEach(b => { const si = b === ev.currentTarget; b.setAttribute('aria-pressed', String(si)); b.classList.toggle('primario', si); });
+    } }, t))) : null;
+  return { el: h('div', { class: 'pila' }, h('span', { class: 'etiqueta' }, 'Así se ve'), anchos, h('div', { class: 'marco-insignia', tabindex: '0', role: 'region', 'aria-label': 'Vista previa de tu página (se desplaza a los lados)' }, marco)), pon };
+}
+function checksInsignia(res) {
+  if (res.error) return h('p', null, 'No se pudo comprobar. Vuelve a intentarlo.');
+  if (res.checks.every(x => x.ok)) return h('p', null, 'Todo lo de la lista se cumple, pero la insignia no se pudo guardar. Vuelve a comprobarla.');
+  return h('ul', { class: 'checks' }, ...res.checks.map(x => h('li', { class: x.ok ? 'si' : '' }, (x.ok ? '✓ ' : '○ ') + x.que, !x.ok && x.detalle ? h('small', { class: 'tenue', style: 'display:block' }, x.detalle) : null)));
+}
+PINTA.insignia = () => {
+  const el = $('#v-insignia'); el.textContent = '';
+  const id = insignia.id, nombre = NOMBRE_INSIGNIA[id], cat = CATALOGO_RUTAS.find(x => x.id === id);
+  const volver = h('button', { type: 'button', class: 'btn plano chico', onclick: () => ir('perfil') }, '← Tu perfil');
+  if (!nombre || !cat || !herramientaElegida(id)) {
+    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Insignias'),
+      h('p', { class: 'tenue' }, nombre ? `${nombre} no está entre tus herramientas. Elígela en «Ajustes y cuenta» para conseguir su insignia.` : 'Elige la insignia desde tu perfil, en «Tus herramientas».')));
+    return;
+  }
+  const col = h('div', { class: 'columna' }, h('div', { class: 'pila' }, volver, h('h1', { class: 'fila' }, U.marcaLang(cat.motor), `Insignia de ${nombre}`),
+    h('p', null, {
+      html: 'Escribe una sola página que tenga sus regiones (una cabecera con un menú de enlaces, el contenido principal con un único título h1 y un pie) y un formulario con un campo de correo accesible.',
+      css: 'Escribe una página con al menos dos tarjetas dentro de <main>. Con CSS, en un celular (360 px de ancho) deben ir una debajo de otra, en una columna; en un computador (1024 px), en dos columnas. En ningún ancho puede salirse nada por la derecha.',
+      pseint: 'Escribe cinco programas en PSeInt, uno por cada parte. Cada uno se comprueba con varios datos distintos.'
+    }[id])));
+  if (insigniaConseguida(id)) {
+    col.append(h('div', { class: 'respuesta si', role: 'status' }, h('h2', null, `Insignia de ${nombre} conseguida`),
+      h('p', null, 'Queda en tu perfil. Las herramientas no suben tus niveles: demuestran lo que sabes hacer.'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('perfil') }, 'Volver a tu perfil'))));
+    el.append(col); return;
+  }
+  const ocupado = insignia.comprobando;
+  const boton = h('button', { class: 'btn primario', id: 'comprobar-insignia', disabled: ocupado || null, 'aria-busy': ocupado ? 'true' : null, onclick: () => compruebaInsignia() },
+    ocupado ? 'Comprobando…' : 'Comprobar y pedir la insignia');
+  if (id === 'pseint') {
+    const reglas = NV.reglasInsignias().pseint, i = Math.min(insignia.parte, reglas.length - 1), regla = reglas[i], c = NV.consignaPseint(regla);
+    const estados = reglas.map(r => { const x = correPseint(r); return !!(x && x.ok); });
+    const partes = h('ol', { class: 'pasos-entrega' }, ...reglas.map((r, k) => h('li', { class: estados[k] ? 'hecho' : k === i ? 'actual' : '', 'aria-current': k === i ? 'step' : null },
+      h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, estados[k] ? '✓' : String(k + 1)),
+      h('button', { type: 'button', class: 'btn chico plano', onclick: () => { insignia.parte = k; insignia.resParte = null; PINTA.insignia(); } },
+        `${PARTES_PSEINT[r] || r}${estados[k] ? ' (funciona)' : ''}`))));
+    let codigo = codigoInsignia('pseint', regla);
+    const comprobarParte = () => {
+      ls.set(claveInsignia('pseint', regla), codigo);
+      const x = correPseint(regla); insignia.resParte = { parte: i, ok: !!(x && x.ok), vacio: !!(x && x.vacio), resultados: x ? x.resultados : [] }; PINTA.insignia();
+    };
+    const hoja = U.hojaPapel({ id: 'hoja-insignia', etiqueta: `Tu programa en PSeInt: ${PARTES_PSEINT[regla]}`, valor: codigo, lang: 'ps', filas: 12, bloqueada: ocupado,
+      alCambiar: v => { codigo = v; ls.set(claveInsignia('pseint', regla), v); }, alComprobar: comprobarParte });
+    const rp = insignia.resParte && insignia.resParte.parte === i ? insignia.resParte : null;
+    col.append(h('section', { class: 'tarjeta', 'aria-labelledby': 't-partes-insignia' }, h('h2', { id: 't-partes-insignia' }, `Programas que funcionan: ${estados.filter(Boolean).length} de ${reglas.length}`), partes),
+      h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-parte-insignia' },
+        h('h2', { id: 't-parte-insignia' }, `${i + 1}. ${PARTES_PSEINT[regla]}`), h('p', { class: 'enunciado' }, c.enunciado),
+        h('p', { class: 'tenue', style: 'font-size:13px' }, 'Se guarda solo mientras escribes.'), hoja,
+        h('div', { class: 'fila' }, h('button', { class: 'btn', id: 'comprobar-parte', disabled: ocupado || null, onclick: comprobarParte }, 'Comprobar este programa'), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba')),
+        rp ? h('div', { class: 'respuesta ' + (rp.ok ? 'si' : 'no'), role: 'status', id: 'resultado-parte' }, h('h3', null, rp.ok ? 'Este programa funciona' : rp.vacio ? 'Escribe tu programa primero' : 'Este programa todavía no funciona'),
+          rp.resultados.length ? U.listaPruebas(rp.resultados) : null) : null),
+      h('div', { class: 'fila' }, boton, h('span', { class: 'tenue', style: 'font-size:13px' }, 'Se comprueban los cinco programas.')));
+  } else {
+    let codigo = codigoInsignia(id);
+    const previa = vistaPreviaInsignia(id, codigo);
+    const hoja = U.hojaPapel({ id: 'hoja-insignia', etiqueta: `Tu página (${id === 'css' ? 'HTML con su CSS' : 'HTML'})`, valor: codigo, lang: 'html', filas: 16, bloqueada: ocupado,
+      alCambiar: v => { codigo = v; ls.set(claveInsignia(id), v); clearTimeout(vistaPreviaInsignia.t); vistaPreviaInsignia.t = setTimeout(() => previa.pon(codigo), 300); }, alComprobar: () => compruebaInsignia() });
+    col.append(h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-pagina-insignia' }, h('h2', { id: 't-pagina-insignia' }, 'Tu página'),
+      h('p', { class: 'tenue', style: 'font-size:13px' }, (id === 'css' ? 'Escribe el CSS dentro de <style>. La página se mide sin scripts. ' : '') + 'Se guarda solo mientras escribes.'),
+      hoja, previa.el, h('div', { class: 'fila' }, boton, h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
+  }
+  if (insignia.res) col.append(h('div', { class: 'respuesta no', role: 'status', id: 'resultado-insignia' },
+    h('h3', null, 'Todavía no está'), checksInsignia(insignia.res)));
   el.append(col);
 };
 /* Paga lo que ya se cumplió del siguiente nivel (Inglés y Habla se acreditan así): tras guardarlos y al abrir el perfil */
@@ -1853,7 +2014,7 @@ function alLogro(x) {
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
 /* Perfil (se entra tocando la foto) */
 const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
-  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
+  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;

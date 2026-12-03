@@ -1025,6 +1025,83 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await c.close();
   }
 
+  console.log('24. Las insignias de HTML, CSS y PSeInt, desde el perfil');
+  {
+    const L = Nm.niveles, d0 = Nm.normaliza(null, Dm, Im, Jm); d0.bienvenida = true;
+    L.selecciona(d0, { lenguajes: ['python'], herramientas: ['html', 'css', 'pseint'] });
+    const insignias = () => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).niveles.insignias || {});
+    const resultado = () => p.locator('#resultado-insignia').innerText();
+    const comprueba = async () => { await p.locator('#comprobar-insignia').click(); await p.waitForSelector('#resultado-insignia, #v-insignia h2:has-text("conseguida")', { timeout: 30000 }); };
+    const pagina = (css, tarjetas = '<article><h2>Uno</h2><p>A</p></article><article><h2>Dos</h2><p>B</p></article>', extra = '') =>
+      `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>T</title><style>${css}</style></head><body><main>${tarjetas}</main>${extra}</body></html>`;
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d0));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#herramientas-perfil');
+    const tH = await p.locator('#herramientas-perfil').innerText();
+    ok('el perfil enseña las tres herramientas con su progreso y lo que pide cada insignia', await p.locator('#herramientas-perfil article').count() === 3
+      && /Las herramientas no suben tus niveles/.test(tH) && /0 de \d+ ejercicios de HTML/.test(tH) && /temas con un ejercicio de PSeInt/.test(tH) && /Cinco programas/.test(tH), tH.slice(0, 500));
+
+    // CSS: se mide de verdad a 360 y a 1024 px, sin scripts
+    await p.getByRole('button', { name: 'Conseguir la insignia de CSS' }).click(); await p.waitForSelector('#hoja-insignia');
+    ok('abre la pantalla de la insignia de CSS con su consigna y la vista previa', /#insignia$/.test(p.url()) && /Insignia de CSS/.test(await p.locator('#v-insignia h1').innerText()) && await p.locator('#vista-insignia').count() === 1);
+    await p.fill('#hoja-insignia', pagina('main{display:grid;grid-template-columns:1fr 1fr}')); await comprueba();
+    let tR = await resultado();
+    ok('dos columnas siempre: falla en el celular y pasa en el computador', /○ En un celular \(360 px\), las tarjetas van en una columna/.test(tR) && /Se ven 2 columnas/.test(tR)
+      && /✓ En un computador \(1024 px\), las tarjetas van en dos columnas/.test(tR) && !(await insignias()).css, tR);
+    await p.fill('#hoja-insignia', pagina('main{display:grid;grid-template-columns:1fr}@media (min-width:700px){main{grid-template-columns:1fr 1fr}}', undefined, '<div style="width:1500px">ancho</div>')); await comprueba();
+    tR = await resultado();
+    ok('algo más ancho que la pantalla: falla aunque las columnas estén bien', /○ En un celular \(360 px\), nada se sale por la derecha/.test(tR) && /○ En un computador \(1024 px\), nada se sale/.test(tR) && /✓ En un celular \(360 px\), las tarjetas van en una columna/.test(tR) && !(await insignias()).css, tR);
+    await p.fill('#hoja-insignia', pagina('main{display:grid;grid-template-columns:1fr}', undefined,
+      '<script>document.querySelector("main").style.gridTemplateColumns = innerWidth > 700 ? "1fr 1fr" : "1fr"</script>')); await comprueba();
+    tR = await resultado();
+    ok('las medidas no se pueden hacer con un script: la página se mide sin ejecutarlo', /○ En un computador \(1024 px\), las tarjetas van en dos columnas/.test(tR) && /Se ve una columna/.test(tR) && !(await insignias()).css, tR);
+    await p.fill('#hoja-insignia', pagina('main{display:grid;gap:12px;grid-template-columns:1fr}@media (min-width:700px){main{grid-template-columns:1fr 1fr}}', undefined, '<pre style="overflow-x:auto">' + 'x'.repeat(300) + '</pre>')); await comprueba();
+    ok('una columna en el celular y dos en el computador: insignia de CSS conseguida', /Insignia de CSS conseguida/.test(await p.locator('#v-insignia').innerText()) && (await insignias()).css.entrega === 'composicion-css');
+    await p.screenshot({ path: path.join(CAPTURAS, '47-insignia-css.png'), fullPage: true });
+
+    // HTML: las comprobaciones de los ejercicios de regiones y de correo, sobre una misma página
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#herramientas-perfil');
+    await p.getByRole('button', { name: 'Conseguir la insignia de HTML' }).click(); await p.waitForSelector('#hoja-insignia');
+    const regiones = '<header><nav><a href="#inicio">Inicio</a></nav></header><main><h1 id="inicio">Mi taller</h1></main><footer>Dojo</footer>';
+    const correo = '<form><label for="correo">Correo</label><input id="correo" name="correo" type="email" required><button>Enviar</button></form>';
+    await p.fill('#hoja-insignia', `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>T</title></head><body>${regiones}</body></html>`); await comprueba();
+    tR = await resultado();
+    ok('sin el formulario de correo, la insignia de HTML no se da y dice lo que falta', /○ /.test(tR) && /✓ /.test(tR) && !(await insignias()).html, tR);
+    await p.fill('#hoja-insignia', `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>T</title></head><body>${regiones.replace('</h1>', '</h1>' + correo)}</body></html>`); await comprueba();
+    ok('con las regiones y el formulario accesible: insignia de HTML conseguida', /Insignia de HTML conseguida/.test(await p.locator('#v-insignia').innerText()) && (await insignias()).html.entrega === 'pagina-html');
+
+    // PSeInt: cinco programas, cada uno con su borrador y sus pruebas
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#herramientas-perfil');
+    await p.getByRole('button', { name: 'Conseguir la insignia de PSeInt' }).click(); await p.waitForSelector('#hoja-insignia');
+    const reglas = L.reglasInsignias().pseint;
+    ok('la insignia de PSeInt enseña sus cinco programas', await p.locator('#v-insignia .pasos-entrega li').count() === reglas.length && (await p.locator('#v-insignia').innerText()).includes(L.consignaPseint(reglas[0]).enunciado));
+    await p.fill('#hoja-insignia', 'Algoritmo A\n Escribir "nada"\nFinAlgoritmo'); await p.locator('#comprobar-parte').click(); await p.waitForSelector('#resultado-parte');
+    ok('un programa que no funciona lo dice con sus pruebas', await p.locator('#resultado-parte.no').count() === 1 && await p.locator('#resultado-parte .prueba.no').count() > 0);
+    await comprueba();
+    ok('con programas que no funcionan no se da la insignia', /○ /.test(await resultado()) && !(await insignias()).pseint);
+    for (const [k, r] of reglas.entries()) {
+      await p.locator('#v-insignia .pasos-entrega li').nth(k).getByRole('button').click(); await p.waitForSelector('#hoja-insignia');
+      await p.fill('#hoja-insignia', Wm.porId[L.consignaPseint(r).id].sol.ps); await p.locator('#comprobar-parte').click(); await p.waitForSelector('#resultado-parte.si');
+    }
+    ok('los cinco programas funcionan', /Programas que funcionan: 5 de 5/.test(await p.locator('#v-insignia').innerText()));
+    await p.reload(); await p.waitForSelector('#hoja-insignia');
+    ok('tras recargar, los programas siguen guardados', /Programas que funcionan: 5 de 5/.test(await p.locator('#v-insignia').innerText()));
+    await comprueba();
+    ok('insignia de PSeInt conseguida', /Insignia de PSeInt conseguida/.test(await p.locator('#v-insignia').innerText()) && (await insignias()).pseint.entrega === 'programas-pseint');
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#herramientas-perfil');
+    ok('el perfil enseña las tres insignias conseguidas y ya no las ofrece', await p.locator('#herramientas-perfil .insignia:has-text("Insignia conseguida")').count() === 3
+      && await p.getByRole('button', { name: /Conseguir la insignia/ }).count() === 0
+      && await p.locator('#herramientas-perfil').innerText().then(t => !/Para la insignia/.test(t)));
+    await c.close();
+
+    // En el móvil: la vista previa de 1024 px se desplaza dentro de su marco, sin sacar la página de la pantalla
+    ({ c, p } = await nueva(b, { ...devices['iPhone 13'] }, d0));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#herramientas-perfil');
+    await p.getByRole('button', { name: 'Conseguir la insignia de CSS' }).click(); await p.waitForSelector('#hoja-insignia');
+    await p.getByRole('button', { name: 'Computador (1024 px)' }).click(); await pausa(200);
+    ok('móvil · la insignia de CSS no se sale de la pantalla', await sinDesbordar(p));
+    await c.close();
+  }
+
   console.log('10. Móvil (claro y oscuro): nada se sale de la pantalla');
   for (const esquema of ['light', 'dark']) {
     ({ c, p } = await nueva(b, { ...devices['iPhone 13'], colorScheme: esquema }, { v: 2, bienvenida: true }));

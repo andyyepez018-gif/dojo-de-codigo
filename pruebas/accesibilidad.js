@@ -26,8 +26,14 @@ function progresoExamen() {
   if (!L.estado(d, 'python').examenDisponible) throw new Error('el progreso de prueba no deja abierto el examen de Python');
   return JSON.stringify(d);
 }
+function progresoHerramientas() {
+  const N = require('../nucleo.js'), D = require('../contenido.js'), I = require('../ingles.js'), J = require('../habla.js');
+  const d = N.normaliza(null, D, I, J); d.bienvenida = true;
+  N.niveles.selecciona(d, { lenguajes: ['python'], herramientas: ['html', 'css', 'pseint'] });
+  return JSON.stringify(d);
+}
 (async () => {
-  const b = await chromium.launch(); const hallazgos = new Map(), conExamen = progresoExamen();
+  const b = await chromium.launch(); const hallazgos = new Map(), conExamen = progresoExamen(), conHerramientas = progresoHerramientas();
   const revisa = async (p, donde) => {
     await p.addScriptTag({ content: AXE });
     const r = await p.evaluate(async () => (await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).violations.map(x => ({ id: x.id, impact: x.impact, help: x.help, nodos: x.nodes.slice(0, 3).map(n => n.target.join(' ') + ' — ' + (n.failureSummary || '').split('\n').slice(1, 2).join('')) })));
@@ -78,6 +84,23 @@ function progresoExamen() {
       await revisa(pe, `${v} ${ancho}px ${esquema}`);
     }
     await ce.close();
+    /* Las insignias: el perfil con las tres herramientas, CSS con un resultado que falla y PSeInt con un programa que no funciona */
+    const ci = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: esquema, bypassCSP: true, serviceWorkers: 'block' });
+    await ci.addInitScript(d => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); if (!localStorage.getItem('dojo-iniciado')) { localStorage.setItem('dojo-progreso', d); localStorage.setItem('dojo-iniciado', '1'); } } catch (e) {} }, conHerramientas);
+    const pi = await ci.newPage();
+    await pi.goto(URL + '#perfil'); await pi.waitForSelector('#herramientas-perfil');
+    await pi.waitForTimeout(400);
+    await revisa(pi, `perfil-herramientas ${ancho}px ${esquema}`);
+    await pi.getByRole('button', { name: 'Conseguir la insignia de CSS' }).click(); await pi.waitForSelector('#hoja-insignia');
+    await pi.locator('#comprobar-insignia').click(); await pi.waitForSelector('#resultado-insignia', { timeout: 30000 });
+    await pi.waitForTimeout(400);
+    await revisa(pi, `insignia-css ${ancho}px ${esquema}`);
+    await pi.goto(URL + '#perfil'); await pi.waitForSelector('#herramientas-perfil');
+    await pi.getByRole('button', { name: 'Conseguir la insignia de PSeInt' }).click(); await pi.waitForSelector('#hoja-insignia');
+    await pi.locator('#comprobar-parte').click(); await pi.waitForSelector('#resultado-parte');
+    await pi.waitForTimeout(400);
+    await revisa(pi, `insignia-pseint ${ancho}px ${esquema}`);
+    await ci.close();
   }
   for (const x of hallazgos.values()) console.log(`✗ [${x.impact}] ${x.id}: ${x.help} (${x.donde})\n    ${x.nodos.join('\n    ')}`);
   console.log(`\n${hallazgos.size ? 0 : 1} bien, ${hallazgos.size} mal`); await b.close(); process.exit(hallazgos.size ? 1 : 0);
