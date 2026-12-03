@@ -62,15 +62,31 @@ function ponSesion(d) {
   const s = { access_token: d.access_token, refresh_token: d.refresh_token, expira: Date.now() + (Number(d.expires_in) || 3600) * 1000, user: { id: d.user.id, email: d.user.email, nombre: (d.user.user_metadata || {}).nombre || '', ficha: (d.user.user_metadata || {}).ficha || '' } };
   guarda(CLAVE_SESION, s); return s;
 }
-let renovando = null;
+/* Renovar la sesión cuando está a punto de caducar. La renovación va atada a la sesión que la pidió: si mientras
+   llega la respuesta se sale o se entra con otra cuenta (en esta pestaña o en otra), la respuesta no se guarda (no
+   vuelve la cuenta anterior) y un error tardío no cierra la sesión nueva. */
+let renovando = null;   // { rt: el refresh_token de la sesión que se renueva, promesa }
 async function token() {
   const s = sesion(); if (!s) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
   if (s.expira - Date.now() > 60000) return s.access_token;
-  if (!renovando) renovando = pide('/auth/v1/token?grant_type=refresh_token', { metodo: 'POST', cuerpo: { refresh_token: s.refresh_token } })
-    .then(d => ponSesion(d).access_token)
-    .catch(e => { if (e.codigo !== 'red') guarda(CLAVE_SESION, null); throw e; })
-    .finally(() => { renovando = null; });
-  return renovando;
+  if (renovando && renovando.rt === s.refresh_token) return renovando.promesa;
+  const rt = s.refresh_token, de = s.user.id, yo = { rt, promesa: null };
+  const vigente = () => { const a = sesion(); return a && a.refresh_token === rt ? a : null; };
+  yo.promesa = pide('/auth/v1/token?grant_type=refresh_token', { metodo: 'POST', cuerpo: { refresh_token: rt } })
+    .then(d => {
+      if (vigente()) return ponSesion(d).access_token;
+      const a = sesion();
+      if (a && a.user.id === de) return a.access_token;   // la misma cuenta ya renovó en otra pestaña (o volvió a entrar)
+      throw new ErrorCuenta('La sesión cambió.', a ? 'otra_cuenta' : 'sin_sesion');
+    }, e => {
+      if (vigente()) { if (e.codigo !== 'red') guarda(CLAVE_SESION, null); throw e; }   // solo se cierra la sesión que falló al renovarse
+      const a = sesion();
+      if (a && a.user.id === de && a.expira - Date.now() > 60000) return a.access_token;   // otra pestaña ya la renovó
+      throw e;
+    })
+    .finally(() => { if (renovando === yo) renovando = null; });
+  renovando = yo;
+  return yo.promesa;
 }
 
 /* ── Registrarse, entrar y salir ── */
@@ -141,11 +157,69 @@ async function borraProyecto(id, cuando) {
   await pide('/rest/v1/proyectos?on_conflict=usuario,id', { metodo: 'POST', token: await token(), prefer: 'resolution=merge-duplicates,return=minimal',
     cuerpo: { usuario: s.user.id, id, nombre: 'borrado', datos: {}, modificado: Number(cuando) || Date.now(), borrado: true } }).catch(sinTabla);
 }
+/* ── Panel del instructor y compañeros de ficha (P1) ──
+   Mientras Andy no ejecute el SQL nuevo en Supabase, estas funciones fallan con codigo 'sin_tabla' y la app no
+   muestra nada de esto. */
+const NO_EXISTE = ['42P01', '42883', '42703', 'PGRST202', 'PGRST204', 'PGRST205'];
+const sinPanel = e => { if (e && (NO_EXISTE.includes(e.codigo) || /does not exist|Could not find the (table|function)/i.test(e.message || ''))) e.codigo = 'sin_tabla'; throw e; };
+const RE_FICHA = /^[0-9]{4,10}$/;
+async function rpc(nombre, args) {
+  if (!sesion()) throw new ErrorCuenta('No has entrado.', 'sin_sesion');
+  return pide('/rest/v1/rpc/' + nombre, { metodo: 'POST', token: await token(), cuerpo: args || {} }).catch(sinPanel);
+}
+const RE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const id = x => { const v = String(x || ''); if (!RE_ID.test(v)) throw new ErrorCuenta('Esa ficha no existe.', 'validacion'); return v; };
+/* Al entrar: { rol: 'aprendiz' | 'instructor', ficha: número de la ficha en la que está el aprendiz, o '' } */
+async function miPanel() {
+  const r = (await rpc('mi_panel')) || {};
+  return { rol: r.rol === 'instructor' ? 'instructor' : 'aprendiz', ficha: r.ficha ? String(r.ficha) : '' };
+}
+/* El resumen del avance que ven los compañeros de la ficha y su instructor (nunca el correo ni los proyectos).
+   «de» es la cuenta para la que se calculó: si mientras tanto entró otra, no se sube nada. */
+async function guardaResumen({ companeros, instructor }, de) {
+  const misma = () => { const s = sesion(); return !!s && s.user.id === de; };
+  if (!de || !misma()) throw new ErrorCuenta('La sesión cambió.', 'otra_cuenta');
+  const t = await token();
+  if (!misma()) throw new ErrorCuenta('La sesión cambió.', 'otra_cuenta');
+  await pide('/rest/v1/resumenes?on_conflict=id', { metodo: 'POST', token: t, prefer: 'resolution=merge-duplicates,return=minimal',
+    cuerpo: { id: de, companeros: companeros || {}, instructor: instructor || {}, actualizado: new Date().toISOString() } }).catch(sinPanel);
+}
+const companeros = async () => (await rpc('companeros_de_mi_ficha')) || [];
+/* Instructor: [{ id, numero, codigo, codigo_instructores, aprendices }] */
+const misFichas = async () => (await rpc('mis_fichas')) || [];
+const aprendicesDeFicha = async ficha => (await rpc('aprendices_de_ficha', { cual: id(ficha) })) || [];
+async function creaFicha(numero) {
+  const f = String(numero || '').trim(); if (!RE_FICHA.test(f)) throw new ErrorCuenta('La ficha son solo números (entre 4 y 10 cifras).', 'validacion');
+  return rpc('crear_ficha', { num: f });
+}
+/* Aprendiz, con el código de la ficha que da el instructor: el número de la ficha, o '' si el código no existe */
+async function uneFicha(codigo) {
+  const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
+  if (c.length !== 8) throw new ErrorCuenta('El código de la ficha tiene 8 letras y números, como K7PM-2QXA.', 'validacion');
+  const r = await rpc('unirme_a_ficha', { clave: c }); return r ? String(r) : '';
+}
+/* Instructor, con el código para instructores de una ficha que creó otro: el número de la ficha, o '' si no existe */
+async function comparteFicha(codigo) {
+  const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
+  if (c.length !== 10) throw new ErrorCuenta('El código para instructores tiene 10 letras y números, como H4XR7-M2QPN.', 'validacion');
+  const r = await rpc('compartir_ficha', { clave: c }); return r ? String(r) : '';
+}
+const saleDeFicha = () => rpc('salir_de_mi_ficha');
+const nuevoCodigo = async ficha => String((await rpc('nuevo_codigo_ficha', { cual: id(ficha) })) || '');
+const nuevoCodigoInstructores = async ficha => String((await rpc('nuevo_codigo_instructores', { cual: id(ficha) })) || '');
+const sacaDeFicha = (ficha, quien) => { const q = String(quien || ''); if (!/^[0-9A-Za-z-]{1,64}$/.test(q)) throw new ErrorCuenta('Ese aprendiz no existe.', 'validacion'); return rpc('sacar_de_ficha', { cual: id(ficha), quien: q }); };
+const dejaFicha = ficha => rpc('dejar_ficha', { cual: id(ficha) });
+/* true si el código valía y la cuenta ya es de instructor */
+async function canjeaCodigo(codigo) {
+  const c = String(codigo || '').replace(/[^0-9A-Za-z]/g, '');
+  if (c.length !== 12) throw new ErrorCuenta('El código tiene 12 letras y números, como ABCD-1234-EF56.', 'validacion');
+  return (await rpc('canjear_codigo_instructor', { clave: c })) === true;
+}
 async function borraCuenta() {
   await pide('/rest/v1/rpc/borrar_mi_cuenta', { metodo: 'POST', token: await token(), cuerpo: {} });
   guarda(CLAVE_SESION, null);
 }
 
-const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, validaRegistro, ErrorCuenta, MENSAJES };
+const Cuenta = { activa, config, sesion, registra, entra, sale, perfil, leeProgreso, guardaProgreso, listaProyectos, leeProyecto, guardaProyecto, borraProyecto, borraCuenta, miPanel, guardaResumen, companeros, misFichas, aprendicesDeFicha, creaFicha, uneFicha, comparteFicha, saleDeFicha, nuevoCodigo, nuevoCodigoInstructores, sacaDeFicha, dejaFicha, canjeaCodigo, validaRegistro, ErrorCuenta, MENSAJES };
 if (typeof module !== 'undefined' && module.exports) module.exports = Cuenta; else raiz.Cuenta = Cuenta;
 })(typeof window !== 'undefined' ? window : globalThis);
