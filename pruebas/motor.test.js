@@ -286,5 +286,38 @@ traza('traza de campos, punteros y mapas', 'cpp',
   const r = M.correr('for i, (x in [1]:\n    print(x)', 'py');
   if (r.error && /paréntesis/.test(r.error.message)) bien++; else { mal++; console.log('✗ paréntesis sin cerrar en for', r); }
 }
+/* ── Java, prueba mínima de J1 ── */
+const javaPares = `import java.util.Scanner;
+
+public class Main {
+    public static void main(String[] args) {
+        Scanner sc = new Scanner(System.in);
+        int n = sc.nextInt();
+        int suma = 0;
+        for (int i = 1; i <= n; i++) {
+            if (i % 2 == 0) suma += i;
+        }
+        System.out.println("La suma de los pares es " + suma);
+    }
+}`;
+ok('Java suma los pares', 'java', javaPares, 'La suma de los pares es 12\n', ['6']);
+ok('Java sin pares', 'java', javaPares, 'La suma de los pares es 0\n', ['-3']);
+falla('Java punto y coma ausente', 'java', javaPares.replace('suma += i;', 'suma += i'), 9, 'Falta «;»');
+falla('Java entrada inválida', 'java', javaPares, 6, 'esperaba un número entero', ['6.5']);
+{
+  const ej = M.crear(javaPares, 'java', { traza: true });
+  const pide = ej.avanzar();
+  const termina = ej.avanzar('6');
+  const pasos = ej.traza();
+  const vueltas = new Map();
+  for (const paso of pasos.filter(p => p.linea === 9)) {
+    vueltas.set(paso.vars.find(v => v.n === 'i')?.v, paso.vars.find(v => v.n === 'suma')?.v);
+  }
+  const impresion = pasos.find(p => p.linea === 11);
+  if (pide.estado === 'pide' && termina.estado === 'fin' && [...vueltas].join('|') === '1,0|2,0|3,2|4,2|5,6|6,6' && impresion?.vars.some(v => v.n === 'suma' && v.v === '12') &&
+      !impresion.vars.some(v => v.n === 'i') && pasos.at(-1)?.fin) {
+    bien++;
+  } else { mal++; console.log('✗ entrada interactiva y traza de Java', pide, termina, vueltas, impresion); }
+}
 console.log(`\n${bien} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);
