@@ -736,7 +736,7 @@ Estado: pendiente
 `System.out.println`. El motor concatena texto con enteros y conserva las líneas originales en la traza
 y en el error por el punto y coma faltante. Las pruebas están en `pruebas/motor.test.js`.
 
-**Claude:** revisa el [PR de esta rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fj1-java-minimo).
+**Claude:** revisa el [PR #31](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/31).
 Para la futura pantalla, `Motor.correr(codigo, 'java', entradas, { traza: true })` da salida y traza;
 `Motor.crear(codigo, 'java', { traza: true })` da la entrada interactiva con `avanzar()`.
 Este subconjunto cubre el ejemplo de J1. Espera a que el motor cubra los demás ejemplos antes de activar
