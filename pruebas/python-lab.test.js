@@ -78,6 +78,19 @@ function enVivo(codigo, datos) {
   ok(e && e.tipo === 'recursos', 'salida infinita: ' + JSON.stringify(e && e.original));
   e = await diag('n = int(input())\n', []);
   ok(e && e.tipo === 'entrada', 'falta un dato: ' + JSON.stringify(e));
+  /* sys.stdin con datos preparados llega a fin de archivo, como en CPython (hallazgo de Codex en el #17) */
+  for (const [codigo, datos, esperada] of [
+    ['import sys\nprint(sys.stdin.read(), end="")\n', ['hola'], 'hola\n'],
+    ['import sys\nprint(len(sys.stdin.readlines()))\n', ['a', 'b', 'c'], '3\n'],
+    ['import sys\nfor linea in sys.stdin:\n    print(linea.strip().upper())\n', ['uno', 'dos'], 'UNO\nDOS\n'],
+    ['import sys\nprint(repr(sys.stdin.readline()))\n', [], "''\n"],
+    ['import sys\nprint(sum(int(x) for x in sys.stdin.read().split()))\n', ['1 2', '3'], '6\n']
+  ]) {
+    const r = await PL.ejecutarConDatos(codigo, datos);
+    ok(!r.error && texto(r.eventos) === esperada, 'stdin hasta el fin de archivo: ' + JSON.stringify([codigo, texto(r.eventos), r.error]));
+  }
+  e = await diag('import sys\nsys.stdin.readline()\nn = input()\n', ['x']);
+  ok(e && e.tipo === 'entrada', 'después de leer stdin, input() sin datos sigue avisando que falta: ' + JSON.stringify(e));
   e = await diag('print(“hola”)\n');
   ok(e && e.tipo === 'sintaxis' && /comillas rectas/.test(e.pista), 'comillas tipográficas: ' + JSON.stringify(e));
   e = await diag('def f():\n    return 1\n');
