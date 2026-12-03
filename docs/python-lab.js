@@ -72,7 +72,7 @@ function tira(h) { if (reserva === h) reserva = null; if (h.w) termina(h.w); }
 
 /* Las ejecuciones van en fila: el hilo atiende una cada vez. */
 let fila = Promise.resolve();
-function correrUna(codigo, { entradas = [], vivo = false, traza = false, maxPasos = 3000, semilla = 1, limiteMs = 0 }, ev) {
+function correrUna(codigo, { entradas = [], vivo = false, finArchivo = false, traza = false, maxPasos = 3000, semilla = 1, limiteMs = 0 }, ev) {
   let cerrado = false, h = null, suelta, quitar = () => {}, reloj = null;
   const turno = new Promise(r => { suelta = r; });
   const antes = fila; fila = fila.then(() => turno);
@@ -97,7 +97,7 @@ function correrUna(codigo, { entradas = [], vivo = false, traza = false, maxPaso
       quitar = () => { q1(); q2(); };
       /* Sin nadie que pulse Detener (comprobar, paso a paso, Estudio): un tope de tiempo cierra el hilo */
       if (limiteMs > 0) reloj = setTimeout(() => { if (cerrado) return; acaba(true); if (!enNode) setTimeout(precargar, 300); ev.fin({ error: { clase: 'TiempoAgotado', mensaje: String(Math.round(limiteMs / 1000)), del_programa: false } }); }, limiteMs);
-      h.w.postMessage({ tipo: 'correr', codigo: String(codigo), entradas: entradas.map(String), vivo, traza, maxPasos, semilla });
+      h.w.postMessage({ tipo: 'correr', codigo: String(codigo), entradas: entradas.map(String), vivo, finArchivo, traza, maxPasos, semilla });
     }, e => {
       if (cerrado) return; acaba(true); info = Object.assign({}, info, { caido: true });
       ev.fin({ error: { clase: 'CargaFallida', mensaje: 'No se pudo preparar Python. La primera vez necesitas conexión a internet. (' + (e && e.message || e) + ')', del_programa: false } });
@@ -152,7 +152,7 @@ function ejecutar(codigo, cb, opciones = {}) {
 function ejecutarConDatos(codigo, entradas, opciones = {}) {
   return new Promise(resolve => {
     const eventos = [];
-    correrUna(codigo, { entradas: entradas || [], vivo: false, traza: !!opciones.traza, maxPasos: opciones.maxPasos || 3000, semilla: opciones.semilla || 1, limiteMs: opciones.limiteMs === undefined ? (opciones.traza ? 20000 : 10000) : opciones.limiteMs }, {
+    correrUna(codigo, { entradas: entradas || [], vivo: false, finArchivo: true, traza: !!opciones.traza, maxPasos: opciones.maxPasos || 3000, semilla: opciones.semilla || 1, limiteMs: opciones.limiteMs === undefined ? (opciones.traza ? 20000 : 10000) : opciones.limiteMs }, {
       cargando: opciones.cargando,
       eventos: n => juntaEventos(eventos, n),
       pide: () => {},

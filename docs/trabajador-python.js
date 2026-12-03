@@ -3,7 +3,7 @@
 
    Mensajes que recibe:
      {tipo:'preparar'}
-     {tipo:'correr', codigo, entradas:[...], vivo:bool, traza:bool, maxPasos, semilla}
+     {tipo:'correr', codigo, entradas:[...], vivo:bool, finArchivo:bool, traza:bool, maxPasos, semilla}
      {tipo:'entrada', texto}      respuesta a 'pide' (texto null = fin de la entrada, como Ctrl+D)
    Mensajes que envía:
      {tipo:'listo', vivo:bool, version}     vivo = puede pausar en input() (JSPI)
@@ -317,26 +317,30 @@ def compilar(codigo):
         return {"clase": type(error).__name__, "mensaje": str(error), "linea": None, "pila": [], "del_programa": True}
 
 
-def correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla):
+def correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla, fin_archivo=False):
     """Ejecuta el programa. Devuelve un dict con error, traza, faltaDato y cortada."""
     global _BASE
     if _BASE is None:
         _BASE = _foto_base()
     try:
-        return _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla)
+        return _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla, fin_archivo)
     finally:
         limpiar()
 
 
-def _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla):
+def _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla, fin_archivo=False):
     cola = list(entradas)
 
-    def leer():
+    # Con datos preparados (fin_archivo), leer sys.stdin cuando ya no quedan da fin de archivo, como en CPython.
+    # input() sigue avisando que falta un dato. Sin esa marca (modo que se repite), los dos piden el dato.
+    def leer(de_stdin=False):
         sys.stdout.flush()
         if cola:
             linea = cola.pop(0)
         elif leer_vivo is not None:
             linea = leer_vivo()
+        elif de_stdin and fin_archivo:
+            return None
         else:
             raise FaltaDato()
         if linea is None:
@@ -361,7 +365,7 @@ def _correr(codigo, entradas, leer_vivo, escribir, con_traza, max_pasos, semilla
     lienzo.enviar = lambda op: escribir("dib", _json.dumps(op) + "\n")
     sys.modules["__dojo_lienzo__"] = lienzo
     sys.stdout, sys.stderr = salida, errores
-    sys.stdin = _Entrada(leer)
+    sys.stdin = _Entrada(lambda: leer(True))
     builtins.input = entrada
     random.seed(semilla)
 
@@ -501,14 +505,15 @@ async function correr(m) {
   g.set('_dojo_traza', !!m.traza);
   g.set('_dojo_max', m.maxPasos || 3000);
   g.set('_dojo_semilla', m.semilla == null ? 1 : m.semilla);
+  g.set('_dojo_fin', !!m.finArchivo);
   g.set('_dojo_util', () => textoUtil);
   g.set('_dojo_pide', () => new Promise(resolve => { vacia(); esperaEntrada = resolve; enviar({ tipo: 'pide' }); }));
   py.runPython('_estado["salida"] = 0\n_estado["salida_util"] = _dojo_util');
   let r;
   try {
     const llamada = puedePausar && vivo
-      ? 'from pyodide.ffi import run_sync as _rs\n_dojo_r = correr(_dojo_codigo, _dojo_entradas, lambda: _rs(_dojo_pide()), _dojo_escribir, _dojo_traza, _dojo_max, _dojo_semilla)\n_dojo_r'
-      : '_dojo_r = correr(_dojo_codigo, _dojo_entradas, None, _dojo_escribir, _dojo_traza, _dojo_max, _dojo_semilla)\n_dojo_r';
+      ? 'from pyodide.ffi import run_sync as _rs\n_dojo_r = correr(_dojo_codigo, _dojo_entradas, lambda: _rs(_dojo_pide()), _dojo_escribir, _dojo_traza, _dojo_max, _dojo_semilla, _dojo_fin)\n_dojo_r'
+      : '_dojo_r = correr(_dojo_codigo, _dojo_entradas, None, _dojo_escribir, _dojo_traza, _dojo_max, _dojo_semilla, _dojo_fin)\n_dojo_r';
     const res = puedePausar ? await py.runPythonAsync(llamada) : py.runPython(llamada);
     r = res.toJs({ dict_converter: Object.fromEntries, create_pyproxies: false });
     res.destroy && res.destroy();
