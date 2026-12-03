@@ -50,7 +50,7 @@ const ARRANQUE = String.raw`
   const ubicaciones = new Map();
   const reportar = (mensaje, url, linea) => {
     const sitio = ubicaciones.get(url);
-    const ubicacion = sitio && linea > 0 ? sitio.archivo + ':' + (sitio.linea + linea - 1) + ' · ' : '';
+    const ubicacion = sitio && linea > 0 ? sitio.archivo + ':' + (sitio.linea + linea - 1) + ' \u00b7 ' : '';
     enviar('consola', { nivel: 'error', texto: ubicacion + mensaje });
   };
   addEventListener('error', error => {
@@ -395,7 +395,7 @@ function vistaPrevia({ archivos, entrada = 'index.html' }) {
 
 // La CSP interior de la vista también debe permitir el arranque fijo.
 function permisoArranque() {
-  return "'sha256-YSHdtqdEzOk0Sg8iYPrn+jVa9ch8Pi53xi63WnxMduo='";
+  return "'sha256-+F/qHjxh2n09gQbrp5gAGXCIgHkEz1RXIwtBC33ugLQ='";
 }
 
 const EjecutorWeb = { ejecutar, vistaPrevia, precargaPHP: () => precargar('php'),
