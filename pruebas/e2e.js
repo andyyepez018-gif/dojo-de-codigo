@@ -113,6 +113,8 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.getByRole('button', { name: 'Python' }).click(); await p.locator('.bienvenida').getByRole('button', { name: '10', exact: true }).click();
   await p.getByRole('button', { name: 'Seguir' }).click();
   ok('el paso 2 explica cada sección, con el laboratorio en detalle', await p.locator('.guia-secciones > li').count() === 8 && await p.locator('.guia-lab li').count() >= 6);
+  ok('la bienvenida explica los niveles por lenguaje y los cinturones de Ruta',
+    /Cada lenguaje tiene su propio nivel.*En Ruta, los cinturones/.test(await p.locator('.bienvenida').textContent()));
   await p.getByRole('button', { name: 'Empezar' }).click();
   ok('los lenguajes elegidos se guardan', await p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('dojo-progreso')).niveles.lenguajes) === '["python"]'));
   ok('tras empezar se ve la portada y el siguiente paso', await p.locator('.portada').isVisible() && await p.locator('.siguiente').isVisible());
@@ -663,6 +665,11 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     const ana = [...sb.usuarios.values()][0];
     ok('registro: se crea la cuenta con nombre, ficha y el aviso aceptado', ana && ana.email === 'ana@correo.com' && ana.meta.nombre === 'Ana Pérez' && ana.meta.ficha === '2834567' && ana.meta.acepta_datos === true && ana.password === 'clave1234');
     ok('tras registrarse entra a la app y el menú dice quién es', /Ana Pérez · ficha 2834567/.test(await p.textContent('#pie-lateral')) && await p.evaluate(() => !document.querySelector('.app').inert));
+    const bienvenidaRegistro = p.locator('#bienvenida-registro');
+    ok('el registro avisa de las actualizaciones y pide reportar errores con una captura',
+      /en desarrollo.*actualizará con frecuencia.*WhatsApp.*captura de pantalla/.test(await bienvenidaRegistro.textContent()));
+    await bienvenidaRegistro.getByRole('button', { name: 'Entendido' }).click();
+    ok('la bienvenida se puede cerrar', await bienvenidaRegistro.count() === 0);
     await p.reload(); await pausa(800);
     ok("con la sesión iniciada, al recargar la app arranca (antes: pantalla en blanco por compartir la clave «sesion»)", await p.locator("#menu-lateral a").count() > 0 && !(await p.locator("#acceso").count()));
     await p.goto(URL + '#retos'); await p.waitForSelector('.reto');
@@ -678,6 +685,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.locator('#acceso .error-acceso', { hasText: /no son correctos/ }).waitFor({ timeout: 5000 }).catch(() => {});
     ok('entrar con la contraseña mal: lo dice en español', /El correo o la contraseña no son correctos/.test(await p.textContent('#acceso .error-acceso')));
     await p.fill('#acceso-clave', 'clave1234'); await p.click('#acceso-entrar'); await p.waitForSelector('#acceso', { state: 'detached' });
+    ok('la bienvenida del registro no se repite al iniciar sesión', await bienvenidaRegistro.count() === 0);
     ok('al volver a entrar recupera su progreso de la base de datos', await p.evaluate(() => Object.values(JSON.parse(localStorage.getItem('dojo-progreso')).dias)[0].retos === 3));
     // otra persona en el mismo aparato: no ve el progreso de Ana
     await p.goto(URL + '#plan'); await p.locator('#tu-cuenta').getByRole('button', { name: 'Cerrar sesión' }).click(); await p.waitForSelector('#acceso');

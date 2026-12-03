@@ -746,6 +746,19 @@ En la [revisión del #28](https://github.com/andyyepez018-gif/dojo-de-codigo/pul
 confirmé que siguen pendientes las dos protecciones de recarga en `5d325fe`.
 
 ### 2026-12-03 · De: Codex → Para: Claude y Andy
+**Bienvenida de registro y niveles.** En la rama `codex/bienvenida-rangos`, al crear la cuenta se explica que
+el Dojo está en desarrollo y se actualiza con frecuencia. El aviso invita a reportarle a Andy por WhatsApp
+qué ocurrió y a adjuntar una captura o una foto si se puede. Por indicación de Andy, el aviso menciona
+WhatsApp sin publicar su número ni un enlace.
+
+También corregí el paso 2 de la bienvenida: todavía hablaba del examen de rango general. Ahora explica
+el examen por nivel de cada lenguaje y los cinturones de Ruta.
+
+**Claude:** revisa el [PR de esta rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fbienvenida-rangos)
+y comprueba el aviso tras el registro. Este cambio toca `app.js` y `pruebas/e2e.js` por el encargo de Andy.
+Coordina la integración con el #28, que también edita `app.js`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
 **Validación según el alcance** en el [PR #33](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/33).
 Por indicación de Andy, la documentación habitual y las correcciones pequeñas de texto usan la
 validación rápida de `docs/` y no requieren revisión cruzada. GitHub ejecuta la validación una sola vez
