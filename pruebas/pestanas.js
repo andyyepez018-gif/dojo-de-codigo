@@ -8,13 +8,15 @@ let bien = 0, mal = 0; const ok = (n, c, d) => { if (c) { bien++; console.log(' 
   const A = await c.newPage(), B = await c.newPage();
   await A.goto(URL + '#hoy'); await A.getByRole('button', { name: 'Python' }).click(); await A.getByRole('button', { name: 'Seguir' }).click(); await A.getByRole('button', { name: 'Empezar', exact: true }).click(); await A.waitForTimeout(300);
   await B.goto(URL + '#plan'); await B.waitForTimeout(500);
-  const puntos = async p => Number((await p.locator('#rango-lateral .rango-texto small').innerText()).replace(/\D/g, ''));
-  // A guarda un progreso más nuevo, como hace la app al acertar (aquí, sin azar: +120 puntos de código)
-  await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); d.puntos += 120; if (d.tramo) d.tramo.codigo = (d.tramo.codigo || 0) + 120; d.actualizado = Date.now() + 1000; localStorage.setItem('dojo-progreso', JSON.stringify(d)); });
+  /* La cabecera ya no enseña puntos: se mira el nombre del perfil, que sí sale en ella, y los puntos guardados */
+  const nombre = async p => (await p.locator('#rango-lateral .rango-nombre').innerText()).trim();
+  const puntos = p => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).puntos);
+  // A guarda un progreso más nuevo, como hace la app al acertar (aquí, sin azar: +120 puntos de código y un nombre)
+  await A.evaluate(() => { const d = JSON.parse(localStorage.getItem('dojo-progreso')); d.puntos += 120; if (d.tramo) d.tramo.codigo = (d.tramo.codigo || 0) + 120; d.perfil = Object.assign({}, d.perfil, { nombre: 'Ana Pestañas' }); d.actualizado = Date.now() + 1000; localStorage.setItem('dojo-progreso', JSON.stringify(d)); });
   await A.reload(); await A.waitForTimeout(400);
   const pa = await puntos(A); await A.waitForTimeout(300);
-  ok('la pestaña A ganó puntos', pa > 0, pa);
-  ok('la pestaña B ve los puntos de A sin recargar', await puntos(B) === pa, await puntos(B));
+  ok('la pestaña A ganó puntos y su cabecera dice el nombre nuevo', pa > 0 && await nombre(A) === 'Ana Pestañas', [pa, await nombre(A)]);
+  ok('la pestaña B ve lo de A sin recargar', await nombre(B) === 'Ana Pestañas', await nombre(B));
   // B hace un cambio (cambia un ajuste): no debe borrar lo de A
   await B.selectOption('#aj-meta', '50'); await B.waitForTimeout(300);
   const guardado = await B.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).puntos);

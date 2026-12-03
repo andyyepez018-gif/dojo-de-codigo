@@ -228,92 +228,31 @@ function mostrarActualizacion(sw) {
   el.append(h('span', null, 'Hay una versión nueva del Dojo.'), h('button', { class: 'btn chico', onclick: () => { actualizando = true; sw.postMessage('actualizar'); } }, 'Actualizar ahora'));
 }
 
-/* ───────────── Rango, puntos y racha en la cabecera ───────────── */
+/* ───────────── Cabecera: tu foto, tus niveles por lenguaje y la racha ─────────────
+   El rango general (un solo título con puntos) se retiró de las pantallas: cada lenguaje tiene sus niveles. */
 function pintaRango() {
   actualizaInsignia();
-  const rg = N.rangoActual(P.d), r = N.racha(P.d);
+  const r = N.racha(P.d), niv = VPF.nivelesResumen();
+  const corto = niv.length ? niv.map(x => `${x.nombre} ${x.nivel}`).join(' · ') : 'Elige tus lenguajes en Plan';
+  const largo = niv.length ? 'Tus niveles: ' + niv.map(x => `${x.nombre}, nivel ${x.nivel}`).join('; ') : 'Todavía no elegiste tus lenguajes';
   for (const id of ['rango-lateral', 'rango-cabecera']) {
     const el = $('#' + id); if (!el) continue; el.textContent = '';
-    el.append(VPF.botonPerfil(id === 'rango-lateral' ? 40 : 32), U.emblema(rg.i, id === 'rango-lateral' ? 34 : 28, rg.rango.n),
-      h('span', { class: 'rango-texto' }, h('b', { class: 'rango-nombre' }, rg.rango.n), h('small', { class: 'num' }, `${U.miles(P.d.puntos)} puntos`)),
+    el.append(VPF.botonPerfil(id === 'rango-lateral' ? 40 : 32),
+      h('span', { class: 'rango-texto' }, h('b', { class: 'rango-nombre' }, VPF.nombreVisible()), h('small', { class: 'niveles-cabecera', title: largo }, h('span', { 'aria-hidden': 'true' }, corto), h('span', { class: 'sr-only' }, largo))),
       h('span', { class: 'insignia kihada num', title: 'Días seguidos practicando (5 retos, 5 ejercicios de inglés o 10 min de foco)' }, `${r} ${r === 1 ? 'día' : 'días'}`));
-    if (id === 'rango-lateral') { const pr = partesRango(); if (pr) el.append(pr); }
-    if (id === 'rango-lateral' && rg.siguiente) el.append(h('div', { class: 'barra kihada', role: 'progressbar', 'aria-label': 'Hacia el rango ' + rg.siguiente.n, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(rg.prop * 100)), title: rg.faltan ? `Faltan ${U.miles(rg.faltan)} puntos para el examen de «${rg.siguiente.n}»` : `Examen de «${rg.siguiente.n}» disponible` }, h('i', { style: `width:${Math.round(rg.prop * 100)}%` })));
   }
 }
-/* Las tres partes del rango (código, inglés y habla): cuánto lleva cada una de lo que puede dar */
-function partesRango() {
-  const ar = N.estadoAreas(P.d); if (!ar || N.rangoActual(P.d).i !== P.d.rangoMax) return null;
-  return h('div', { class: 'partes-rango' }, ...N.AREAS.map(a => {
-    const x = ar[a], pct = Math.max(0, Math.min(100, Math.round(x.tiene / x.tope * 100)));
-    return h('div', { class: 'parte' + (x.lleno ? ' llena' : ''), title: `${x.nombre}: ${U.miles(Math.max(0, x.tiene))} de ${U.miles(x.tope)} puntos de este rango` },
-      h('span', null, x.nombre.split(' ')[0]), h('div', { class: 'barra', role: 'progressbar', 'aria-label': `${x.nombre} en este rango`, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(pct) }, h('i', { style: `width:${pct}%` })),
-      h('small', { class: 'num' }, `${U.miles(Math.max(0, x.tiene))}/${U.miles(x.tope)}`));
-  }));
-}
-/* Después de cualquier respuesta: guardar, repintar el rango y avisar si subes, recuperas o bajas de rango */
-const avisosTope = new Set();
+/* Después de cualquier respuesta: guardar, repintar la cabecera y vibrar. El aviso de «subir de rango» solo queda para
+   el examen de ascenso general, que se retira aparte. */
 function trataPuntos(res, ok) {
   U.vibra(ok ? 18 : [40, 50, 40], P.d.ajustes.vibrar);
   P.cambio(); pintaRango(); tic();
-  avisaTope(res);
-  const c = res && res.cambio; if (!c) return;
+  const c = res && res.cambio; if (!c || c.tipo !== 'sube') return;
   const R = N.RANGOS[c.i], sig = N.RANGOS[c.i + 1];
-  if (c.tipo === 'sube') U.celebra(c.i, `Examen aprobado. ${R.lema} ${sig ? `El examen de «${sig.n}» se abre con ${U.miles(sig.min)} puntos.` : 'Llegaste al rango más alto del Dojo.'}`, { figura: U.emblema(c.i, 92, R.n), etiqueta: `Nuevo rango · ${c.i + 1} de ${N.RANGOS.length}`, titulo: R.n });
-  else if (c.tipo === 'examen') U.celebra(c.i, `Ya puedes hacer el examen de «${R.n}»: tienes los puntos de las tres partes y dominas lo que entra. Para subir, aprueba su examen: ${R.examen.preguntas} preguntas de código, inglés y habla, sin ninguna ayuda. Hay que acertarlas todas.`, { figura: U.emblema(c.i, 92, R.n), etiqueta: 'Examen de ascenso disponible', titulo: R.n, accion: { texto: 'Ver el examen', fn: () => ir('examen') } });
-  else if (c.tipo === 'recupera') aviso(`Recuperaste el rango «${R.n}».`, 4000);
-  else if (c.tipo === 'baja') aviso(`Bajaste a «${R.n}». Con ${U.miles(sig.min - P.d.puntos)} puntos más recuperas «${sig.n}».`, 5500);
+  U.celebra(c.i, `Examen aprobado. ${R.lema} ${sig ? `El examen de «${sig.n}» se abre con ${U.miles(sig.min)} puntos.` : 'Llegaste al rango más alto del Dojo.'}`, { figura: U.emblema(c.i, 92, R.n), etiqueta: `Nuevo rango · ${c.i + 1} de ${N.RANGOS.length}`, titulo: R.n });
 }
-/* Una parte ya dio todos sus puntos de este rango: se dice una vez por sesión, con lo que falta */
-function avisaTope(res) {
-  if (!res || !res.tope || !P.d.tramo) return;
-  const clave = res.tope + '|' + P.d.tramo.k; if (avisosTope.has(clave)) return; avisosTope.add(clave);
-  const ar = N.estadoAreas(P.d), ex = N.estadoExamen(P.d), resto = N.AREAS.filter(a => !ar[a].lleno).map(a => ar[a].nombre);
-  const proy = res.tope === 'codigo' && ex && !ex.proyectoHecho ? ' Lo que queda de código lo da el proyecto del rango.' : '';
-  aviso(`${N.NOMBRE_AREA[res.tope]} ya dio todos sus puntos de este rango.${proy} ${resto.length ? 'Ahora suman: ' + resto.join(' y ') + '.' : 'Mira en el examen qué te falta.'} Seguir practicando sigue contando para dominar los temas.`, 7000);
-}
-function chipPuntos(res) {
-  if (!res || typeof res.puntos !== 'number') return null;
-  if (res.puntos === 0 && res.tope) return h('span', { class: 'insignia num', title: 'Esta parte ya dio todos sus puntos de este rango' }, `+0 · ${N.NOMBRE_AREA[res.tope]} ya está lleno`);
-  const p = res.puntos, combo = res.combo >= 3 ? ` · ${res.combo} seguidos` : '';
-  return h('span', { class: 'insignia num ' + (p > 0 ? 'kihada' : p < 0 ? 'mal' : ''), title: 'Puntos de esta respuesta' }, `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p)} puntos${combo}`);
-}
-/* Qué vale cada cosa (sale de N.PUNTOS, así nunca se desajusta del cálculo real) */
-function tablaPuntos() {
-  /* Todo sale de N.PUNTOS: si una regla da 0 puntos (racha, metas, foco…), no se anuncia como premio */
-  const X = N.PUNTOS, fila = (t, v, cls) => h('li', null, h('span', null, t), h('b', { class: 'num ' + (cls || '') }, v));
-  const si = (n, f) => (n ? f : null), L = X.logros || {}, Wv = X.webEjercicio || [];
-  const multa = N.RANGOS.length > 2 && typeof N.multaExamen === 'function' ? `−${U.miles(N.multaExamen(2))} (en el examen de «${N.RANGOS[2].n}»)` : '';
-  return h('div', { class: 'tabla-puntos' },
-    h('div', null, h('span', { class: 'etiqueta' }, 'Ganas (una vez por ítem y día)'), h('ul', null,
-      fila('Reto de código acertado', `+${X.reto}`, 'mas'), si(X.completa, fila('Completar la línea que falta', `+${X.completa}`, 'mas')), si(X.escribe, fila('Escribirlo tú desde cero', `+${X.escribe}`, 'mas')),
-      fila('Ejercicio de inglés acertado', `+${X.ingles}`, 'mas'), fila('Frase dicha bien en voz alta', `+${X.habla}`, 'mas'),
-      fila('Ejercicio de habla de programador acertado', `+${X.jerga}`, 'mas'),
-      fila('Ejercicio del laboratorio (la primera vez)', `+${X.ejercicio}`, 'mas'), fila('Lección de HTML (la primera vez)', `+${X.html}`, 'mas'),
-      fila('Conversación en inglés (la primera)', `+${X.conversa}`, 'mas'),
-      fila('Cinturón nuevo · unidad de inglés dominada', `+${X.cinturon} · +${X.unidad}`, 'mas'),
-      fila('Paso del proyecto del rango · terminarlo', `+${X.paso} · +${X.proyecto}`, 'mas'),
-      Wv.length ? fila('Ejercicio web (la primera vez), del nivel 1 al 5', Wv.map(n => '+' + n).join(' · '), 'mas') : null,
-      si(X.webPaso, fila('Paso de un proyecto web · proyecto web terminado', `+${X.webPaso} · +${X.webProyecto}`, 'mas')),
-      Object.keys(L).length ? fila('Práctica avanzada (una vez cada logro)', `tarea +${L.tarea} · algoritmo +${L.algoritmo} · diseño +${L.diseno}`, 'mas') : null,
-      fila('Examen de ascenso aprobado', `+${X.examen}`, 'mas'))),
-    h('div', null, h('span', { class: 'etiqueta' }, 'Pierdes (sin bajar del rango que aprobaste)'), h('ul', null,
-      fila('Reto de código fallado', `−${-X.retoFallo}`, 'menos'), fila('Ejercicio de inglés o de habla fallado', `−${-X.inglesFallo}`, 'menos'), fila('Frase mal pronunciada', `−${-X.hablaFallo}`, 'menos'),
-      fila('Ejercicio del laboratorio que no pasa al comprobar', `−${-X.ejercicioFallo}`, 'menos'), fila('Respuesta no entendida en una conversación', `−${-X.conversaFallo}`, 'menos'),
-      multa ? fila('Examen suspendido o abandonado', multa, 'menos') : null),
-      X.practicaDiaria ? h('p', { class: 'tenue', style: 'font-size:13px' }, `Para que repetir lo fácil no suba nada: cada ítem paga una vez al día, repetirlo otro día paga el ${Math.round((X.practicaRepetida || 1) * 100)} % y la práctica diaria tiene tope (código ${X.practicaDiaria.codigo}, inglés ${X.practicaDiaria.ingles}, habla ${X.practicaDiaria.habla}).`) : null,
-      h('p', { class: 'tenue', style: 'font-size:13px' }, `Los puntos de cada rango vienen de tres partes: código (el ${Math.round(N.REPARTO.codigo * 100)} %, con el proyecto), inglés (el ${Math.round(N.REPARTO.ingles * 100)} %) y habla de programador (el ${Math.round(N.REPARTO.habla * 100)} %). Cada parte se para en su tope.`),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Los puntos solo abren el examen. Para subir hay que dominar lo que entra (ejercicios distintos y acierto reciente, no repetir lo mismo), terminar el proyecto y aprobar el examen sin ayuda y sin un solo fallo. Suspender te deja un repaso obligatorio de lo fallado.')));
-}
-function escaleraRangos() {
-  const rg = N.rangoActual(P.d);
-  return h('ol', { class: 'escalera' }, ...N.RANGOS.map((R, k) => h('li', { class: k === rg.i ? 'actual' : k <= P.d.rangoMax ? 'logrado' : 'futuro', 'aria-current': k === rg.i ? 'step' : null },
-    U.emblema(k, 30, R.n), h('span', { class: 'detalle' }, h('b', null, R.n), h('small', { class: 'tenue' }, R.lema),
-      R.examen ? h('small', { class: 'requisito' }, `${U.miles(R.min)} puntos + examen: ${R.examen.preguntas} preguntas (temas 1–${R.examen.temas}, inglés 1–${R.examen.unidades}, habla 1–${R.examen.bloques}), todas bien para aprobar${k <= P.d.rangoMax ? ' · aprobado' : ''}`) : null,
-      h('small', { class: 'sabe-rango' }, 'Sabe: ' + R.sabe.map(s => typeof s === 'string' ? s : s.texto).join(' · '))),
-    h('span', { class: 'num tenue' }, k === rg.i ? 'Tú' : U.miles(R.min)))));
-}
-
+/* Los puntos generales ya no se muestran: lo que cuenta es el avance de cada lenguaje (en el perfil) */
+function chipPuntos() { return null; }
 /* ───────────── Navegación ───────────── */
 const ICONOS = {
   hoy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
@@ -1036,22 +975,11 @@ PINTA.hoy = function () {
     metrica('Inglés hoy', d.ingles, ` / ${metaI}`, '', d.ingles / metaI * 100, d.ingles ? `${Math.round(d.inglesOk / d.ingles * 100)} % bien` : 'Escuchar y hablar'),
     metrica('Foco hoy', d.foco, ` / ${P.d.ajustes.foco} min`, 'kihada', d.foco / P.d.ajustes.foco * 100, 'Escribir código con calma'),
     metrica('Racha', N.racha(P.d), N.racha(P.d) === 1 ? ' día' : ' días', 'bien', Math.min(100, N.racha(P.d) / 7 * 100), 'Días seguidos practicando'));
-  const rg = N.rangoActual(P.d), ex = rg.examen;
-  const rangoT = h('section', { class: 'tarjeta rango-tarjeta', 'aria-labelledby': 'rango-t' },
-    h('div', { class: 'cabeza-rango' }, U.emblema(rg.i, 58, rg.rango.n),
-      h('div', { class: 'pila', style: 'gap:2px' }, h('span', { class: 'etiqueta' }, `Tu rango · ${rg.n} de ${N.RANGOS.length}`), h('h2', { id: 'rango-t' }, rg.rango.n), h('span', { class: 'tenue' }, rg.rango.lema))),
-    h('div', { class: 'entre' }, h('b', { class: 'num puntos-grandes' }, `${U.miles(P.d.puntos)} puntos`), h('span', { class: 'insignia num ' + (d.puntos > 0 ? 'kihada' : d.puntos < 0 ? 'mal' : '') }, `Hoy ${d.puntos > 0 ? '+' : d.puntos < 0 ? '−' : ''}${U.miles(Math.abs(d.puntos))}`)),
-    rg.siguiente ? h('div', { class: 'pila', style: 'gap:6px' }, h('div', { class: 'barra kihada', role: 'progressbar', 'aria-label': 'Hacia el examen de ' + rg.siguiente.n, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(rg.prop * 100)) }, h('i', { style: `width:${Math.round(rg.prop * 100)}%` })),
-      h('small', { class: 'tenue' }, rg.i < P.d.rangoMax ? `Bajaste de rango: con ${U.miles(rg.faltan)} puntos más recuperas «${rg.siguiente.n}» (sin repetir el examen).`
-        : rg.faltan ? `Faltan ${U.miles(rg.faltan)} puntos para el examen de «${rg.siguiente.n}». Cada parte da los suyos y ahí se para: hay que llenar las tres. Acertar suma; fallar resta.`
-        : ex && ex.espera ? `Suspendiste el examen de «${rg.siguiente.n}». Practica ${U.miles(ex.espera)} puntos más para repetirlo.`
-        : ex && !ex.disponible ? `Tienes los puntos de las tres partes. Mira en el examen qué más te falta (el proyecto o dominar algún tema).`
-        : `Tienes los puntos de «${rg.siguiente.n}»: aprueba su examen para subir.`),
-      partesRango(),
-      ex && ex.disponible ? h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('examen') }, `Hacer el examen de «${ex.nombre}»`))
-        : ex && rg.i === P.d.rangoMax ? h('div', { class: 'fila' }, h('button', { class: 'btn chico', id: 'ver-requisitos', onclick: () => ir('examen') }, 'Ver qué me falta para el examen')) : null)
-      : h('p', null, 'Estás en la cima. Sigue practicando: si los puntos bajan de 30.000, bajas de rango.'),
-    h('details', { class: 'desplegable' }, h('summary', null, `Los ${N.RANGOS.length} rangos y cómo se ganan los puntos`), escaleraRangos(), tablaPuntos()));
+  const niv = VPF.nivelesResumen();
+  const nivelesT = h('section', { class: 'tarjeta', id: 'niveles-hoy', 'aria-labelledby': 'niveles-hoy-t' },
+    h('div', { class: 'entre' }, h('h2', { id: 'niveles-hoy-t' }, 'Tus niveles'), h('button', { type: 'button', class: 'btn chico', onclick: () => ir(niv.length ? 'perfil' : 'plan') }, niv.length ? 'Ver qué te falta' : 'Elegir lenguajes')),
+    niv.length ? h('ul', { class: 'niveles-ficha' }, ...niv.map(x => h('li', null, U.marcaLang(x.motor), h('span', null, h('b', null, `${x.nombre}: nivel ${x.nivel}`), ` · ${x.nombreNivel}`))))
+      : h('p', { class: 'tenue' }, 'Elige en Plan los lenguajes que te asignó tu instructor: cada uno tiene sus propios niveles.'));
   const rango = h('section', { class: 'tarjeta' },
     h('div', { class: 'entre' }, h('div', { class: 'fila' }, cinturon(i), h('h2', null, 'Cinturón: ' + CINTURONES[i].n)), h('span', { class: 'insignia num' }, `${i} de ${D.temas.length} temas`)),
     i >= 10 ? h('p', null, 'Dominaste los 10 temas. Ya sabes lo básico de los tres lenguajes: toca hacer un proyecto pequeño tuyo.')
@@ -1093,7 +1021,7 @@ PINTA.hoy = function () {
     h('p', { class: 'tenue' }, `«${b.titulo}»: ${b.tema}. Términos y forma profesional, en español y en inglés.`),
     h('div', { class: 'pila', style: 'gap:6px' }, h('small', { class: 'tenue' }, eb.n ? `${Math.round(eb.prop * 100)} % de los últimos ${eb.n}` : 'Empieza por los términos'), h('div', { class: 'barra' }, h('i', { style: `width:${Math.round(eb.prop * 100)}%` }))),
     h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => VH.practicar() }, 'Practicar'), pendJ ? h('button', { class: 'btn plano', onclick: () => ir('habla') }, `Repasos (${pendJ})`) : null));
-  el.append(h('div', { class: 'columna' }, portada, siguiente, metricas, rangoT, h('div', { class: 'dos-col' }, inglesT, hablaT), rango, h('div', { class: 'dos-col' }, lenguajes, debiles), focoT, semana));
+  el.append(h('div', { class: 'columna' }, portada, siguiente, metricas, nivelesT, h('div', { class: 'dos-col' }, inglesT, hablaT), rango, h('div', { class: 'dos-col' }, lenguajes, debiles), focoT, semana));
 };
 
 /* ───────────── RETOS ───────────── */
@@ -2029,9 +1957,10 @@ PINTA.plan = function () {
       ...REGLAS.map(r => h('div', { class: 'regla' }, h('span', { class: 'insignia ai' }, r.e), h('div', null, h('h3', null, r.t), h('p', { class: 'tenue' }, r.p), r.f ? h('p', { class: 'fuente' }, 'Fuente: ', h('a', { href: r.u, target: '_blank', rel: 'noopener noreferrer' }, r.f)) : null)))),
     h('section', { class: 'tarjeta' }, h('div', { class: 'entre' }, h('h2', null, 'Prepara el terreno'), h('span', { class: 'insignia' + (hechos === CHECKS.length ? ' bien' : '') }, `${hechos} de ${CHECKS.length}`)),
       h('div', null, ...CHECKS.map(([id, t, s]) => { const c = h('input', { type: 'checkbox', id: 'chk-' + id }); c.checked = !!P.d.plan.checks[id]; c.addEventListener('change', () => { if (c.checked) P.d.plan.checks[id] = true; else delete P.d.plan.checks[id]; P.cambio(); PINTA.plan(); }); return h('div', { class: 'check' }, c, h('label', { for: 'chk-' + id }, t, h('small', null, s))); }))),
-    h('section', { class: 'tarjeta', id: 'puntos' }, h('h2', null, 'Rangos y puntos'),
-      h('p', { class: 'tenue' }, 'Diez rangos, de Aprendiz a Ingeniero de élite. Cada acierto suma y cada fallo resta, así que no vale responder a lo loco. Al llegar a los puntos de un rango se abre su examen: preguntas de código y de inglés de todo lo que deberías saber a ese nivel, sin tutor, sin pistas y sin saber si aciertas hasta el final. Solo subes si lo apruebas.'),
-      escaleraRangos(), tablaPuntos()),
+    h('section', { class: 'tarjeta', id: 'puntos' }, h('h2', null, 'Niveles por lenguaje'),
+      h('p', { class: 'tenue' }, 'Cada lenguaje que elegiste tiene su propia escalera de 13 niveles, de Aprendiz a Ingeniero de élite. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
+      h('p', { class: 'tenue' }, 'Para subir de nivel hay que dominar los temas, hacer la entrega, aprobar el examen del lenguaje sin ayudas y cumplir los mínimos de Inglés y Habla.'),
+      h('div', { class: 'fila' }, h('button', { type: 'button', class: 'btn chico', onclick: () => ir('perfil') }, 'Ver tus niveles'))),
     tarjetaLenguajes(), tarjetaGuia(),
     tarjetaRecordatorio(),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Tu regla «si… entonces»'), h('p', { class: 'tenue' }, 'Escríbela con tus palabras. Concreta y con un momento fijo funciona mejor.'), regla),
@@ -2100,8 +2029,7 @@ function tarjetaRecordatorio() {
 function actualizaInsignia() {
   try {
     if (!navigator.setAppBadge) return;
-    const ex = N.estadoExamen(P.d);
-    const n = N.pendientes(P.d, D).length + N.pendientesIngles(P.d, I).length + N.pendientesJerga(P.d, J).length + (ex && (ex.disponible || ex.repaso) ? 1 : 0);
+    const n = N.pendientes(P.d, D).length + N.pendientesIngles(P.d, I).length + N.pendientesJerga(P.d, J).length;
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   } catch (e) { /* sin insignia */ }
 }
@@ -2196,7 +2124,7 @@ const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : n
   alCambiar: () => { if (vista === 'plan') PINTA.plan(); else if (vista === 'perfil') VPF.pinta(); else if (vista === 'ficha') VF.pinta(); } });
 PINTA.ficha = () => VF.pinta();
 /* Perfil (se entra tocando la foto) */
-const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null, ficha: () => VF.enPerfil(),
+const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, cuenta: conCuentas ? C : null, ficha: () => VF.enPerfil(),
   abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
 PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
