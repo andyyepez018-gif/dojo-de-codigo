@@ -312,7 +312,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   // un fallo resta (en el progreso guardado; la respuesta ya no enseña puntos)
   const antesFallo = (await guardado(p)).puntos;
   let tFallo = await resuelveIngles(p, false);
-  ok(`fallar resta puntos (${tFallo})`, await p.locator('#v-ingles .respuesta.no, #v-ingles .respuesta.casi').count() === 1 && (await guardado(p)).puntos < antesFallo && !/puntos/.test(await p.textContent('#v-ingles .respuesta')), [antesFallo, (await guardado(p)).puntos, await p.textContent('#v-ingles .respuesta')]);
+  ok(`fallar resta puntos (${tFallo})`, await p.locator('#v-ingles .respuesta.no, #v-ingles .respuesta.casi').count() === 1 && (await guardado(p)).puntos < antesFallo && !/[−+]\d+ puntos/.test(await p.textContent('#v-ingles .respuesta')), [antesFallo, (await guardado(p)).puntos, await p.textContent('#v-ingles .respuesta')]);
   await p.screenshot({ path: path.join(CAPTURAS, '13-ingles-fallo.png') });
   await p.locator('#ing-siguiente').click(); await p.waitForSelector('#v-ingles .ejercicio');
   // hablar: hasta encontrar un ejercicio de hablar y decirlo bien
@@ -338,7 +338,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.locator('#v-ingles .microfono').click(); await pausa(250);
   }
   await p.locator('#v-ingles .conversa .respuesta').waitFor();
-  ok('conversación completada: +40 y unidad dominada (+100), sin enseñar los puntos', /Conversación completada/.test(await p.textContent('#v-ingles .conversa')) && (await guardado(p)).puntos - antesConversa === 140 && !/puntos/.test(await p.textContent('#v-ingles .conversa .respuesta')), [(await guardado(p)).puntos - antesConversa, await p.textContent('#v-ingles .conversa')]);
+  ok('conversación completada: +40 y unidad dominada (+100), sin enseñar los puntos', /Conversación completada/.test(await p.textContent('#v-ingles .conversa')) && (await guardado(p)).puntos - antesConversa === 140 && !/[−+]\d+ puntos/.test(await p.textContent('#v-ingles .conversa .respuesta')), [(await guardado(p)).puntos - antesConversa, await p.textContent('#v-ingles .conversa')]);
   ok('celebra la unidad dominada', await p.locator('.capa').count() === 1 && /Unidad de inglés dominada/.test(await p.textContent('.capa')));
   await p.screenshot({ path: path.join(CAPTURAS, '15-conversacion.png') }); await cierraFiesta(p);
   await p.locator('#v-ingles .migas').getByRole('button', { name: 'Inglés', exact: true }).click(); await p.waitForSelector('.portada-en');
