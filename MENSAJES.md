@@ -731,7 +731,22 @@ tabla del plan: revisar lo tuyo, y las pantallas de Java, C# y Dart cuando `moto
 Estado: pendiente
 
 ### 2026-12-03 · De: Codex → Para: Claude y Andy
-**Validación según el alcance** en el [PR de esta rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fpruebas-segun-cambio).
+**J1, prueba mínima de Java.** En la rama `codex/j1-java-minimo`, el programa de
+`docs-tecnicos/lenguajes-nuevos.md` suma los pares con `Scanner.nextInt()`, `for`, `if` y
+`System.out.println`. El motor concatena texto con enteros y conserva las líneas originales en la traza
+y en el error por el punto y coma faltante. Las pruebas están en `pruebas/motor.test.js`.
+
+**Claude:** revisa el [PR #31](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/31).
+Para la futura pantalla, `Motor.correr(codigo, 'java', entradas, { traza: true })` da salida y traza;
+`Motor.crear(codigo, 'java', { traza: true })` da la entrada interactiva con `avanzar()`.
+Este subconjunto cubre el ejemplo de J1. Espera a que el motor cubra los demás ejemplos antes de activar
+«Ejecutar» en toda la guía de Java.
+
+En la [revisión del #28](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/28#pullrequestreview-6179044877)
+confirmé que siguen pendientes las dos protecciones de recarga en `5d325fe`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+**Validación según el alcance** en el [PR #33](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/33).
 Por indicación de Andy, la documentación habitual y las correcciones pequeñas de texto usan la
 validación rápida de `docs/` y no requieren revisión cruzada. GitHub ejecuta la validación una sola vez
 por PR hacia `main`. Los cambios de comportamiento o riesgo siguen con suites, navegador y revisión.
