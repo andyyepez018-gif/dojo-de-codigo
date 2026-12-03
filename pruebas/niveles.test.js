@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
 globalThis.Motor = require('../motor.js');
 const D = require('../contenido.js'), E = require('../escribir.js');
-const W = require('../web.js');
+const W = require('../web.js'), A = require('../avanzado.js');
 const I = require('../ingles.js'), J = require('../habla.js'), N = require('../nucleo.js');
 const L = N.niveles;
 
@@ -12,22 +12,260 @@ function transversales(d) {
   for (const b of J.bloques) d.jerga.bloques[b.id] = { ultimos: Array(8).fill(1), intentos: 8, aciertos: 8 };
 }
 
-function dominio(d, id) {
-  const lang = id === 'python' ? 'py' : 'cpp';
+async function dominio(d, id) {
+  const lang = L.catalogo().find(x => x.id === id).motor;
   const { temas } = L.estado(d, id).requisitos;
   for (const tema of temas) {
-    const familias = D.plantillas.filter(x => x.tema === tema && D.langsDe(x).includes(lang));
+    const familias = D.plantillasNivel(lang).filter(x => x.tema === tema);
     const escritura = E.tareas.filter(x => x.tema === tema)[1];
+    await L.registraPractica(d, id, tema, { tipo: 'escribe', id: escritura.id, lang, codigo: escritura.sol[lang] });
     for (let vuelta = 0; vuelta < 120 && L.estado(d, id).requisitos.temas.includes(tema); vuelta++) {
       const t = familias[vuelta % familias.length];
       L.registraPractica(d, id, tema, { tipo: 'reto', id: t.id, lang, semilla: 42851 * (vuelta + 1), ok: true });
-      L.registraPractica(d, id, tema, { tipo: 'escribe', id: escritura.id, lang, codigo: escritura.sol[lang] });
     }
     assert(!L.estado(d, id).requisitos.temas.includes(tema), id + ' · ' + tema);
   }
 }
 
+async function pruebaRutasWeb() {
+  const d = N.NUEVO();
+  assert(L.selecciona(d, { lenguajes: ['js', 'php'] }));
+  transversales(d);
+  for (const id of ['js', 'php']) {
+    assert.equal(L.catalogo().find(x => x.id === id).maximo, 5);
+    for (const tema of D.temas) {
+      const familias = D.plantillasNivel(id).filter(x => x.tema === tema.id);
+      assert.equal(familias.length, 4);
+      for (const plantilla of familias) {
+        for (const seed of [8, 513]) {
+          const reto = D.generar({ tpl: plantilla.id, lang: id, tipo: 'salida', seed });
+          const resultado = await E.corrige(reto.codigo, id, [{ entradas: reto.entradas, salida: reto.salida }], D);
+          assert(resultado.ok, JSON.stringify({ id, plantilla: plantilla.id, seed, resultado }));
+        }
+      }
+      for (const tarea of E.tareas.filter(t => t.tema === tema.id)) {
+        assert((await E.corrige(tarea.sol[id], id, tarea.pruebas, D)).ok, tarea.id + ' ' + id);
+      }
+    }
+    for (let nivel = 2; nivel <= 5; nivel++) {
+      await dominio(d, id);
+      const proyecto = E.proyectosWeb[nivel];
+      assert.equal(L.consigna(d, id).id, proyecto.id);
+      assert.equal(L.planExamen(d, id, 100), null);
+      for (const [i, paso] of proyecto.pasos.entries()) {
+        const resultado = await L.entrega(d, id, i, paso.sol[id]);
+        assert(resultado?.ok, JSON.stringify({ id, nivel, i, resultado }));
+      }
+      const plan = L.planExamen(d, id, 100);
+      assert(plan);
+      for (const q of plan.preguntas.filter(x => x.tema)) {
+        assert.equal(q.spec.lang, id);
+        if (q.area === 'codigo') assert(D.generar(q.spec));
+        if (q.area === 'escribe') assert(E.porId[q.spec.tarea].sol[id]);
+      }
+      assert(L.registraExamen(d, plan, plan.preguntas.map(() => true)).aprobado);
+      d.niveles = L.normaliza(d.niveles);
+      assert.equal(L.estado(d, id).nivel, nivel);
+      assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
+    }
+  }
+}
+
+function datosPreguntaPractica(d, id, grupoId, preguntaId) {
+  const grupo = L.practicaAvanzada(d, id).find(g => g.id === grupoId);
+  const pregunta = grupo.preguntas.find(q => q.id === preguntaId);
+  const nivel = L.estado(d, id).siguiente.nivel;
+  return { ...pregunta, ...L.preguntaAvanzada(id, nivel, preguntaId, pregunta.semilla) };
+}
+
+function pruebaBloqueoPractica(d, id, grupoId, muestra, cuestion) {
+  const copia = structuredClone(d);
+  const hoy = N.hoyClave();
+  const ayer = N.sumaDias(hoy, -1);
+  const Fecha = globalThis.Date;
+  const fechaAyer = new Fecha(ayer + 'T12:00:00');
+  let anterior;
+  try {
+    globalThis.Date = class extends Fecha {
+      constructor(...args) { super(...(args.length ? args : [fechaAyer.getTime()])); }
+    };
+    anterior = datosPreguntaPractica(copia, id, grupoId, muestra.id);
+    const mal = { ...muestra, semilla: anterior.semilla, opcion: (anterior.correcta + 1) % anterior.opciones.length };
+    assert.deepEqual(L.registraPractica(copia, id, grupoId, mal), { ok: false, puntos: 0, bloqueadaHasta: hoy });
+    copia.niveles = L.normaliza(copia.niveles);
+    assert.equal(datosPreguntaPractica(copia, id, grupoId, muestra.id).bloqueadaHasta, hoy);
+    assert.equal(L.registraPractica(copia, id, grupoId, { ...mal, opcion: anterior.correcta }), null);
+    assert.equal(L.registraPractica(copia, id, grupoId, muestra), null);
+  } finally {
+    globalThis.Date = Fecha;
+  }
+  assert.notEqual(anterior.semilla, cuestion.semilla);
+  assert.equal(datosPreguntaPractica(copia, id, grupoId, muestra.id).bloqueadaHasta, null);
+  assert(L.registraPractica(copia, id, grupoId, muestra).ok);
+}
+
+function pruebaRubricasAvanzadas() {
+  const paso = A.planNivel(11).proyecto.pasos[0];
+  const { py, cpp } = paso.inicio;
+  assert(A.corrigeNivel(paso, py, 'py', Motor).resultados.every(r => r.ok));
+  assert(A.corrigeNivel(paso, cpp, 'cpp', Motor).resultados.every(r => r.ok));
+  assert.equal(A.corrigeNivel(paso, paso.sol.py + '\n' + py, 'py', Motor).ok, false);
+  assert.equal(A.corrigeNivel(paso, cpp + '\n/*' + paso.sol.cpp + '*/', 'cpp', Motor).ok, false);
+  const suite = A.planNivel(10).proyecto.pasos[0];
+  assert.equal(A.corrigeNivel(suite, 'def prueba(): return recorta(-5) == 0 and recorta(500) == 100 and recorta(50) == 50',
+    'py', Motor).ok, false);
+  assert.equal(L.actividadExamenAvanzado({ avanzada: true, lang: 'py', seed: 1, nivel: '__proto__' }), null);
+}
+
+function pruebaVariacionLecturas(d, id, plan) {
+  const firma = examen => examen.preguntas.filter(q => q.area === 'lectura' && q.nueva).map(q => q.spec.id).sort().join(',');
+  const firmas = new Set(Array.from({ length: 24 }, (_, i) => firma(L.planExamen(d, id, i + 1))));
+  assert(firmas.size >= 8, id + ' nivel ' + plan.nivel);
+  assert.deepEqual(L.planExamen(d, id, plan.semilla), plan);
+}
+
+function pruebaRepasoLectura(datos, id, plan) {
+  const d = structuredClone(datos);
+  const i = plan.preguntas.findIndex(q => q.area === 'lectura' && q.nueva);
+  const enExamen = new Set(plan.preguntas.filter(q => q.area === 'lectura').map(q => q.spec.id));
+  const resultados = plan.preguntas.map((_, k) => k !== i);
+  assert.equal(L.registraExamen(d, plan, resultados).aprobado, false);
+  const repaso = L.repaso(d, id, i);
+  assert.equal(repaso.spec.nivel, plan.nivel);
+  assert(!enExamen.has(repaso.spec.id));
+  assert.deepEqual(L.repaso(d, id, i, true), repaso);
+  const hoy = N.hoyClave();
+  const manana = N.sumaDias(hoy, 1);
+  const pregunta = L.preguntaAvanzada(id, repaso.spec.nivel, repaso.spec.id, repaso.spec.seed);
+  const opcion = (pregunta.correcta + 1) % pregunta.opciones.length;
+  assert.deepEqual(L.repaso(d, id, i, { opcion, spec: plan.preguntas[i].spec }), repaso);
+  const fallo = L.repaso(d, id, i, { opcion, spec: repaso.spec });
+  assert.deepEqual(fallo, { ...repaso, resuelto: false, bloqueadaHasta: manana });
+  d.niveles = L.normaliza(JSON.parse(JSON.stringify(d.niveles)));
+  assert.deepEqual(L.repaso(d, id, i), { ...repaso, bloqueadaHasta: manana });
+  const importado = N.leeCodigoProgreso(N.codigoProgreso(d), D, I, J);
+  assert.deepEqual(L.repaso(importado, id, i), { ...repaso, bloqueadaHasta: manana });
+  assert.equal(L.repaso(d, id, i, { opcion: pregunta.correcta, spec: repaso.spec }).resuelto, undefined);
+  assert.equal(L.planExamen(d, id, plan.semilla + 1), null);
+
+  const Fecha = globalThis.Date;
+  const fechaManana = new Fecha(manana + 'T12:00:00');
+  try {
+    globalThis.Date = class extends Fecha {
+      constructor(...args) { super(...(args.length ? args : [fechaManana.getTime()])); }
+    };
+    const siguiente = L.repaso(d, id, i);
+    assert.equal(siguiente.bloqueadaHasta, null);
+    assert.notEqual(siguiente.spec.id, repaso.spec.id);
+    assert(!enExamen.has(siguiente.spec.id));
+    const { correcta } = L.preguntaAvanzada(id, siguiente.spec.nivel, siguiente.spec.id, siguiente.spec.seed);
+    assert.equal(L.repaso(d, id, i, { opcion: correcta, spec: repaso.spec }).resuelto, undefined);
+    assert.equal(L.repaso(d, id, i, { opcion: correcta, spec: siguiente.spec }).resuelto, true);
+  } finally {
+    globalThis.Date = Fecha;
+  }
+  assert.equal(L.repaso(d, id, i), null);
+  assert(L.planExamen(d, id, plan.semilla + 1));
+}
+
+function pruebaRutaAvanzada(datos, id) {
+  let d = structuredClone(datos);
+  const lang = L.catalogo().find(x => x.id === id).motor;
+  const hoy = N.hoyClave(), antes = N.sumaDias(hoy, -14);
+  for (let nivel = 6; nivel <= 13; nivel++) {
+    const { proyecto, grupos } = A.planNivel(nivel);
+    assert.equal(L.estado(d, id).siguiente.nivel, nivel);
+    assert.equal(L.planExamen(d, id, 17), null);
+    assert.deepEqual(L.practicaAvanzada(d, id).map(g => g.id), grupos.map(g => g.id));
+    for (const grupo of grupos) {
+      for (const tarea of grupo.tareas) {
+        const muestra = { tipo: 'tarea-avanzada', id: tarea.id, lang, codigo: '' };
+        assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: false, puntos: 0 });
+        muestra.codigo = tarea.sol[lang];
+        assert(L.registraPractica(d, id, grupo.id, muestra).ok, tarea.id + ' ' + lang);
+        assert.deepEqual(L.registraPractica(d, id, grupo.id, muestra), { ok: true, puntos: 0 });
+      }
+      for (const item of grupo.preguntas) {
+        const cuestion = datosPreguntaPractica(d, id, grupo.id, item.id);
+        const { semilla, correcta } = cuestion;
+        const muestra = { tipo: 'lectura-avanzada', id: item.id, lang, semilla, opcion: correcta };
+        if (nivel === 8) pruebaBloqueoPractica(d, id, grupo.id, muestra, cuestion);
+        assert(L.registraPractica(d, id, grupo.id, muestra).ok);
+      }
+    }
+    assert.equal(L.consigna(d, id).titulo, proyecto.titulo);
+    for (const [i, paso] of proyecto.pasos.entries()) {
+      assert(L.consigna(d, id).actividades[i].id);
+      if (paso.inicio && nivel === 9) assert.equal(L.entrega(d, id, i, paso.inicio[lang]).ok, false);
+      const resultado = L.entrega(d, id, i, paso.sol[lang]);
+      assert(resultado.ok, JSON.stringify({ nivel, id, i, error: resultado.resultados.find(r => !r.ok)?.error?.message }));
+      assert.equal(L.entrega(d, id, i, paso.sol[lang]), null);
+    }
+    if (nivel === 13) {
+      assert.equal(L.planExamen(d, id, 17), null);
+      const ruta = d.niveles.rutas[id];
+      const familias = D.plantillas.filter(x => D.langsDe(x).includes(lang)).slice(0, 10);
+      familias.forEach((x, i) => {
+        ruta.vistoCodigo[x.id] = i === 0 ? N.sumaDias(hoy, -13) : antes;
+        L.registraPractica(d, id, x.tema, { tipo: 'reto', id: x.id, lang, semilla: 43, ok: i !== 1 });
+      });
+      assert.deepEqual(L.estado(d, id).requisitos.retencion.codigo, { total: 9, bien: 8, cumple: false });
+      ruta.vistoCodigo[familias[0].id] = antes;
+      L.registraPractica(d, id, familias[0].tema, { tipo: 'reto', id: familias[0].id, lang, semilla: 47, ok: true });
+      assert.deepEqual(L.estado(d, id).requisitos.retencion.codigo, { total: 10, bien: 9, cumple: true });
+      const retencion = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, { anterior: antes, dia: hoy, ok: true }]));
+      d.retencion.ingles = retencion;
+      assert.equal(L.planExamen(d, id, 17), null);
+      d.retencion.habla = retencion;
+      const identificador = familias[2].id;
+      const original = ruta.retencionCodigo[identificador];
+      ruta.retencionCodigo[identificador] = { anterior: N.sumaDias(hoy, -105), dia: N.sumaDias(hoy, -91), ok: true };
+      assert.equal(L.planExamen(d, id, 17), null);
+      ruta.retencionCodigo[identificador] = original;
+    }
+    const plan = L.planExamen(d, id, 17);
+    assert(plan, id + ' nivel ' + nivel);
+    assert(N.duracionExamen(plan.preguntas) <= 60);
+    pruebaVariacionLecturas(d, id, plan);
+    pruebaRepasoLectura(d, id, plan);
+    const bancoPractica = new Set(Array.from({ length: 8 }, (_, i) => A.planNivel(i + 6))
+      .flatMap(p => [...p.proyecto.pasos, ...p.grupos.flatMap(g => [...g.tareas, ...g.preguntas])]).map(x => x.id));
+    let indiceEscritura = -1;
+    let solucionEscritura;
+    for (const [i, q] of plan.preguntas.entries()) {
+      if (q.area === 'ingles' || q.area === 'habla') continue;
+      assert.equal(q.spec.lang, lang);
+      const clave = q.spec.id || q.spec.tarea || q.spec.tpl;
+      assert(clave && !bancoPractica.has(clave), clave);
+      if (q.spec.avanzada && q.area === 'lectura') assert(L.preguntaAvanzada(id, q.spec.nivel, q.spec.id, q.spec.seed));
+      if (q.area === 'escribe-av' || q.area === 'algoritmo') {
+        const tarea = A.bancoExamenNivel(nivel).tareas.find(t => t.id === (q.spec.id || q.spec.tarea));
+        assert.equal(L.actividadExamenAvanzado(q.spec).id, tarea.id);
+        assert(L.corrigeEscrituraAvanzada(d, plan, i, tarea.sol[lang]).ok);
+        indiceEscritura = i;
+        solucionEscritura = tarea.sol[lang];
+      }
+    }
+    assert(indiceEscritura >= 0, 'El examen debe corregir código en todos los niveles avanzados');
+    const respuestas = plan.preguntas.map(() => true);
+    respuestas[indiceEscritura] = false;
+    assert.equal(L.registraExamen(d, plan, respuestas).aprobado, false);
+    assert.equal(L.planExamen(d, id, 18), null);
+    assert.equal(L.corrigeEscrituraAvanzada(d, { ...plan, semilla: 18 }, indiceEscritura, solucionEscritura), null);
+    assert(L.corrigeEscrituraAvanzada(d, plan, indiceEscritura, solucionEscritura).ok);
+    assert.deepEqual(L.repaso(d, id, indiceEscritura, true), plan.preguntas[indiceEscritura]);
+    respuestas[indiceEscritura] = true;
+    assert.equal(L.registraExamen(d, plan, respuestas).nivel, nivel);
+    d.niveles = L.normaliza(d.niveles);
+    assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
+  }
+  assert.equal(L.estado(d, id).requisitos, null);
+  assert.equal(L.estado(d, id).siguiente, null);
+}
+
 async function prueba() {
+  await pruebaRutasWeb();
+  pruebaRubricasAvanzadas();
   assert.equal(L.catalogo().find(x => x.id === 'python').niveles.length, 13);
   assert.deepEqual(L.validaSeleccion({ lenguajes: ['ps', 'cpp', 'cpp', {}, '__proto__', 'js'], herramientas: ['pseint', 'py'] }),
     { ok: true, lenguajes: ['cpp', 'js'], herramientas: ['pseint'] });
@@ -45,11 +283,7 @@ async function prueba() {
   let d = N.NUEVO();
   assert.equal(L.selecciona(d, { lenguajes: [], herramientas: ['html'] }), false);
   assert(L.selecciona(d, { lenguajes: ['python', 'cpp', 'js', 'php'], herramientas: ['html', 'css', 'pseint'] }));
-  for (const id of ['js', 'php']) {
-    assert(L.catalogo().find(x => x.id === id).niveles.slice(1).every(x => !x.disponible));
-    assert.equal(L.estado(d, id).requisitos, null);
-  }
-  dominio(d, 'python');
+  await dominio(d, 'python');
   assert.equal(L.estado(d, 'python').puntos, 200);
   assert.equal(L.planExamen(d, 'python', 10), null);
   transversales(d);
@@ -69,7 +303,7 @@ async function prueba() {
   for (const id of ['python', 'cpp']) {
     const lang = id === 'python' ? 'py' : 'cpp';
     for (let nivel = 2; nivel <= 5; nivel++) {
-      dominio(d, id);
+      await dominio(d, id);
       const proyecto = E.proyectos.find(x => x.id === L.consigna(d, id).id);
       const codigos = proyecto.pasos.map(x => x.sol[lang]);
       if (extras[nivel]) codigos.push(extras[nivel][lang]);
@@ -124,7 +358,7 @@ async function prueba() {
       assert.equal(L.registraExamen(d, plan, resultados), null);
       assert.equal(L.estado(d, id).puntos, 500 * (nivel - 1));
     }
-    assert.equal(L.estado(d, id).requisitos, null);
+    pruebaRutaAvanzada(d, id);
   }
 
   assert.equal(await L.acreditaInsignia(d, 'html', 'entrega-html', () => false), false);

@@ -17,6 +17,7 @@ document.documentElement.lang = 'es';
 /* ───────────── Progreso: en la cuenta (versión de Claude) o en este dispositivo ───────────── */
 const P = {
   d: N.normaliza(ls.get('progreso', null), D, I, J), ref: null, escribiendo: false, otraVez: false, t: null, enCuenta: false, enNube: false, pendiente: false,
+  de: null,   // la cuenta de la que es el progreso de esta pestaña (otra pestaña puede entrar con otra cuenta)
   async iniciar() {
     if (conCuentas) { if (C.sesion()) await this.cargaNube(); else muestraAcceso(); return; }
     try {
@@ -51,21 +52,25 @@ const P = {
         if (guardado && (guardado.actualizado || 0) > (this.d.actualizado || 0)) { this.d = N.normaliza(guardado, D, I, J); ls.set('progreso-pendiente-' + s.user.id, null); this.subirYa = true; }
         else if (guardado) ls.set('progreso-pendiente-' + s.user.id, null);
       } else if (!dueno && pasarLocal) this.d = local;
-      else if (!mio) { this.d = N.NUEVO(); this.d.bienvenida = true; }
-      this.enNube = true; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
+      else if (!mio) { this.d = N.NUEVO(); }
+      this.enNube = true; this.de = s.user.id; ls.set('progreso-de', s.user.id); ls.set('progreso', this.d);
+      VF.revisa();   // ¿hay panel de la ficha? ¿aprendiz o instructor?
       if (!r || this.d === local || this.subirYa) { this.subirYa = false; await this.guardar(); }
     } catch (e) {
       if (e && e.codigo === 'sin_sesion') { await saleCuenta(true); return; }
-      this.enNube = true; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); this.d.bienvenida = true; }
+      this.enNube = true; this.de = s.user.id; this.pendiente = true; if (!mio) { this.d = N.NUEVO(); }
       ls.set('progreso-de', s.user.id); aviso('Sin conexión: tu progreso se guarda aquí y se sube cuando vuelva internet.', 5000);
     }
     reto = null; repintar(); pintaPie();
   },
+  /* ¿La sesión abierta es la dueña del progreso de esta pestaña? Si otra pestaña entró con otra cuenta, no se sube nada */
+  esMio() { const s = C.sesion(); return !!s && !!this.de && s.user.id === this.de; },
   async guardar() {
     if (this.enNube) {
+      if (!this.esMio()) { if (!C.sesion()) { await saleCuenta(true); } return; }
       if (this.escribiendo) { this.otraVez = true; return; }
       this.escribiendo = true;
-      try { await C.guardaProgreso(JSON.parse(JSON.stringify(this.d))); this.pendiente = false; }
+      try { await C.guardaProgreso(JSON.parse(JSON.stringify(this.d))); this.pendiente = false; VF.publica(); }
       catch (e) { this.pendiente = true; if (e && e.codigo === 'sin_sesion') { this.escribiendo = false; await saleCuenta(true); return; } }
       finally { this.escribiendo = false; if (this.otraVez) { this.otraVez = false; this.guardar(); } }
       return;
@@ -84,13 +89,23 @@ const P = {
 window.addEventListener('storage', e => {
   if (e.key !== 'dojo-progreso' || !e.newValue) return;
   /* Con cuentas: solo si ese progreso es de la cuenta de esta pestaña (otra pestaña pudo entrar con otra cuenta) */
-  if (conCuentas) { const s = C.sesion(), de = ls.get('progreso-de', null); if (!s || de !== s.user.id) return; }
+  if (conCuentas) { const s = C.sesion(), de = ls.get('progreso-de', null); if (!s || de !== s.user.id || (P.de && P.de !== s.user.id)) return; }
   try {
     const otro = JSON.parse(e.newValue);
     if (!otro || !((otro.actualizado || 0) > (P.d.actualizado || 0))) return;
     P.d = N.normaliza(otro, D, I, J); clearTimeout(P.t); P.t = null;
     if (vista !== 'examen') { reto = null; repintar(); }
   } catch (x) { /* valor ilegible: se ignora */ }
+});
+/* Otra pestaña cerró la sesión o entró con otra cuenta: esta pestaña tiene el progreso de la cuenta anterior.
+   Lo no subido se guarda aparte para esa cuenta (se sube cuando vuelva a entrar) y la pestaña se recarga con la
+   sesión nueva, para no publicar nunca el progreso de una cuenta con la sesión de otra. */
+window.addEventListener('storage', e => {
+  if (!conCuentas || e.key !== 'dojo-sesion' || !P.de) return;
+  const s = C.sesion(); if (s && s.user.id === P.de) return;   // la misma cuenta (p. ej. renovó la sesión)
+  if (P.t || P.pendiente || P.escribiendo) ls.set('progreso-pendiente-' + P.de, P.d);
+  clearTimeout(P.t); P.t = null; P.de = null; P.enNube = false; VF.olvida();
+  location.reload();
 });
 /* Al volver internet, se sube lo que quedó pendiente */
 window.addEventListener('online', () => { if (P.pendiente) P.guardar(); });
@@ -140,8 +155,8 @@ function muestraAcceso(modo = 'entrar', mensaje = '') {
       campo('acceso-clave2', 'Repite la contraseña', { type: 'password', autocomplete: 'new-password', minlength: '8' }),
       h('label', { class: 'acepta-datos', for: 'acceso-acepta' }, acepta, h('span', null, 'Acepto el tratamiento de mis datos personales según el aviso de abajo.')),
       h('details', { class: 'desplegable aviso-datos' }, h('summary', null, 'Aviso de tratamiento de datos'),
-        h('p', null, 'El Dojo de código guarda tu nombre, tu correo, tu número de ficha del SENA y tu progreso en la app (puntos, rango, ejercicios) en una base de datos de Supabase. Se usan solo para que entres con tu cuenta y no pierdas tu avance desde ningún aparato. Tu contraseña la guarda Supabase cifrada: nadie puede leerla, ni siquiera quien administra el Dojo.'),
-        h('p', null, 'Tus datos no se venden ni se comparten con nadie, y nadie más que tú puede ver tu progreso. Puedes conocerlos, corregirlos o borrarlos cuando quieras: en Plan → «Tu cuenta» está el botón para borrar tu cuenta y todos tus datos (Ley 1581 de 2012 de protección de datos personales).')),
+        h('p', null, 'El Dojo de código guarda tu nombre, tu correo, tu número de ficha del SENA y tu progreso en la app (puntos, niveles, ejercicios) en una base de datos de Supabase. Se usan para que entres con tu cuenta, no pierdas tu avance desde ningún aparato y el instructor de tu ficha pueda acompañarte. Tu contraseña la guarda Supabase cifrada: nadie puede leerla, ni siquiera quien administra el Dojo.'),
+        h('p', null, 'El instructor de tu ficha y tus compañeros pueden ver tu perfil y tu avance. Tu correo es privado. Tus datos no se venden ni se comparten fuera del Dojo. Puedes conocerlos, corregirlos o borrarlos cuando quieras: en Plan → «Tu cuenta» está el botón para borrar tu cuenta y todos tus datos (Ley 1581 de 2012 de protección de datos personales).')),
       error, b);
   }
   capa = h('div', { id: 'acceso', class: 'capa-acceso', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'acceso-t' },
@@ -183,7 +198,7 @@ async function saleCuenta(caducada) {
   /* Si la subida falló (sin conexión), lo no subido se guarda aparte para esa cuenta y se sube cuando vuelva a entrar */
   { const s = C.sesion(); if (s && P.pendiente) ls.set('progreso-pendiente-' + s.user.id, P.d); }
   await C.sale();
-  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.pendiente = false; VPF.olvidaCuenta();
+  ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.de = null; P.pendiente = false; VPF.olvidaCuenta(); VF.olvida();
   P.d = N.NUEVO(); reto = null; repintar(); pintaPie();
   muestraAcceso('entrar', caducada ? 'Tu sesión caducó: vuelve a entrar.' : '');
 }
@@ -328,7 +343,7 @@ const NOMBRE_VISTA = Object.fromEntries(VISTAS.map(x => [x.id, x.n]));
 let vista = 'hoy';
 /* Lo que hay que hacer al entrar en una sección desde el menú (empezar por su portada) */
 function alEntrar(v, e) {
-  if (v === 'lab') lab.modo = 'editar'; if (v === 'ruta') temaAbierto = null; if (v === 'ingles') VI.inicio(); if (v === 'habla') VH.inicio(); if (v === 'estudio') VS.inicio();
+  if (v === 'lab') lab.modo = 'editar'; if (v === 'ruta') temaAbierto = null; if (v === 'retos') practicaFoco = null; if (v === 'ingles') VI.inicio(); if (v === 'habla') VH.inicio(); if (v === 'estudio') VS.inicio();
   cierraMas();
   if (location.hash === '#' + v) { e.preventDefault(); mostrar(v, true); }
 }
@@ -392,14 +407,15 @@ function abreMas() {
 function cierraMas() { const d = $('#hoja-mas'); if (d && d.open) d.close(); }
 function ir(v) { if (location.hash !== '#' + v) location.hash = v; else mostrar(v); }
 function mostrar(v, forzar) {
-  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil') v = 'hoy';
+  if (!VISTAS.some(x => x.id === v) && v !== 'examen' && v !== 'perfil' && v !== 'entrega' && v !== 'insignia' && v !== 'ficha') v = 'hoy';
   if (vista === 'examen' && v !== 'examen') VE.salir();   // salir a mitad del examen es abandonarlo
   const cambia = v !== vista || forzar;
+  if (v === 'ficha' && cambia) VF.entra();   // al entrar, la lista se pide de nuevo
   if (vista === 'lab' && v !== 'lab') { pantallaCompleta(false); detenerEjecucion(); VP.salir(); const l = $('#v-lab'); if (l) { l.textContent = ''; l.classList.remove('ancho'); } }   // no dejar programas vivos al salir del laboratorio
   if (vista === 'ingles' && v !== 'ingles') { Voz.callar(); Voz.parar(); }
   const primera = !mostrar.hecho; mostrar.hecho = true;
   vista = v; pintaMenus();
-  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : 'Examen de ascenso');
+  const nombre = NOMBRE_VISTA[v] || (v === 'perfil' ? 'Tu perfil' : v === 'entrega' ? 'Entrega del nivel' : v === 'insignia' ? 'Insignia' : v === 'ficha' ? VF.titulo() : 'Examen de ascenso');
   document.title = nombre + ' · Dojo de código';
   const sc = $('#seccion-cabecera'); if (sc) sc.textContent = v === 'hoy' ? 'Dojo de código' : nombre;   // en el móvil, la cabecera dice dónde estás
   document.querySelectorAll('[data-vista]').forEach(s => { s.hidden = s.dataset.vista !== v; });
@@ -426,7 +442,8 @@ const CLAVE = {
   habla: () => VH.estado.modo + ':' + (VH.estado.abierto || ''),
   lab: () => lab.modo + ':' + (lab.ejercicio || ''),
   estudio: () => { const s = VS.estado; return [s.modo, s.lang, s.cap, s.personal, s.guiado, s.webEj, VA && VA.estado.item ? VA.estado.item.id : ''].join(':'); },
-  examen: () => VE.estado.fase || ''
+  examen: () => (VE.estado.nivel ? VE.estado.nivel.id + ':' : '') + (VE.estado.fase || ''),
+  ficha: () => VF.llave(VF.toma())
 };
 /* Las secciones con historial propio: al abrir algo dentro queda un paso en el historial, y el botón atrás del
    móvil o del navegador vuelve a la pantalla anterior de la sección en vez de salir de ella (Estudio lleva el suyo
@@ -436,6 +453,7 @@ const CLAVE = {
    · Desde una pantalla de paso, ir a otra sitio sustituye esa entrada en vez de apilar encima.
    «pon» solo restaura pantallas que se pueden reconstruir; las de paso vuelven a la portada de la sección. */
 const FOTO = {
+  ficha: { toma: () => VF.toma(), llave: f => VF.llave(f), pon: f => VF.pon(f) },
   ruta: { toma: () => ({ tema: temaAbierto }), llave: f => f.tema || '', pon: f => { temaAbierto = (f && f.tema) || null; } },
   ingles: { toma: () => ({ modo: VI.estado.modo, abierta: VI.estado.abierta }),
     llave: f => f.modo === 'unidad' && f.abierta ? 'u:' + f.abierta : f.modo === 'inicio' ? '' : '~' + f.modo,
@@ -628,20 +646,371 @@ function accionPaso(p) {
   else if (p.accion === 'tema') abrirTema(temaActual().id);
   else abrirLab({});
 }
+/* ───────────── Tus lenguajes: los que te asignó tu instructor (Nucleo.niveles) ───────────── */
+const NV = N.niveles;
+const CATALOGO_RUTAS = NV.catalogo();
+const DESC_RUTA = {
+  python: 'Datos, automatizar tareas e inteligencia artificial.', cpp: 'Rápido y exigente: videojuegos, sistemas y competencias.',
+  js: 'Lo que hace interactiva una página web.', php: 'Lo que responde desde el servidor web.',
+  pseint: 'Pseudocódigo en español para pensar el algoritmo.', html: 'La estructura de una página web.', css: 'Cómo se ve una página web.'
+};
+/* Los retos: PSeInt, Python y C++ con todos sus formatos; JavaScript y PHP con retos de salida para su nivel.
+   «mezcla» son los lenguajes elegidos que tienen retos. Un solo lenguaje de los tres de siempre se fija; con
+   JavaScript o PHP elegidos queda la mezcla (el ajuste guardado solo admite los tres de siempre). */
+const RETOS_WEB = ['js', 'php'];
+let practicaFoco = null;
+/* Mientras se ejecuta un programa escrito en JavaScript o PHP para corregirlo */
+let comprobandoEscrito = false;
+const PISTA_HOJA = { cpp: ' En C++ basta con lo de dentro de main.', js: ' Para leer un dato, usa prompt().', php: ' Para leer un dato, usa readline(). Puedes empezar sin <?php.' };
+function aplicaSeleccion(sel) {
+  const motores = [...sel.lenguajes, ...sel.herramientas].map(id => CATALOGO_RUTAS.find(x => x.id === id).motor);
+  const retos = LANGS.filter(l => motores.includes(l)), web = RETOS_WEB.filter(l => motores.includes(l));
+  P.d.ajustes.lang = retos.length === 1 && !web.length ? retos[0] : 'mezcla'; reto = null; practicaFoco = null;
+  const labLang = retos.find(l => l !== 'ps') || retos[0] || (motores.includes('html') ? 'html' : null);
+  if (labLang && labLang !== lab.lang && vista !== 'lab') { lab.lang = labLang; ls.set('lab-lang', labLang); }
+}
+/* ── Niveles por lenguaje: cada práctica corregida cuenta para el nivel del lenguaje elegido que la corre ── */
+const rutaDeMotor = motor => ((P.d.niveles || {}).lenguajes || []).find(id => (CATALOGO_RUTAS.find(x => x.id === id) || {}).motor === motor) || null;
+const nombreRuta = id => (CATALOGO_RUTAS.find(x => x.id === id) || { nombre: id }).nombre;
+const avisaNivel = (id, puntos) => { if (puntos > 0) aviso(`+${puntos} puntos para tu nivel de ${nombreRuta(id)}.`, 4500); };
+/* muestra: { tipo: 'reto', id, lang, semilla, formato, ok } o { tipo: 'escribe', id, lang, codigo } (el núcleo lo vuelve a corregir) */
+function practicaNivel(tema, muestra) {
+  const id = rutaDeMotor(muestra && muestra.lang); if (!id || !tema) return null;
+  const d = P.d;
+  let r = null; try { r = NV.registraPractica(d, id, tema, muestra); } catch (e) { r = null; }
+  /* Con JavaScript y PHP, lo escrito se corrige ejecutándolo (asíncrono): se guarda después de acreditar, y solo si
+     el progreso de la pantalla sigue siendo el mismo (no cambió la cuenta ni llegó otro de otra pestaña) */
+  if (r && typeof r.then === 'function') {
+    r.then(x => { if (x === null || x === undefined || P.d !== d) return; P.cambio(); avisaNivel(id, x); if (vista === 'perfil') PINTA.perfil(); }, () => {});
+    return null;
+  }
+  if (r !== null) { P.cambio(); avisaNivel(id, r); }
+  return r;
+}
+/* ── La entrega de cada nivel (N.niveles.consigna y .entrega): un proyecto por pasos, escrito en el editor ──
+   Cada paso se comprueba con sus pruebas; el código se guarda como borrador y sigue al paso siguiente, porque
+   cada paso amplía el programa anterior. Con JavaScript y PHP la corrección es asíncrona. */
+const entrega = { id: ls.get('entrega-ruta', null), res: null, comprobando: false };
+function abrirEntrega(id) { entrega.id = id; entrega.res = null; entrega.comprobando = false; ls.set('entrega-ruta', id); ir('entrega'); }
+/* El borrador es de quien lo escribe: en un aparato compartido, otra cuenta no recibe el programa de la anterior.
+   Un paso con su propio programa inicial (las reparaciones de los niveles avanzados) tiene su borrador aparte. */
+const duenoEntrega = () => { const s = conCuentas && C.sesion(); return s ? s.user.id : 'local'; };
+const claveEntrega = (id, c, act) => `entrega-${duenoEntrega()}-${id}-${c.id}` + (act && act.inicio ? `-${act.id}` : '');
+function pruebasEntrega(resultados) {
+  const rs = Array.isArray(resultados) ? resultados : [];
+  if (rs.length && rs.every(x => x && Array.isArray(x.entradas))) return listaPruebas(rs);
+  return h('ul', { class: 'pruebas' }, ...rs.map((x, k) => h('li', { class: 'prueba ' + (x && x.ok ? 'si' : 'no') }, (x && x.ok ? '✓ ' : '✗ ') + `Prueba ${k + 1}`)));
+}
+function compruebaEntrega(codigo) {
+  const id = entrega.id, d = P.d, e = NV.estado(d, id); if (!e || !e.requisitos || entrega.comprobando) return;
+  if (!codigo.trim()) { aviso('Escribe tu programa primero.'); return; }
+  const paso = e.requisitos.entrega.pasos, c = NV.consigna(d, id);
+  const fin = r => {
+    entrega.comprobando = false;
+    if (P.d !== d || entrega.id !== id) return;   // cambió la cuenta o la entrega mientras se corregía
+    if (!r) { aviso('Ese paso ya no es el siguiente. Recargo la entrega.'); entrega.res = null; if (vista === 'entrega') PINTA.entrega(); return; }
+    entrega.res = { ok: r.ok, resultados: r.resultados, paso };
+    if (r.ok) {
+      P.cambio(); avisaNivel(id, r.puntos || 0);
+      const hechos = NV.estado(d, id).requisitos ? NV.estado(d, id).requisitos.entrega.pasos : paso + 1;
+      aviso(c && hechos >= c.pasos.length ? `Entrega completa: «${c.titulo}».` : `Paso ${paso + 1} aprobado. Sigue con el ${paso + 2}.`, 4000);
+    }
+    if (vista === 'entrega') PINTA.entrega();
+  };
+  let r = null; try { r = NV.entrega(d, id, paso, codigo); } catch (err) { r = null; }
+  if (r && typeof r.then === 'function') {
+    entrega.comprobando = true; PINTA.entrega();
+    r.then(fin, () => { entrega.comprobando = false; aviso('No se pudo ejecutar tu programa. Revisa la conexión y vuelve a intentarlo.', 5000); if (vista === 'entrega') PINTA.entrega(); });
+    return;
+  }
+  fin(r);
+}
+PINTA.entrega = () => {
+  const el = $('#v-entrega'); el.textContent = '';
+  const id = entrega.id, cat = CATALOGO_RUTAS.find(x => x.id === id), e = cat && NV.estado(P.d, id);
+  const volver = h('button', { type: 'button', class: 'btn plano chico', onclick: () => ir('perfil') }, '← Tu perfil');
+  if (!e || !e.requisitos) {
+    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Entrega del nivel'),
+      h('p', { class: 'tenue' }, cat && e ? `No hay ninguna entrega pendiente en ${cat.nombre}.` : 'Elige la entrega desde tu perfil, en «Tus niveles por lenguaje».')));
+    return;
+  }
+  const c = NV.consigna(P.d, id), total = c ? c.pasos.length : 0, hechos = Math.min(e.requisitos.entrega.pasos, total);
+  const act = (c.actividades || [])[hechos] || null, propio = !!(act && act.inicio);
+  const lang = cat.motor, k = claveEntrega(id, c, act);
+  const pasos = h('ol', { class: 'pasos-entrega' }, ...c.pasos.map((t, i) => h('li', { class: i < hechos ? 'hecho' : i === hechos ? 'actual' : '', 'aria-current': i === hechos ? 'step' : null },
+    h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, i < hechos ? '✓' : String(i + 1)),
+    h('span', null, h('b', null, `Paso ${i + 1}`), h('span', { class: 'sr-only' }, i < hechos ? ' (aprobado)' : i === hechos ? ' (el que toca)' : ' (después)'), ': ', t))));
+  const cab = h('div', { class: 'pila' }, volver,
+    h('h1', { class: 'fila' }, U.marcaLang(lang), `Entrega del nivel ${e.siguiente.nivel} de ${cat.nombre}`),
+    h('p', null, h('b', null, c.titulo), `. Un proyecto en ${total} pasos: cada paso amplía el programa del anterior y se comprueba con varios datos.`));
+  const col = h('div', { class: 'columna' }, cab, h('section', { class: 'tarjeta', 'aria-labelledby': 't-pasos-entrega' }, h('h2', { id: 't-pasos-entrega' }, `Pasos: ${hechos} de ${total}`), pasos));
+  if (hechos >= total) {
+    col.append(h('div', { class: 'respuesta si', role: 'status' }, h('h3', null, 'Entrega completa'),
+      h('p', null, `Aprobaste los ${total} pasos de «${c.titulo}». Cuenta para el nivel ${e.siguiente.nivel} de ${cat.nombre}.`),
+      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('perfil') }, 'Ver lo que falta en tu perfil'))));
+    el.append(col); return;
+  }
+  const res = entrega.res && entrega.res.paso === hechos - (entrega.res.ok ? 1 : 0) ? entrega.res : null;
+  let codigo = ls.get(k, null); if (codigo === null) codigo = propio ? act.inicio : '';
+  const hoja = U.hojaPapel({ id: 'hoja-entrega', etiqueta: `Tu programa en ${cat.nombre}, paso ${hechos + 1}`, valor: codigo, lang, filas: 14, bloqueada: entrega.comprobando,
+    alCambiar: v => { codigo = v; ls.set(k, v); }, alComprobar: () => compruebaEntrega(codigo) });
+  col.append(h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-paso-entrega' },
+    h('h2', { id: 't-paso-entrega' }, `Paso ${hechos + 1} de ${total}`), h('p', { class: 'enunciado' }, c.pasos[hechos]),
+    h('p', { class: 'tenue', style: 'font-size:13px' }, (propio ? 'Este paso trae su propio programa: ya está en el editor para que lo repares o lo completes. ' : hechos ? 'Parte de tu programa del paso anterior: ya está en el editor. ' : '') + 'Se guarda solo mientras escribes.' + (PISTA_HOJA[lang] || '')),
+    hoja,
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'comprobar-entrega', disabled: entrega.comprobando || null, 'aria-busy': entrega.comprobando ? 'true' : null, onclick: () => compruebaEntrega(codigo) },
+      entrega.comprobando ? 'Comprobando…' : `Comprobar el paso ${hechos + 1}`), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
+  if (res) col.append(h('div', { class: 'respuesta ' + (res.ok ? 'si' : 'no'), role: 'status', id: 'resultado-entrega' },
+    h('h3', null, res.ok ? `Paso ${res.paso + 1} aprobado` : `El paso ${res.paso + 1} todavía no funciona`), pruebasEntrega(res.resultados)));
+  el.append(col);
+};
+/* ── Las insignias de las herramientas (N.niveles.acreditaInsignia): HTML, CSS y PSeInt ──
+   HTML: una página con sus regiones y un formulario accesible. CSS: una composición que a 360 px tiene una columna
+   y a 1024 px dos, sin salirse por la derecha; se mide en un marco aislado y sin scripts, así que la página no puede
+   dar sus propias medidas. PSeInt: cinco programas. El código es de cada cuenta, como el borrador de la entrega. */
+const NOMBRE_INSIGNIA = { html: 'HTML', css: 'CSS', pseint: 'PSeInt' };
+const ENTREGA_INSIGNIA = { html: 'pagina-html', css: 'composicion-css', pseint: 'programas-pseint' };
+const PARTES_PSEINT = { entradas: 'Datos de entrada', decisiones: 'Decisiones', bucles: 'Bucles', funciones: 'Funciones', arreglos: 'Arreglos' };
+const INICIO_INSIGNIA = {
+  html: '<!doctype html>\n<html lang="es">\n<head>\n  <meta charset="utf-8">\n  <title>Mi página</title>\n</head>\n<body>\n\n</body>\n</html>\n',
+  css: '<!doctype html>\n<html lang="es">\n<head>\n  <meta charset="utf-8">\n  <title>Mis tarjetas</title>\n  <style>\n    main { }\n  </style>\n</head>\n<body>\n  <main>\n    <article><h2>Uno</h2><p>La primera tarjeta.</p></article>\n    <article><h2>Dos</h2><p>La segunda tarjeta.</p></article>\n  </main>\n</body>\n</html>\n',
+  pseint: 'Algoritmo MiPrograma\n    \nFinAlgoritmo\n'
+};
+const insignia = { id: ls.get('insignia-id', null), parte: 0, res: null, resParte: null, comprobando: false, ancho: 360 };
+function abrirInsignia(id) { Object.assign(insignia, { id, parte: 0, res: null, resParte: null, comprobando: false }); ls.set('insignia-id', id); ir('insignia'); }
+const claveInsignia = (id, parte) => `insignia-${duenoEntrega()}-${id}` + (parte ? '-' + parte : '');
+const codigoInsignia = (id, parte) => { const v = ls.get(claveInsignia(id, parte), null); return typeof v === 'string' ? v : INICIO_INSIGNIA[id]; };
+/* Monta la página en un marco del ancho pedido, sin scripts (sandbox sin allow-scripts), y la mide: cuántas columnas
+   forman los hijos de <main> (cuántas posiciones distintas tienen a la izquierda) y si algo se sale por la derecha.
+   Lo que queda dentro de una caja con su propio desplazamiento (overflow) no cuenta: no saca la página de la pantalla. */
+/* La página sin sus scripts ni sus atributos on…: en el marco aislado no se ejecutarían, y así el navegador no avisa */
+function sinScripts(html) {
+  const doc = new DOMParser().parseFromString(String(html), 'text/html');
+  doc.querySelectorAll('script').forEach(x => x.remove());
+  doc.querySelectorAll('*').forEach(x => { for (const a of [...x.attributes]) if (/^on/i.test(a.name)) x.removeAttribute(a.name); });
+  return (doc.doctype ? '<!doctype html>' : '') + doc.documentElement.outerHTML;
+}
+function midePagina(html, ancho) {
+  return new Promise(resuelve => {
+    const f = h('iframe', { sandbox: 'allow-same-origin', title: `Medición de la página a ${ancho} px`, 'aria-hidden': 'true', tabindex: '-1',
+      style: `position:fixed;left:-20000px;top:0;width:${ancho}px;height:800px;border:0;visibility:hidden;pointer-events:none` });
+    let hecho = false, t = 0;
+    const fin = r => { if (hecho) return; hecho = true; clearTimeout(t); f.remove(); resuelve(r); };
+    t = setTimeout(() => fin(null), 8000);
+    f.addEventListener('load', () => {
+      try {
+        const doc = f.contentDocument, win = f.contentWindow, raizDoc = doc.documentElement, vw = raizDoc.clientWidth;
+        const caja = el => el.getBoundingClientRect(), visible = el => { const r = caja(el); return r.width > 0 && r.height > 0; };
+        const main = doc.querySelector('main'), hijos = main ? [...main.children].filter(visible) : [];
+        const columnas = hijos.length >= 2 ? new Set(hijos.map(x => Math.round(caja(x).left))).size : hijos.length;
+        const recortado = el => { for (let x = el.parentElement; x && x !== doc.body && x !== raizDoc; x = x.parentElement) if (win.getComputedStyle(x).overflowX !== 'visible') return true; return false; };
+        const sale = doc.body ? [...doc.body.querySelectorAll('*')].slice(0, 3000).some(el => { const r = caja(el); return r.width > 0 && r.right > vw + 1 && !recortado(el); }) : false;
+        fin({ columnas, hijos: hijos.length, desborda: raizDoc.scrollWidth > vw + 1 || sale });
+      } catch (e) { fin(null); }
+    });
+    f.srcdoc = sinScripts(html); document.body.append(f);
+  });
+}
+const herramientaElegida = id => !!NOMBRE_INSIGNIA[id] && ((P.d.niveles || {}).herramientas || []).includes(id);
+const insigniaConseguida = id => !!((P.d.niveles || {}).insignias || {})[id];
+function correPseint(regla) {
+  const c = NV.consignaPseint(regla), t = c && W.porId[c.id]; if (!t) return null;
+  try { return W.corrige(codigoInsignia('pseint', regla), 'ps', t.pruebas, D); } catch (e) { return null; }
+}
+async function compruebaInsignia() {
+  const id = insignia.id, d = P.d; if (insignia.comprobando || !herramientaElegida(id) || insigniaConseguida(id)) return;
+  insignia.comprobando = true; insignia.res = null; insignia.resParte = null; PINTA.insignia();
+  let res = null, ok = false;
+  try {
+    if (id === 'html') {
+      const codigo = codigoInsignia('html'), CW = window.ComprobarWeb;
+      const partes = await Promise.all(['html-regiones', 'html-correo'].map(x => CW.ejercicio(window.Web.ejercicios.find(e => e.id === x), codigo)));
+      res = { checks: partes.flatMap(r => r.resultados) };
+      if (partes.every(r => r.ok)) ok = await NV.acreditaInsignia(d, 'html', ENTREGA_INSIGNIA.html, () => codigo);
+    } else if (id === 'css') {
+      const codigo = codigoInsignia('css'), e = await midePagina(codigo, 360), a = await midePagina(codigo, 1024);
+      const cols = m => !m ? 'No se pudo medir la página.' : m.hijos < 2 ? `Dentro de <main> hay ${m.hijos === 1 ? 'una tarjeta' : 'ninguna tarjeta'}: pon al menos dos.` : (m.columnas === 1 ? 'Se ve una columna.' : `Se ven ${m.columnas} columnas.`);
+      res = { checks: [
+        { ok: !!e && e.hijos >= 2 && e.columnas === 1, que: 'En un celular (360 px), las tarjetas van en una columna', detalle: cols(e) },
+        { ok: !!e && e.desborda === false, que: 'En un celular (360 px), nada se sale por la derecha', detalle: e ? 'Algo es más ancho que la pantalla.' : 'No se pudo medir la página.' },
+        { ok: !!a && a.hijos >= 2 && a.columnas === 2, que: 'En un computador (1024 px), las tarjetas van en dos columnas', detalle: cols(a) },
+        { ok: !!a && a.desborda === false, que: 'En un computador (1024 px), nada se sale por la derecha', detalle: a ? 'Algo es más ancho que la pantalla.' : 'No se pudo medir la página.' }] };
+      if (res.checks.every(x => x.ok)) ok = await NV.acreditaInsignia(d, 'css', ENTREGA_INSIGNIA.css, (regla, entrega, ancho) => midePagina(codigo, ancho));
+    } else {
+      const reglas = NV.reglasInsignias().pseint;
+      res = { checks: reglas.map(r => { const x = correPseint(r); return { ok: !!(x && x.ok), que: `${PARTES_PSEINT[r] || r}: ${NV.consignaPseint(r).enunciado}`, detalle: x && x.vacio ? 'Todavía no lo has escrito.' : 'Todavía no pasa sus pruebas.' }; }) };
+      if (res.checks.every(x => x.ok)) ok = await NV.acreditaInsignia(d, 'pseint', ENTREGA_INSIGNIA.pseint, regla => codigoInsignia('pseint', regla));
+    }
+  } catch (err) { res = null; }
+  insignia.comprobando = false;
+  if (P.d !== d || insignia.id !== id) return;   // cambió la cuenta o la insignia mientras se comprobaba
+  insignia.res = res || { checks: [], error: true };
+  if (ok) { P.cambio(); aviso(`¡Conseguiste la insignia de ${NOMBRE_INSIGNIA[id]}!`, 5000); }
+  if (vista === 'insignia') PINTA.insignia();
+}
+function vistaPreviaInsignia(id, codigo) {
+  const marco = h('iframe', { class: 'vista-ejemplo vista-insignia', id: 'vista-insignia', title: 'Así se ve tu página', sandbox: '', referrerpolicy: 'no-referrer' });
+  const pon = v => { marco.srcdoc = sinScripts(v); };
+  if (id === 'css') marco.style.width = insignia.ancho + 'px';
+  pon(codigo);
+  const anchos = id === 'css' ? h('div', { class: 'fila', role: 'group', 'aria-label': 'Ancho de la vista previa' }, ...[[360, 'Celular (360 px)'], [1024, 'Computador (1024 px)']].map(([w, t]) =>
+    h('button', { type: 'button', class: 'btn chico' + (insignia.ancho === w ? ' primario' : ''), 'aria-pressed': String(insignia.ancho === w), onclick: ev => {
+      insignia.ancho = w; marco.style.width = w + 'px';
+      ev.currentTarget.parentNode.querySelectorAll('button').forEach(b => { const si = b === ev.currentTarget; b.setAttribute('aria-pressed', String(si)); b.classList.toggle('primario', si); });
+    } }, t))) : null;
+  return { el: h('div', { class: 'pila' }, h('span', { class: 'etiqueta' }, 'Así se ve'), anchos, h('div', { class: 'marco-insignia', tabindex: '0', role: 'region', 'aria-label': 'Vista previa de tu página (se desplaza a los lados)' }, marco)), pon };
+}
+function checksInsignia(res) {
+  if (res.error) return h('p', null, 'No se pudo comprobar. Vuelve a intentarlo.');
+  if (res.checks.every(x => x.ok)) return h('p', null, 'Todo lo de la lista se cumple, pero la insignia no se pudo guardar. Vuelve a comprobarla.');
+  return h('ul', { class: 'checks' }, ...res.checks.map(x => h('li', { class: x.ok ? 'si' : '' }, (x.ok ? '✓ ' : '○ ') + x.que, !x.ok && x.detalle ? h('small', { class: 'tenue', style: 'display:block' }, x.detalle) : null)));
+}
+PINTA.insignia = () => {
+  const el = $('#v-insignia'); el.textContent = '';
+  const id = insignia.id, nombre = NOMBRE_INSIGNIA[id], cat = CATALOGO_RUTAS.find(x => x.id === id);
+  const volver = h('button', { type: 'button', class: 'btn plano chico', onclick: () => ir('perfil') }, '← Tu perfil');
+  if (!nombre || !cat || !herramientaElegida(id)) {
+    el.append(h('div', { class: 'columna' }, volver, h('h1', null, 'Insignias'),
+      h('p', { class: 'tenue' }, nombre ? `${nombre} no está entre tus herramientas. Elígela en «Ajustes y cuenta» para conseguir su insignia.` : 'Elige la insignia desde tu perfil, en «Tus herramientas».')));
+    return;
+  }
+  const col = h('div', { class: 'columna' }, h('div', { class: 'pila' }, volver, h('h1', { class: 'fila' }, U.marcaLang(cat.motor), `Insignia de ${nombre}`),
+    h('p', null, {
+      html: 'Escribe una sola página que tenga sus regiones (una cabecera con un menú de enlaces, el contenido principal con un único título h1 y un pie) y un formulario con un campo de correo accesible.',
+      css: 'Escribe una página con al menos dos tarjetas dentro de <main>. Con CSS, en un celular (360 px de ancho) deben ir una debajo de otra, en una columna; en un computador (1024 px), en dos columnas. En ningún ancho puede salirse nada por la derecha.',
+      pseint: 'Escribe cinco programas en PSeInt, uno por cada parte. Cada uno se comprueba con varios datos distintos.'
+    }[id])));
+  if (insigniaConseguida(id)) {
+    col.append(h('div', { class: 'respuesta si', role: 'status' }, h('h2', null, `Insignia de ${nombre} conseguida`),
+      h('p', null, 'Queda en tu perfil. Las herramientas no suben tus niveles: demuestran lo que sabes hacer.'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => ir('perfil') }, 'Volver a tu perfil'))));
+    el.append(col); return;
+  }
+  const ocupado = insignia.comprobando;
+  const boton = h('button', { class: 'btn primario', id: 'comprobar-insignia', disabled: ocupado || null, 'aria-busy': ocupado ? 'true' : null, onclick: () => compruebaInsignia() },
+    ocupado ? 'Comprobando…' : 'Comprobar y pedir la insignia');
+  if (id === 'pseint') {
+    const reglas = NV.reglasInsignias().pseint, i = Math.min(insignia.parte, reglas.length - 1), regla = reglas[i], c = NV.consignaPseint(regla);
+    const estados = reglas.map(r => { const x = correPseint(r); return !!(x && x.ok); });
+    const partes = h('ol', { class: 'pasos-entrega' }, ...reglas.map((r, k) => h('li', { class: estados[k] ? 'hecho' : k === i ? 'actual' : '', 'aria-current': k === i ? 'step' : null },
+      h('span', { class: 'marca-requisito', 'aria-hidden': 'true' }, estados[k] ? '✓' : String(k + 1)),
+      h('button', { type: 'button', class: 'btn chico plano', onclick: () => { insignia.parte = k; insignia.resParte = null; PINTA.insignia(); } },
+        `${PARTES_PSEINT[r] || r}${estados[k] ? ' (funciona)' : ''}`))));
+    let codigo = codigoInsignia('pseint', regla);
+    const comprobarParte = () => {
+      ls.set(claveInsignia('pseint', regla), codigo);
+      const x = correPseint(regla); insignia.resParte = { parte: i, ok: !!(x && x.ok), vacio: !!(x && x.vacio), resultados: x ? x.resultados : [] }; PINTA.insignia();
+    };
+    const hoja = U.hojaPapel({ id: 'hoja-insignia', etiqueta: `Tu programa en PSeInt: ${PARTES_PSEINT[regla]}`, valor: codigo, lang: 'ps', filas: 12, bloqueada: ocupado,
+      alCambiar: v => { codigo = v; ls.set(claveInsignia('pseint', regla), v); }, alComprobar: comprobarParte });
+    const rp = insignia.resParte && insignia.resParte.parte === i ? insignia.resParte : null;
+    col.append(h('section', { class: 'tarjeta', 'aria-labelledby': 't-partes-insignia' }, h('h2', { id: 't-partes-insignia' }, `Programas que funcionan: ${estados.filter(Boolean).length} de ${reglas.length}`), partes),
+      h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-parte-insignia' },
+        h('h2', { id: 't-parte-insignia' }, `${i + 1}. ${PARTES_PSEINT[regla]}`), h('p', { class: 'enunciado' }, c.enunciado),
+        h('p', { class: 'tenue', style: 'font-size:13px' }, 'Se guarda solo mientras escribes.'), hoja,
+        h('div', { class: 'fila' }, h('button', { class: 'btn', id: 'comprobar-parte', disabled: ocupado || null, onclick: comprobarParte }, 'Comprobar este programa'), h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba')),
+        rp ? h('div', { class: 'respuesta ' + (rp.ok ? 'si' : 'no'), role: 'status', id: 'resultado-parte' }, h('h3', null, rp.ok ? 'Este programa funciona' : rp.vacio ? 'Escribe tu programa primero' : 'Este programa todavía no funciona'),
+          rp.resultados.length ? U.listaPruebas(rp.resultados) : null) : null),
+      h('div', { class: 'fila' }, boton, h('span', { class: 'tenue', style: 'font-size:13px' }, 'Se comprueban los cinco programas.')));
+  } else {
+    let codigo = codigoInsignia(id);
+    const previa = vistaPreviaInsignia(id, codigo);
+    const hoja = U.hojaPapel({ id: 'hoja-insignia', etiqueta: `Tu página (${id === 'css' ? 'HTML con su CSS' : 'HTML'})`, valor: codigo, lang: 'html', filas: 16, bloqueada: ocupado,
+      alCambiar: v => { codigo = v; ls.set(claveInsignia(id), v); clearTimeout(vistaPreviaInsignia.t); vistaPreviaInsignia.t = setTimeout(() => previa.pon(codigo), 300); }, alComprobar: () => compruebaInsignia() });
+    col.append(h('section', { class: 'tarjeta pila', 'aria-labelledby': 't-pagina-insignia' }, h('h2', { id: 't-pagina-insignia' }, 'Tu página'),
+      h('p', { class: 'tenue', style: 'font-size:13px' }, (id === 'css' ? 'Escribe el CSS dentro de <style>. La página se mide sin scripts. ' : '') + 'Se guarda solo mientras escribes.'),
+      hoja, previa.el, h('div', { class: 'fila' }, boton, h('span', { class: 'atajos' }, 'Ctrl+Enter comprueba'))));
+  }
+  if (insignia.res) col.append(h('div', { class: 'respuesta no', role: 'status', id: 'resultado-insignia' },
+    h('h3', null, 'Todavía no está'), checksInsignia(insignia.res)));
+  el.append(col);
+};
+/* Paga lo que ya se cumplió del siguiente nivel (Inglés y Habla se acreditan así): tras guardarlos y al abrir el perfil */
+function acreditaNiveles() {
+  let total = 0;
+  for (const id of ((P.d.niveles || {}).lenguajes || [])) { let r = 0; try { r = NV.acredita(P.d, id) || 0; } catch (e) { r = 0; } if (r > 0) { total += r; avisaNivel(id, r); } }
+  if (total > 0) P.cambio();
+  return total;
+}
+/* Los lenguajes de «mezcla»: los elegidos que tienen retos; si ninguno, los tres de siempre */
+function langsMezcla() { const m = [...LANGS, ...RETOS_WEB].filter(l => asignados().includes(l)); return m.length ? m : LANGS; }
+const asignados = () => { const n = P.d.niveles || {}; return [...(n.lenguajes || []), ...(n.herramientas || [])].map(id => (CATALOGO_RUTAS.find(x => x.id === id) || {}).motor).filter(Boolean); };
+/* El selector: lenguajes y herramientas por separado; Inglés y Habla van siempre. sel = { lenguajes, herramientas } */
+function eligeRutas(sel, alCambiar) {
+  const opcion = x => {
+    const lista = x.tipo === 'lenguaje' ? sel.lenguajes : sel.herramientas;
+    const b = h('button', { type: 'button', class: 'opcion-ruta', 'aria-pressed': String(lista.includes(x.id)), onclick: () => {
+      const k = lista.indexOf(x.id); if (k >= 0) lista.splice(k, 1); else lista.push(x.id);
+      b.setAttribute('aria-pressed', String(k < 0)); if (alCambiar) alCambiar();
+    } }, U.marcaLang(x.motor, 'media'), h('span', { class: 'texto-opcion' }, h('b', null, x.nombre), h('small', null, DESC_RUTA[x.id] + (x.maximo === 1 ? ' Por ahora, nivel 1: su contenido para subir llega pronto.' : ''))));
+    return b;
+  };
+  const grupo = (titulo, ayuda, tipo) => h('fieldset', { class: 'grupo-rutas' }, h('legend', null, titulo), h('p', { class: 'tenue' }, ayuda),
+    h('div', { class: 'opciones-ruta' }, ...CATALOGO_RUTAS.filter(x => x.tipo === tipo).map(opcion)));
+  return h('div', { class: 'elige-rutas' },
+    grupo('Lenguajes', 'Marca los que te asignó tu instructor. Cada uno tiene sus propios niveles.', 'lenguaje'),
+    grupo('Herramientas', 'También las que vas a usar. No tienen niveles: dan insignias.', 'herramienta'),
+    h('div', { class: 'siempre-rutas' }, h('span', { class: 'etiqueta' }, 'Para todos'),
+      h('p', null, h('b', null, 'Inglés'), ' y ', h('b', null, 'Habla'), ' van siempre: el inglés que usan los programadores y cómo explicar tu trabajo como un profesional.')));
+}
+function guardaSeleccion(sel, error) {
+  const v = NV.validaSeleccion(sel);
+  if (!v.ok) { error.textContent = 'Marca al menos un lenguaje. Si por ahora solo te asignaron PSeInt, marca también el lenguaje que verás después (pregúntale a tu instructor).'; error.hidden = false; return false; }
+  error.hidden = true; NV.selecciona(P.d, v); aplicaSeleccion(v); P.cambio(); return true;
+}
+
+/* ───────────── Cómo funciona el Dojo: la guía de cada sección (bienvenida y Plan) ───────────── */
+const GUIA_SECCIONES = [
+  ['hoy', 'Hoy', 'Tu punto de partida. Eliges cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te arma la práctica. «Siguiente paso» te dice qué toca.'],
+  ['estudio', 'Estudio', 'La guía de cada lenguaje, desde cero: capítulos con ejemplos que puedes ejecutar y cambiar, los errores típicos, una chuleta y un diccionario. Aquí no se ganan ni se pierden puntos.'],
+  ['ruta', 'Ruta', 'Los temas en orden. Cada uno trae su lección y sus ejercicios, y al dominarlo ganas su cinturón.'],
+  ['retos', 'Retos', 'Preguntas de 30 segundos. Cada acierto suma y cada fallo resta; lo que fallas vuelve en el repaso.'],
+  ['ingles', 'Inglés', 'El inglés que usan los programadores, por unidades: escuchar, leer, escribir y hablar.'],
+  ['habla', 'Habla', 'Cómo habla un profesional: explicar tu código, pedir ayuda y contar tus avances, en español y en inglés.'],
+  ['lab', 'Laboratorio', null],
+  ['plan', 'Plan', 'Tus lenguajes, tus metas del día, el recordatorio, tu cuenta y los ajustes. Aquí puedes volver a leer esta guía.']
+];
+function guiaLab() {
+  return h('ol', { class: 'pasos guia-lab' },
+    h('li', null, h('b', null, 'Elige el lenguaje '), 'en las pestañas de arriba: PSeInt, Python, C++ o HTML. «Proyectos» es para trabajos con varios archivos; ahí también van JavaScript y PHP.'),
+    h('li', null, h('b', null, 'Escribe en el editor. '), 'Lo que escribes se guarda solo. Ctrl + / comenta una línea.'),
+    h('li', null, h('b', null, 'Pulsa «Ejecutar» '), '(o Ctrl + Enter). El resultado sale en la consola. Si tu programa pide datos, escríbelos en la consola y pulsa Enter. «Detener» lo para si se queda dando vueltas.'),
+    h('li', null, h('b', null, '«Paso a paso» '), 'recorre tu programa línea por línea y te muestra cómo cambian las variables. Úsalo cuando el resultado no sea el que esperabas.'),
+    h('li', null, h('b', null, 'Si vienes de un ejercicio de la Ruta, '), '«Comprobar el ejercicio» revisa tu solución con varias pruebas y te dice cuál falló.'),
+    h('li', null, h('b', null, 'Si algo falla, '), 'la consola te dice en qué línea y qué revisar. Encima de la consola salen avisos de cosas sospechosas, aunque el programa corra.'),
+    h('li', null, h('b', null, '«Volver a empezar» '), 'borra lo que escribiste y deja el código inicial. Pide que lo confirmes.'));
+}
+function guiaDojo() {
+  return h('ul', { class: 'guia-secciones' }, ...GUIA_SECCIONES.map(([id, n, texto]) => h('li', { class: 'guia-seccion' + (id === 'lab' ? ' guia-seccion-lab' : '') },
+    h('span', { class: 'icono-guia', html: ICONOS[id] }),
+    h('div', null, h('b', null, n), texto ? h('p', null, texto) : h('div', null, h('p', null, 'Donde escribes y ejecutas tu código. Así se usa:'), guiaLab())))));
+}
+
+/* ───────────── Bienvenida: 1) tus lenguajes y 2) cómo funciona el Dojo ───────────── */
+const bienvenida = { paso: 1, sel: { lenguajes: [], herramientas: [] } };
 function tarjetaBienvenida() {
   const aj = P.d.ajustes;
-  const chips = (clave, opciones) => h('div', { class: 'chips', role: 'group' }, ...opciones.map(([v, n]) => h('button', { class: 'chip', 'aria-pressed': String(aj[clave] === v), onclick: () => { aj[clave] = v; P.cambio(); PINTA.hoy(); } }, n)));
+  if (bienvenida.paso === 2) return h('section', { class: 'tarjeta bienvenida', 'aria-labelledby': 'bienvenida-t' },
+    h('span', { class: 'etiqueta' }, 'Paso 2 de 2'),
+    h('h1', { id: 'bienvenida-t', tabindex: '-1' }, 'Así funciona el Dojo'),
+    h('p', { class: 'tenue' }, 'Cada sección está en el menú. Cada acierto suma puntos y cada fallo resta; para subir de rango hay que demostrar que dominas lo que pide y aprobar su examen sin ayuda.'),
+    guiaDojo(),
+    h('div', { class: 'fila' },
+      h('button', { class: 'btn', onclick: () => { bienvenida.paso = 1; PINTA.hoy(); $('#bienvenida-t').focus(); } }, 'Atrás'),
+      h('button', { class: 'btn primario grande', onclick: () => { P.d.bienvenida = true; bienvenida.paso = 1; P.cambio(); PINTA.hoy(); window.scrollTo(0, 0); aviso('Listo. Cada rato libre, vuelve aquí.'); } }, 'Empezar')));
+  const error = h('p', { class: 'error-campo', role: 'alert', hidden: true });
+  const chips = (clave, opciones) => h('div', { class: 'chips', role: 'group', 'aria-label': 'Retos al día' }, ...opciones.map(([v, n]) => h('button', { class: 'chip', 'aria-pressed': String(aj[clave] === v), onclick: e => { aj[clave] = v; P.cambio(); e.currentTarget.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(c === e.currentTarget))); } }, n)));
   return h('section', { class: 'tarjeta bienvenida', 'aria-labelledby': 'bienvenida-t' },
-    h('span', { class: 'etiqueta' }, 'Bienvenido al Dojo'),
-    h('h1', { id: 'bienvenida-t' }, 'Aprende a programar en los ratos muertos'),
-    h('ol', { class: 'pasos' },
-      h('li', null, h('b', null, 'En cualquier rato libre, '), 'elige cuánto tiempo tienes (5 minutos, 20 o una hora) y el Dojo te prepara la práctica. En vez de abrir TikTok en una espera, haz unos retos.'),
-      h('li', null, h('b', null, 'Una vez al día, '), 'haz un bloque de foco: lee la lección y escribe el ejercicio en el laboratorio.'),
-      h('li', null, h('b', null, 'Cada acierto suma puntos y cada fallo resta. '), 'Los puntos solo abren el examen: para subir de rango hay que demostrar que dominas lo que pide y aprobarlo sin ayuda. Son ' + N.RANGOS.length + ' rangos, de ' + N.RANGOS[0].n + ' a ' + N.RANGOS[N.RANGOS.length - 1].n + ', y cada uno significa que sabes hacer lo que dice su nombre. Y cada tema que dominas te da un cinturón.'),
-      h('li', null, h('b', null, 'Y también inglés: '), 'el que usan los programadores, desde cero, para entenderlo y hablarlo.')),
-    h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Qué quieres practicar'), chips('lang', [['mezcla', 'Los tres'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']])),
+    h('span', { class: 'etiqueta' }, 'Bienvenido al Dojo · paso 1 de 2'),
+    h('h1', { id: 'bienvenida-t', tabindex: '-1' }, '¿Qué te asignó tu instructor?'),
+    h('p', { class: 'tenue' }, 'El Dojo arma tu práctica con lo que marques. Lo puedes cambiar cuando quieras en Plan.'),
+    eligeRutas(bienvenida.sel, () => { error.hidden = true; }),
     h('div', { class: 'ajuste' }, h('span', { class: 'etiqueta' }, 'Retos al día'), chips('meta', [[10, '10'], [20, '20'], [30, '30']])),
-    h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', onclick: () => { P.d.bienvenida = true; P.cambio(); PINTA.hoy(); aviso('Listo. Cada rato libre, vuelve aquí.'); } }, 'Empezar')));
+    error,
+    h('div', { class: 'fila' }, h('button', { class: 'btn primario grande', onclick: () => {
+      if (!guardaSeleccion(bienvenida.sel, error)) return;
+      bienvenida.paso = 2; PINTA.hoy(); window.scrollTo(0, 0); $('#bienvenida-t').focus();
+    } }, 'Seguir')));
 }
 PINTA.hoy = function () {
   const el = $('#v-hoy'); el.textContent = '';
@@ -731,7 +1100,7 @@ PINTA.hoy = function () {
 let retoPintado = null, reto = null, respondido = false, elegida = null, armado = [], resultadoOrden = null, ultimaPlantilla = null, ultimoRes = null;
 const colaSesion = [];
 const azar = arr => arr[Math.floor(Math.random() * arr.length)];
-const semilla = () => Math.floor(Math.random() * 2147483647);
+const semilla = () => 1 + Math.floor(Math.random() * 2147483646);   // entre 1 y 2³¹ − 1 (el núcleo descarta el 0)
 function tipoAlAzar() { const w = [['salida', 35], ['hueco', 20], ['ordenar', 15], ['error', 15], ['traducir', 15]]; let x = Math.random() * 100; for (const [t, p] of w) { if ((x -= p) < 0) return t; } return 'salida'; }
 /* El equilibrio entre reconocer y escribir: al empezar un tema, solo leer (es más fácil y se aprende viendo);
    después, una cuarta parte de escribir; cuando ya lo dominas leyendo, el 40 %. Escribir es lo que más cuesta
@@ -743,13 +1112,68 @@ function tareaPara(temaId) {
   return sorteo(ts, peso);
 }
 function sorteo(items, peso) { const ps = items.map(peso), tot = ps.reduce((a, b) => a + b, 0); let x = Math.random() * tot; for (let k = 0; k < items.length; k++) { if ((x -= ps[k]) < 0) return items[k]; } return items[items.length - 1]; }
+/* Práctica para el nivel de un lenguaje (desde el perfil): practicaFoco = { lang, tema } fija el lenguaje y el tema
+   hasta que se domina o se elige otra cosa */
+function practicaParaNivel(lang, tema) {
+  practicaFoco = { lang, tema }; reto = null; retoListo = null;
+  if (vista === 'retos') PINTA.retos(); else ir('retos');
+}
+/* Un reto de salida de JavaScript o PHP para su nivel: de un tema que falta (o del indicado) */
+function specWeb(lang, tema) {
+  const id = rutaDeMotor(lang), e = id && NV.estado(P.d, id), faltan = (e && e.requisitos && e.requisitos.temas) || [];
+  const todas = D.plantillasNivel(lang);
+  let cands = tema ? todas.filter(t => t.tema === tema) : [];
+  if (!cands.length && faltan.length) cands = todas.filter(t => faltan.includes(t.tema));
+  if (!cands.length) cands = todas;
+  const t = sorteo(cands, x => (x.id === ultimaPlantilla && cands.length > 1 ? 0.15 : 1));
+  ultimaPlantilla = t.id;
+  const ta = pideEscrito(lang, t.tema) && tareaNivel(lang, t.tema);
+  if (ta) return { escribe: ta.id, tema: t.tema, lang };
+  return { tpl: t.id, lang, tipo: 'salida', seed: semilla() };
+}
+/* El dominio de un tema en el nivel pide también un programa escrito y aprobado. Las muestras del tema en ese nivel: */
+const muestrasNivel = (lang, tema) => { const id = rutaDeMotor(lang), r = id && ((P.d.niveles || {}).rutas || {})[id]; return (r && r.temas && r.temas[tema]) || []; };
+/* ¿Toca escribir? Siempre, si es lo único que falta del tema; a veces, cuando ya hay algo practicado */
+function pideEscrito(lang, tema) {
+  const m = muestrasNivel(lang, tema);
+  if (m.some(x => x.tipo === 'escribe' && x.ok)) return false;
+  const retosOk = m.filter(x => x.tipo === 'reto' && x.ok);
+  if (retosOk.length >= 6 && new Set(retosOk.map(x => x.id)).size >= 3) return true;
+  return m.length >= 5 && Math.random() < 0.3;
+}
+/* Una tarea escrita de práctica del tema (el núcleo deja fuera la que se reserva para el examen) */
+function tareaNivel(lang, tema) {
+  const id = rutaDeMotor(lang); if (!id || !tema) return null;
+  let ids = []; try { ids = NV.tareasPractica(id, tema) || []; } catch (e) { ids = []; }
+  const ts = ids.map(x => W.porId[x]).filter(t => t && t.sol[lang]);
+  return ts.length ? azar(ts) : null;
+}
 function elegirSpec() {
-  const aj = P.d.ajustes, langsOk = aj.lang === 'mezcla' ? LANGS : [aj.lang];
+  const aj = P.d.ajustes;
   colaSesion.forEach(x => { x.tras++; });
+  if (practicaFoco) {
+    const f = practicaFoco, id = rutaDeMotor(f.lang), e = id && NV.estado(P.d, id);
+    if (!e || !e.requisitos || !e.requisitos.temas.includes(f.tema)) { practicaFoco = null; if (e) aviso(`Ya dominas ese tema en ${NL[f.lang] || f.lang}.`, 4000); }
+    else if (RETOS_WEB.includes(f.lang)) return Object.assign(specWeb(f.lang, f.tema), { marca: 'Para tu nivel' });
+    else {
+      const ta = pideEscrito(f.lang, f.tema) && tareaNivel(f.lang, f.tema);
+      if (ta) return { escribe: ta.id, tema: f.tema, lang: f.lang, marca: 'Para tu nivel' };
+      const cands = D.plantillas.filter(t => t.tema === f.tema && D.langsDe(t).includes(f.lang));
+      if (cands.length) { const t = azar(cands); ultimaPlantilla = t.id; return { tpl: t.id, lang: f.lang, tipo: (P.d.temas[f.tema] || { intentos: 0 }).intentos < 3 ? 'salida' : tipoAlAzar(), seed: semilla(), marca: 'Para tu nivel' }; }
+      practicaFoco = null;
+    }
+  }
+  const todos = aj.lang === 'mezcla' ? langsMezcla() : [aj.lang], web = todos.filter(l => RETOS_WEB.includes(l));
+  const langsOk = todos.filter(l => LANGS.includes(l));
+  /* JavaScript y PHP: su parte de la mezcla son retos de salida para su nivel */
+  /* Si se eligió un tema concreto («Qué practicar» o «Retos de este tema» en la Ruta), también para ellos */
+  const temaElegido = !['auto', 'repaso', 'todo'].includes(aj.tema) && D.temas.some(t => t.id === aj.tema) ? aj.tema : null;
+  /* Los fallos vuelven «Otra vez» tres retos después (también los de JavaScript y PHP) */
+  const k = colaSesion.findIndex(x => x.tras >= 3);
+  if (!retoDirigido && k >= 0 && Math.random() < 0.6) { const x = colaSesion.splice(k, 1)[0]; return { tpl: x.tpl, lang: x.lang, tipo: x.tipo, seed: x.seed, marca: 'Otra vez' }; }
+  if (web.length && (!langsOk.length || Math.random() < web.length / todos.length)) return specWeb(azar(web), temaElegido);
   if (retoDirigido && retoDirigido.pieza) { retoDirigido = null; return { pieza: true, tema: temaActual().id, marca: 'Los colores' }; }
   if (retoDirigido) { const r = retoDirigido; retoDirigido = null; return { tpl: r.tpl, lang: r.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Práctica dirigida' }; }
-  const k = colaSesion.findIndex(x => x.tras >= 3);
-  if (k >= 0 && Math.random() < 0.6) { const x = colaSesion.splice(k, 1)[0]; return { tpl: x.tpl, lang: x.lang, tipo: x.tipo, seed: x.seed, marca: 'Otra vez' }; }
   const pend = N.pendientes(P.d, D);
   if (aj.tema === 'repaso') {
     if (pend.length) { const x = pend[0]; return { tpl: x.tpl, lang: x.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Repaso' }; }
@@ -776,34 +1200,50 @@ function elegirSpec() {
 function generaReto() {
   for (let intento = 0; intento < 4; intento++) {
     const spec = elegirSpec();
-    if (spec.pieza) { const r = generaPieza(spec.tema, P.d.ajustes.lang === 'mezcla' ? azar(LANGS) : P.d.ajustes.lang); if (r) { r.marca = spec.marca || ''; return r; } continue; }
-    if (spec.escribe) { const ta = W.porId[spec.escribe]; return { tipo: 'escribe', tema: spec.tema, lang: spec.lang, tarea: ta, spec, entradas: [], marca: '' }; }
+    if (spec.pieza) { const r = generaPieza(spec.tema, P.d.ajustes.lang === 'mezcla' ? azar(langsMezcla().filter(l => LANGS.includes(l))) : P.d.ajustes.lang); if (r) { r.marca = spec.marca || ''; return r; } continue; }
+    if (spec.escribe) { const ta = W.porId[spec.escribe]; return { tipo: 'escribe', tema: spec.tema, lang: spec.lang, tarea: ta, spec, entradas: [], marca: spec.marca || '' }; }
     let r = null; try { r = D.generar(spec) || D.generar(Object.assign({}, spec, { tipo: 'salida' })); } catch (e) { try { r = D.generar(Object.assign({}, spec, { tipo: 'salida' })); } catch (x) { r = null; } }
     if (r) { r.marca = spec.marca || ''; return r; }
   }
   return null;
 }
 function nuevoReto() {
-  retoListo = null;
+  retoListo = null; comprobandoEscrito = false;
   const r = generaReto(); if (!r) return;
   reto = r; respondido = false; elegida = null; armado = []; resultadoOrden = null; escrito = {}; resultadoEscrito = null;
 }
 /* El siguiente reto se prepara en segundo plano mientras respondes el actual: «Siguiente» sale al instante */
 let retoListo = null;
-const claveAjustes = () => P.d.ajustes.lang + '|' + P.d.ajustes.tema;
+const claveAjustes = () => P.d.ajustes.lang + '|' + P.d.ajustes.tema + '|' + (practicaFoco ? practicaFoco.lang + ':' + practicaFoco.tema : '');
 function preparaSiguiente() {
   if (retoListo || retoDirigido) return;
   const hazlo = () => { if (retoListo || retoDirigido) return; const r = generaReto(); if (r) retoListo = { reto: r, clave: claveAjustes() }; };
   if (window.requestIdleCallback) requestIdleCallback(hazlo, { timeout: 1500 }); else setTimeout(hazlo, 200);
 }
 function siguienteReto() {
+  comprobandoEscrito = false;
   if (retoListo && retoListo.clave === claveAjustes() && !retoDirigido) { reto = retoListo.reto; respondido = false; elegida = null; armado = []; resultadoOrden = null; escrito = {}; resultadoEscrito = null; }
   else nuevoReto();
   retoListo = null; PINTA.retos();
 }
 function registra(ok) {
+  /* JavaScript y PHP: el reto cuenta solo para su nivel (el núcleo de rangos solo conoce PSeInt, Python y C++) */
+  if (RETOS_WEB.includes(reto.lang)) {
+    const escribe = reto.tipo === 'escribe';
+    /* El día (retos de hoy, racha y meta) cuenta cada respuesta; los puntos van solo al nivel del lenguaje */
+    let dia = null;
+    try { dia = N.registraReto(P.d, D, escribe ? { tema: reto.tema, lang: reto.lang, tipo: 'escribe', tarea: reto.tarea.id, ok } : { tema: reto.tema, lang: reto.lang, tipo: 'salida', tpl: reto.spec.tpl, ok }); } catch (e) { dia = null; }
+    const p = escribe ? practicaNivel(reto.tema, { tipo: 'escribe', id: reto.tarea.id, lang: reto.lang, codigo: (resultadoEscrito && resultadoEscrito.codigo) || '' })
+      : practicaNivel(reto.tema, { tipo: 'reto', id: reto.spec.tpl, lang: reto.lang, semilla: reto.spec.seed, formato: reto.tipo, ok });
+    if (!ok && !escribe) colaSesion.push({ tpl: reto.spec.tpl, lang: reto.lang, tipo: reto.tipo, seed: (reto.spec.seed + 104728) % 2147483646 + 1, tras: 0 });
+    ultimoRes = p > 0 ? { puntos: p } : null; trataPuntos(null, ok);
+    if (dia && dia.metaCumplida) aviso(`Meta de hoy cumplida: ${P.d.ajustes.meta} retos. ¡Bien hecho!`);
+    return;
+  }
   const res = N.registraReto(P.d, D, { tema: reto.tema, tpl: reto.tipo === 'escribe' || reto.tipo === 'pieza' ? null : reto.spec.tpl, tarea: reto.tipo === 'escribe' ? reto.tarea.id : null, tipo: reto.tipo, lang: reto.lang, ok });
-  if (!ok && reto.tipo !== 'escribe' && reto.tipo !== 'pieza') colaSesion.push({ tpl: reto.spec.tpl, lang: reto.lang, tipo: reto.tipo, seed: (reto.spec.seed + 104729) % 2147483647, tras: 0 });
+  if (reto.tipo === 'escribe') practicaNivel(reto.tema, { tipo: 'escribe', id: reto.tarea.id, lang: reto.lang, codigo: (resultadoEscrito && resultadoEscrito.codigo) || '' });
+  else if (reto.tipo !== 'pieza' && reto.spec && reto.spec.tpl) practicaNivel(reto.tema, { tipo: 'reto', id: reto.spec.tpl, lang: reto.lang, semilla: reto.spec.seed, formato: reto.tipo, ok });
+  if (!ok && reto.tipo !== 'escribe' && reto.tipo !== 'pieza') colaSesion.push({ tpl: reto.spec.tpl, lang: reto.lang, tipo: reto.tipo, seed: (reto.spec.seed + 104728) % 2147483646 + 1, tras: 0 });
   ultimoRes = res; trataPuntos(res, ok);
   if (ok && reto.tipo === 'pieza') ls.set('pieza-aciertos', ls.get('pieza-aciertos', 0) + 1);
   if (res.cinturon) U.celebra(res.cinturon, `Dominaste «${D.temas.find(t => t.id === reto.tema).titulo}». Siguiente tema: «${temaActual().titulo}».`);
@@ -857,9 +1297,9 @@ function cuerpoReto() {
     const t = r.tarea;
     if (l === 'py' && PL && !respondido) PL.precargar();   // Python se carga mientras se escribe: Comprobar responde al momento
     partes.push(h('h2', null, `Escríbelo en ${NL[l]}`), h('p', { class: 'enunciado' }, t.enunciado),
-      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hoja en blanco: sin autocompletar ni pistas, como si lo escribieras en papel o en el bloc de notas. Se comprobará con varios datos distintos.' + (l === 'cpp' ? ' En C++ basta con lo de dentro de main.' : '')),
-      hojaPapel('hoja-escribe', `Tu programa en ${NL[l]}`, respondido, () => compruebaEscrito(), l));
-    if (!respondido) partes.push(h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: compruebaEscrito }, 'Comprobar'), h('span', { class: 'atajos' }, 'Tab pone 4 espacios · Ctrl+Enter comprueba')));
+      h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hoja en blanco: sin autocompletar ni pistas, como si lo escribieras en papel o en el bloc de notas. Se comprobará con varios datos distintos.' + (PISTA_HOJA[l] || '')),
+      hojaPapel('hoja-escribe', `Tu programa en ${NL[l]}`, respondido || comprobandoEscrito, () => compruebaEscrito(), l));
+    if (!respondido) partes.push(h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: compruebaEscrito, disabled: comprobandoEscrito || null, 'aria-busy': comprobandoEscrito ? 'true' : null }, comprobandoEscrito ? 'Comprobando…' : 'Comprobar'), h('span', { class: 'atajos' }, 'Tab pone 4 espacios · Ctrl+Enter comprueba')));
   } else if (r.tipo === 'traducir') {
     partes.push(h('h2', null, `¿Cuál es este programa en ${NL[l]}?`), h('span', { class: 'etiqueta' }, 'En ' + NL[r.origen]), bloqueCodigo(r.codigoOrigen, r.origen), chipsEntradas());
     const g = h('div', { class: 'opciones una', role: 'group', 'aria-label': 'Opciones' });
@@ -967,18 +1407,36 @@ function compruebaLinea(valor) {
   resultadoEscrito = D.compruebaCompleta(reto, valor); resultadoEscrito.escrita = valor.trim();
   respondido = true; elegida = resultadoEscrito.ok ? 0 : 1; reto.correcta = 0; registra(resultadoEscrito.ok); PINTA.retos();
 }
-let corrigiendo = false;
 async function compruebaEscrito() {
-  if (respondido || !reto || corrigiendo) return;
+  if (respondido || !reto) return;
   const codigo = escrito['hoja-escribe'] || '';
   if (!codigo.trim()) { aviso('Escribe tu programa primero.'); return; }
-  const r0 = reto;
+  if (comprobandoEscrito) return;
+  const r = reto;
+  const termina = x => {
+    comprobandoEscrito = false;
+    if (reto !== r || respondido) return;   // mientras se ejecutaba, se pasó a otro reto
+    resultadoEscrito = x; resultadoEscrito.codigo = codigo;
+    respondido = true; elegida = x.ok ? 0 : 1; r.correcta = 0; registra(x.ok); if (vista === 'retos') PINTA.retos();
+  };
   /* Python se corrige con CPython real: así un programa válido nunca se da por malo por un límite del Dojo */
-  let conCPython = null;
-  if (r0.lang === 'py' && PL) { corrigiendo = true; aviso('Comprobando con Python…', 2500); try { conCPython = await PL.compruebaPruebas(W.prepara(codigo, 'py', D), r0.tarea.pruebas); } finally { corrigiendo = false; } if (reto !== r0 || respondido) return; }
-  if (r0.lang === 'py' && PL && !conCPython) aviso('Python completo no está disponible ahora: se corrigió con el intérprete del Dojo, que entiende solo una parte de Python.', 6000);
-  resultadoEscrito = conCPython ? { ok: conCPython.every(x => x.ok), resultados: conCPython } : W.corrige(codigo, reto.lang, reto.tarea.pruebas, D); resultadoEscrito.codigo = codigo;
-  respondido = true; elegida = resultadoEscrito.ok ? 0 : 1; reto.correcta = 0; registra(resultadoEscrito.ok); PINTA.retos();
+  if (r.lang === 'py' && PL) {
+    comprobandoEscrito = true; aviso('Comprobando con Python…', 2500); if (vista === 'retos') PINTA.retos();
+    let conCPython = null;
+    try { conCPython = await PL.compruebaPruebas(W.prepara(codigo, 'py', D), r.tarea.pruebas); } catch (e) { conCPython = null; }
+    if (conCPython) { termina({ ok: conCPython.every(y => y.ok), resultados: conCPython }); return; }
+    comprobandoEscrito = false;
+    if (reto !== r || respondido) return;
+    aviso('Python completo no está disponible ahora: se corrigió con el intérprete del Dojo, que entiende solo una parte de Python.', 6000);
+  }
+  let x = null; try { x = W.corrige(codigo, r.lang, r.tarea.pruebas, D); } catch (e) { x = null; }
+  /* JavaScript y PHP se corrigen ejecutándolos en segundo plano */
+  if (x && typeof x.then === 'function') {
+    comprobandoEscrito = true; PINTA.retos();
+    x.then(termina, () => { comprobandoEscrito = false; if (reto !== r) return; aviso(`No se pudo ejecutar tu programa en ${NL[r.lang]}. Revisa la conexión y vuelve a intentarlo.`, 5000); if (vista === 'retos') PINTA.retos(); });
+    return;
+  }
+  if (x) termina(x);
 }
 const listaPruebas = U.listaPruebas;
 function respuestaEscribe() {
@@ -988,7 +1446,7 @@ function respuestaEscribe() {
   caja.append(h('details', { class: 'desplegable' }, h('summary', null, ok ? 'Comparar con otra solución' : 'Ver una solución'), bloqueCodigo(sol, r.lang),
     h('p', { class: 'tenue', style: 'font-size:13px' }, 'Hay muchas formas correctas. Si la miras, escríbela tú otra vez más tarde sin mirarla: así se queda.')));
   caja.append(h('div', { class: 'fila' }, h('button', { class: 'btn primario', id: 'siguiente', onclick: siguienteReto }, 'Siguiente reto'),
-    h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: W.prepara(x.codigo, r.lang, D), entradas: r.tarea.pruebas[0].entradas }) }, 'Abrir lo mío en el laboratorio')));
+    RETOS_WEB.includes(r.lang) ? null : h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: W.prepara(x.codigo, r.lang, D), entradas: r.tarea.pruebas[0].entradas }) }, 'Abrir lo mío en el laboratorio')));
   caja.append(botonTutor('Explícame qué falla', () => `${REGLAS_TUTOR}
 
 Un alumno escribió este programa en ${NL[r.lang]} para esta tarea: «${r.tarea.enunciado}».
@@ -1029,8 +1487,9 @@ function respuestaReto() {
   const codigo = r.tipo === 'error' ? r.codigoMal : r.codigo;
   caja.append(h('div', { class: 'fila' },
     h('button', { class: 'btn primario', id: 'siguiente', onclick: siguienteReto }, 'Siguiente reto'),
-    r.tipo !== 'error' ? h('button', { class: 'btn', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas, traza: true }) }, 'Ver paso a paso') : null,
-    h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas }) }, 'Abrir en el laboratorio')));
+    /* El laboratorio no corre JavaScript ni PHP: sin paso a paso ni «Abrir en el laboratorio» para ellos */
+    r.tipo !== 'error' && !RETOS_WEB.includes(r.lang) ? h('button', { class: 'btn', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas, traza: true }) }, 'Ver paso a paso') : null,
+    RETOS_WEB.includes(r.lang) ? null : h('button', { class: 'btn plano', onclick: () => abrirLab({ lang: r.lang, codigo: D.completo(codigo, r.lang), entradas: r.entradas }) }, 'Abrir en el laboratorio')));
   caja.append(botonTutor('Explícamelo mejor', () => `${REGLAS_TUTOR}\n\nExplica en 3 a 5 frases cortas ${r.tipo === 'error' ? 'dónde está el error de este programa y por qué es un error' : 'por qué este programa muestra exactamente lo que muestra'}. Ve paso a paso con los valores reales.\n\nLenguaje: ${NL[r.lang]}\nPrograma:\n${codigo}\n${r.entradas.length ? '\nEl usuario escribe: ' + r.entradas.join(', ') + '\n' : ''}\n${r.tipo === 'error' ? 'El error está en la línea ' + (r.lineaMal + 1) + ': ' + r.explicaError : 'Lo que muestra de verdad:\n' + (r.salida || '(nada)')}\n\nEl alumno ${ok ? 'acertó' : 'se equivocó'}.`));
   return caja;
 }
@@ -1038,8 +1497,8 @@ PINTA.retos = function () {
   const el = $('#v-retos'); el.textContent = '';
   if (!reto) nuevoReto();
   const aj = P.d.ajustes, pend = N.pendientes(P.d, D).length;
-  const chipLang = (v, n) => h('button', { class: 'chip', 'aria-pressed': String(aj.lang === v), onclick: () => { aj.lang = v; P.cambio(); if (!respondido) nuevoReto(); PINTA.retos(); } }, n);
-  const sel = h('select', { class: 'campo', id: 'tema-retos', 'aria-label': 'Qué practicar', onchange: e => { aj.tema = e.target.value; P.cambio(); nuevoReto(); PINTA.retos(); } },
+  const chipLang = (v, n) => h('button', { class: 'chip', 'aria-pressed': String(!practicaFoco && aj.lang === v), onclick: () => { aj.lang = v; practicaFoco = null; P.cambio(); if (!respondido) nuevoReto(); PINTA.retos(); } }, n);
+  const sel = h('select', { class: 'campo', id: 'tema-retos', 'aria-label': 'Qué practicar', onchange: e => { aj.tema = e.target.value; practicaFoco = null; P.cambio(); nuevoReto(); PINTA.retos(); } },
     h('option', { value: 'auto' }, `Tu tema actual (${temaActual().titulo})`), h('option', { value: 'repaso' }, `Solo repasos de hoy (${pend})`), h('option', { value: 'todo' }, 'Mezcla de todo lo visto'),
     ...D.temas.map((t, k) => h('option', { value: t.id }, `${k + 1}. ${t.titulo}`)));
   sel.value = aj.tema || 'auto';
@@ -1050,7 +1509,9 @@ PINTA.retos = function () {
     ...cuerpoReto(), respondido ? respuestaReto() : null);
   retoPintado = r;   // la animación de entrada solo con un reto nuevo
   el.append(h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Retos'),
-    h('div', { class: 'entre' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Lenguaje de los retos' }, chipLang('mezcla', 'Los tres'), chipLang('ps', 'PSeInt'), chipLang('py', 'Python'), chipLang('cpp', 'C++')), sel),
+    h('div', { class: 'entre' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Lenguaje de los retos' }, chipLang('mezcla', 'Tus lenguajes'), chipLang('ps', 'PSeInt'), chipLang('py', 'Python'), chipLang('cpp', 'C++')), sel),
+    practicaFoco ? h('p', { class: 'foco-nivel fila' }, h('span', null, `Practicas para tu nivel de ${NL[practicaFoco.lang] || practicaFoco.lang}: `, h('b', null, (D.temas.find(t => t.id === practicaFoco.tema) || {}).titulo || practicaFoco.tema)),
+      h('button', { type: 'button', class: 'btn chico plano', onclick: () => { practicaFoco = null; nuevoReto(); PINTA.retos(); } }, 'Volver a la mezcla')) : null,
     tarjeta,
     h('div', { class: 'entre' }, h('span', { class: 'tenue num', style: 'font-size:13.5px' }, `Hoy: ${d.retos} ${d.retos === 1 ? 'reto' : 'retos'}${d.retos ? ` · ${Math.round(d.aciertos / d.retos * 100)} % de aciertos` : ''}${pend ? ` · ${pend} repasos pendientes` : ''}`),
       h('span', { class: 'atajos' }, 'Teclado: 1 a 4 para responder · Enter para el siguiente'))));
@@ -1125,7 +1586,7 @@ function detalleTema(t) {
     h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que cambia entre lenguajes'), h('ul', { class: 'lista' }, ...t.diferencias.map(d => h('li', null, d)))),
     ...ejercicios,
     h('section', { class: 'tarjeta' }, h('h2', null, 'Practicar este tema'), h('p', { class: 'tenue' }, 'Retos solo de este tema, en los tres lenguajes, hasta que lo domines.'),
-      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { P.d.ajustes.tema = t.id; P.cambio(); nuevoReto(); ir('retos'); } }, 'Retos de este tema'),
+      h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { P.d.ajustes.tema = t.id; practicaFoco = null; P.cambio(); nuevoReto(); ir('retos'); } }, 'Retos de este tema'),
         P.d.ajustes.tema === t.id ? h('button', { class: 'btn plano', onclick: () => { P.d.ajustes.tema = 'auto'; P.cambio(); nuevoReto(); aviso('Los retos vuelven a seguir tu tema actual.'); PINTA.ruta(); } }, 'Volver al tema automático') : null)));
 }
 
@@ -1571,6 +2032,7 @@ PINTA.plan = function () {
     h('section', { class: 'tarjeta', id: 'puntos' }, h('h2', null, 'Rangos y puntos'),
       h('p', { class: 'tenue' }, 'Diez rangos, de Aprendiz a Ingeniero de élite. Cada acierto suma y cada fallo resta, así que no vale responder a lo loco. Al llegar a los puntos de un rango se abre su examen: preguntas de código y de inglés de todo lo que deberías saber a ese nivel, sin tutor, sin pistas y sin saber si aciertas hasta el final. Solo subes si lo apruebas.'),
       escaleraRangos(), tablaPuntos()),
+    tarjetaLenguajes(), tarjetaGuia(),
     tarjetaRecordatorio(),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Tu regla «si… entonces»'), h('p', { class: 'tenue' }, 'Escríbela con tus palabras. Concreta y con un momento fijo funciona mejor.'), regla),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Ajustes'),
@@ -1578,7 +2040,7 @@ PINTA.plan = function () {
         selector('aj-meta', 'Retos al día', aj.meta, [[10, '10'], [20, '20'], [30, '30'], [50, '50']], v => { aj.meta = +v; P.cambio(); }),
         selector('aj-meta-ingles', 'Ejercicios de inglés al día', aj.metaIngles, [[5, '5'], [10, '10'], [15, '15'], [20, '20']], v => { aj.metaIngles = +v; P.cambio(); }),
         selector('aj-foco', 'Bloque de foco', aj.foco, [[15, '15 min'], [25, '25 min'], [45, '45 min'], [60, '60 min']], v => { aj.foco = +v; P.cambio(); }),
-        selector('aj-lang', 'Lenguaje de los retos', aj.lang, [['mezcla', 'Los tres'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']], v => { aj.lang = v; P.cambio(); reto = null; }),
+        selector('aj-lang', 'Lenguaje de los retos', aj.lang, [['mezcla', 'Tus lenguajes'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']], v => { aj.lang = v; P.cambio(); reto = null; }),
         selector('aj-tema-codigo', 'Colores del código', aj.temaCodigo, [['dojo', 'Los del Dojo'], ['vscode', 'Como VS Code (oscuro)']], v => { aj.temaCodigo = v; P.cambio(); aplicaTemaCodigo(); }),
         selector('aj-aspecto', 'Aspecto', aj.aspecto, [['sistema', 'Como el sistema'], ['claro', 'Claro'], ['oscuro', 'Oscuro']], v => { aj.aspecto = v; P.cambio(); U.aplicaAspecto(v); }),
         selector('aj-vibrar', 'Vibrar al responder', aj.vibrar ? 'si' : 'no', [['si', 'Sí'], ['no', 'No']], v => { aj.vibrar = v === 'si'; P.cambio(); U.vibra(18, aj.vibrar); }))),
@@ -1609,6 +2071,20 @@ async function guardaRecordatorio(hora) {
     P.d.plan.checks.recordatorio = true; P.cambio(); PINTA.plan();
     aviso('Ábrelo y elige «Añadir» en tu calendario: sonará cada día a las ' + hora + '.', 6000);
   } catch (e) { aviso(e && e.code === 'host_unavailable' ? 'Esta app de Claude no guarda archivos: ábrelo en el navegador o en la app instalable.' : 'No se guardó el recordatorio.', 5000); }
+}
+/* Plan → tus lenguajes: los mismos botones de la bienvenida; al quitar uno, su avance se conserva */
+function tarjetaLenguajes() {
+  const n = P.d.niveles || {}, sel = { lenguajes: [...(n.lenguajes || [])], herramientas: [...(n.herramientas || [])] };
+  const error = h('p', { class: 'error-campo', role: 'alert', hidden: true }), guardar = h('button', { class: 'btn primario', disabled: true, onclick: () => {
+    if (!guardaSeleccion(sel, error)) return; guardar.disabled = true; aviso('Tus lenguajes quedaron guardados.');
+  } }, 'Guardar mis lenguajes');
+  return h('section', { class: 'tarjeta', id: 'tus-lenguajes', 'aria-labelledby': 'tus-lenguajes-t' }, h('h2', { id: 'tus-lenguajes-t' }, 'Tus lenguajes'),
+    h('p', { class: 'tenue' }, 'Los que te asignó tu instructor. Si quitas uno, lo que llevas en él no se pierde: vuelve al marcarlo otra vez.'),
+    eligeRutas(sel, () => { error.hidden = true; guardar.disabled = false; }), error, h('div', { class: 'fila' }, guardar));
+}
+function tarjetaGuia() {
+  return h('section', { class: 'tarjeta', 'aria-labelledby': 'guia-t' }, h('h2', { id: 'guia-t' }, 'Cómo funciona el Dojo'),
+    h('details', { class: 'desplegable' }, h('summary', null, 'Ver la guía de cada sección'), guiaDojo()));
 }
 function tarjetaRecordatorio() {
   let hora = ls.get('recordatorio-hora', '18:00');
@@ -1664,12 +2140,13 @@ function tarjetaCuenta() {
   const borrar = h('button', { class: 'btn peligro-suave', id: 'borrar-cuenta', onclick: async () => {
     if (!borrarCuentaArmado) { borrarCuentaArmado = true; borrar.textContent = 'Se borran tu cuenta, tus datos y tu progreso para siempre. Toca otra vez'; setTimeout(() => { if (borrar.isConnected) { borrarCuentaArmado = false; borrar.textContent = 'Borrar mi cuenta'; } }, 4000); return; }
     borrarCuentaArmado = false; borrar.disabled = true;
-    try { await C.borraCuenta(); ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.d = N.NUEVO(); repintar(); pintaPie(); muestraAcceso('registro', ''); aviso('Tu cuenta y todos tus datos se borraron.', 5000); }
+    try { await C.borraCuenta(); VF.olvida(); ls.set('progreso', null); ls.set('progreso-de', null); P.enNube = false; P.de = null; P.d = N.NUEVO(); repintar(); pintaPie(); muestraAcceso('registro', ''); aviso('Tu cuenta y todos tus datos se borraron.', 5000); }
     catch (e) { borrar.disabled = false; aviso(e && e.message ? e.message : 'No se pudo borrar la cuenta.', 5000); }
   } }, 'Borrar mi cuenta');
   return h('section', { class: 'tarjeta', id: 'tu-cuenta' }, h('h2', null, 'Tu cuenta'),
     h('dl', { class: 'datos-cuenta' }, h('dt', null, 'Nombre'), h('dd', null, s.user.nombre || '—'), h('dt', null, 'Correo'), h('dd', null, s.user.email), h('dt', null, 'Ficha del SENA'), h('dd', null, s.user.ficha || '—')),
     h('p', { class: 'tenue' }, P.pendiente ? 'Hay cambios sin subir (sin conexión): se suben solos cuando vuelva internet.' : 'Tu progreso está guardado en tu cuenta. Entra desde cualquier aparato con tu correo y tu contraseña.'),
+    VF.enCuenta(),
     h('div', { class: 'fila' }, h('button', { class: 'btn', onclick: () => saleCuenta() }, 'Cerrar sesión'), borrar));
 }
 function tarjetaPrivacidad() {
@@ -1678,21 +2155,21 @@ function tarjetaPrivacidad() {
     borrarArmado = false; const n = N.NUEVO(); n.bienvenida = false; P.sustituye(n); reto = null; colaSesion.length = 0; VI.inicio(); repintar(); ir('hoy'); aviso('Progreso borrado. Empiezas de cero.');
   } }, 'Borrar mi progreso');
   return h('section', { class: 'tarjeta' }, h('h2', null, 'Tus datos'),
-    h('p', { class: 'tenue' }, enClaude ? 'Tu progreso se guarda en tu cuenta de Claude, en un espacio privado que solo tú puedes leer.' : P.enNube ? 'Tu nombre, tu correo, tu ficha y tu progreso se guardan en tu cuenta (en Supabase); solo tú puedes verlos y puedes borrarlos con «Borrar mi cuenta». La app no tiene anuncios ni rastreadores.' : 'Tu progreso se guarda solo en este dispositivo. La app no tiene anuncios, no envía datos a ningún servidor y no usa rastreadores.'),
+    h('p', { class: 'tenue' }, enClaude ? 'Tu progreso se guarda en tu cuenta de Claude, en un espacio privado que solo tú puedes leer.' : P.enNube ? 'Tu nombre, tu correo, tu ficha y tu progreso se guardan en tu cuenta (en Supabase). El instructor de tu ficha y tus compañeros pueden ver tu perfil y tu avance; tu correo es privado. Puedes borrarlo todo con «Borrar mi cuenta». La app no tiene anuncios ni rastreadores.' : 'Tu progreso se guarda solo en este dispositivo. La app no tiene anuncios, no envía datos a ningún servidor y no usa rastreadores.'),
     h('p', { class: 'tenue' }, enClaude ? 'La voz y el dictado de los ejercicios de inglés los pone Claude; tu voz no se guarda en el Dojo.' : 'Si usas el micrófono en inglés, quien convierte tu voz en texto es el navegador (en Chrome y Edge, con los servidores de Google o de Microsoft). El Dojo solo recibe el texto y no lo guarda.'),
     h('p', { class: 'tenue' }, 'El código que escribes en el laboratorio se ejecuta aquí mismo, en tu dispositivo.'),
     h('div', { class: 'fila' }, borrar));
 }
 
 /* ───────────── INGLÉS (vista-ingles.js) ───────────── */
-const VE = window.VistaExamen({ P, N, D, I, J, W, U, Voz, ir, aviso, trataPuntos, chipPuntos, practica: x => practicaRequisito(x), vista: () => vista });
+const VE = window.VistaExamen({ P, N, D, I, J, W, U, Voz, ir, aviso, trataPuntos, chipPuntos, practica: x => practicaRequisito(x), vista: () => vista, dueno: () => duenoEntrega() });
 /* Ir a practicar justo lo que falta dominar para el examen (un tema, una unidad o un bloque) */
 function practicaRequisito(x) {
   if (!x) return;
   if (x.area === 'codigo') {
     const e = N.estadoTema(P.d, D, x.id), t = D.temas.find(y => y.id === x.id);
     if (e.retos && !e.ej) { const ej = t.ejercicios.find(z => !N.ejercicioHecho(P.d, z.id)) || t.ejercicios[0]; abrirLab({ ejercicio: ej.id }); return; }
-    P.d.ajustes.tema = x.id; P.cambio(); reto = null; nuevoReto(); ir('retos');
+    P.d.ajustes.tema = x.id; practicaFoco = null; P.cambio(); reto = null; nuevoReto(); ir('retos');
   } else if (x.area === 'ingles') { const e = N.estadoUnidad(P.d, I, x.id); if (e.retos && !e.conversa) VI.abrirUnidad(x.id); else VI.practicar(x.id); }
   else if (x.area === 'habla') VH.practicar(x.id);
   /* Requisitos de los rangos altos: el capítulo de la guía, los ejercicios web o la práctica avanzada */
@@ -1714,10 +2191,15 @@ function alLogro(x) {
   const r = N.registraLogro(P.d, x); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r;
 }
 function alEvaluacionWeb(lang, bien, total) { if (typeof N.registraEvaluacionWeb !== 'function') return null; const r = N.registraEvaluacionWeb(P.d, lang, bien, total); if (r && r.nuevo) trataPuntos(r, true); P.cambio(); return r; }
+/* Tu ficha: compañeros y panel del instructor (vista-perfil.js; solo con cuenta y con el SQL del panel en Supabase) */
+const VF = window.VistaFicha({ P, N, D, U, ir, aviso, cuenta: conCuentas ? C : null, dueno: () => P.de,
+  alCambiar: () => { if (vista === 'plan') PINTA.plan(); else if (vista === 'perfil') VPF.pinta(); else if (vista === 'ficha') VF.pinta(); } });
+PINTA.ficha = () => VF.pinta();
 /* Perfil (se entra tocando la foto) */
-const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null,
+const VPF = window.VistaPerfil({ P, N, D, I, J, U, ir, aviso, escalera: () => escaleraRangos(), cuenta: conCuentas ? C : null, ficha: () => VF.enPerfil(),
+  abre: { practica: (motor, tema) => practicaParaNivel(motor, tema), unidad: id => VI.abrirUnidad(id), bloque: id => VH.abrirBloque(id), entrega: id => abrirEntrega(id), insignia: id => abrirInsignia(id), examen: id => VE.abreNivel(id), repaso: id => VE.abreNivel(id, true) },
   proyectos: () => VP.todos().then(l => l.length), alCambiar: () => { pintaRango(); if (vista === 'perfil') VPF.pinta(); } });
-PINTA.perfil = () => VPF.pinta();
+PINTA.perfil = () => { acreditaNiveles(); VPF.pinta(); };
 const VA = window.VistaAvanzado ? window.VistaAvanzado({ U, D, M, W, aviso, alLogro: x => alLogro(x), logros: () => P.d.logros || {}, proyectos: () => VP, irAProyectos: () => irAProyectos(), pinta: () => VS.pinta() }) : null;
 /* Lo de Estudio que antes solo vivía en el aparato ahora va en el perfil (d.estudio, se guarda en la cuenta).
    La primera vez que se lee una clave que aún está solo en el aparato, se pasa al perfil. */
@@ -1729,15 +2211,16 @@ const lsPerfil = {
   },
   set(k, v) { const e = P.d.estudio || (P.d.estudio = {}); if (v === null || v === undefined) delete e[k]; else e[k] = v; P.cambio(); }
 };
-const VS = window.VistaEstudio({ D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+const VS = window.VistaEstudio({ asignados: () => asignados(), alPractica: (tema, m) => practicaNivel(tema, m), D, G: window.Estudio, W, M, U, ir, aviso, abrirLab, avanzado: VA, lsPerfil, hechosWeb: () => (P.d.web && P.d.web.hechos) || {}, alEvaluacionWeb: (l, b, t) => alEvaluacionWeb(l, b, t), proyectos: () => VP, irAProyectos: () => irAProyectos(), alAprobarWeb: x => alAprobarWeb(x), Personalizado: window.Personalizado, Armar: window.Armar, botonTutor, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.estudio = () => VS.pinta();
-const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, vista: () => vista });
+const trataPuntosIdioma = (r, ok) => { trataPuntos(r, ok); acreditaNiveles(); };   // Inglés y Habla también cuentan para los niveles
+const VH = window.VistaHabla({ P, N, J, U, Voz, ir, aviso, botonTutor, trataPuntos: trataPuntosIdioma, chipPuntos, vista: () => vista });
 PINTA.habla = () => VH.pinta();
 PINTA.examen = () => VE.pinta();
 /* Los proyectos del laboratorio se guardan también en la cuenta (Supabase) si hay cuentas y se entró */
 const nubeProyectos = conCuentas ? { activa: () => !!C.sesion() && P.enNube, usuario: () => (C.sesion() || { user: {} }).user.id, listaProyectos: C.listaProyectos, leeProyecto: C.leeProyecto, guardaProyecto: C.guardaProyecto, borraProyecto: C.borraProyecto } : null;
 const VP = window.VistaProyectos({ U, IDE: window.IDE, M, E, aviso, alAprobarWeb: x => alAprobarWeb(x), alLogro: x => alLogro(x), nube: nubeProyectos });
-const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
+const VI = window.VistaIngles({ P, N, I, U, Voz, ir, aviso, botonTutor, trataPuntos: trataPuntosIdioma, chipPuntos, sample: sampleActivo, apagaTutor: () => { tutorApagado = true; }, vista: () => vista });
 PINTA.ingles = () => VI.pinta();
 
 /* ───────────── Arranque ───────────── */

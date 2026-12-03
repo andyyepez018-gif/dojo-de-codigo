@@ -663,6 +663,76 @@ const html = [
       { ok: /h1\s*\{[^}]*color\s*:/i.test(src), texto: 'En <style> hay una regla h1 con color' }] }
 ];
 
+// Las variantes de consola reutilizan los datos, los casos y las familias de la ruta común.
+const consolaWeb = {
+  'dos-lineas': [p => `console.log("${p.a}");\nconsole.log("${p.b}");`, p => `echo "${p.a}\\n";\necho "${p.b}\\n";`,
+    (_, lang) => lang === 'js'
+      ? 'Cada llamada a console.log muestra el texto y baja de línea. Las comillas delimitan el texto.'
+      : 'Cada echo muestra su texto. El salto de línea escrito al final de cada cadena separa las dos salidas.'],
+  'sin-salto': [p => `console.log("${p.a}" + "${p.b}");`, p => `echo "${p.a}";\necho "${p.b}\\n";`,
+    'Al unir los textos no se añade ningún espacio entre ellos.'],
+  'texto-o-cuenta': [p => `console.log("${p.n} + ${p.m}");\nconsole.log(${p.n} + ${p.m});`, p => `echo "${p.n} + ${p.m}\\n";\necho ${p.n} + ${p.m};`],
+  comas: [p => `console.log("Tengo", ${p.n}, "${p.cosa}");`, p => `echo "Tengo ", ${p.n}, " ${p.cosa}";`,
+    (p, l) => l === 'js' ? 'console.log separa sus argumentos con espacios.' : 'echo concatena los argumentos. Los espacios están dentro de las comillas.'],
+  reasignar: [p => `let x = ${p.a};\nx = ${p.b};\nconsole.log(x);`, p => `$x = ${p.a};\n$x = ${p.b};\necho $x;`],
+  cambio: [p => `let a = ${p.x}, b = ${p.y};\na = b;\nb = a;\nconsole.log(a);\nconsole.log(b);`, p => `$a = ${p.x};\n$b = ${p.y};\n$a = $b;\n$b = $a;\necho "$a\\n$b";`],
+  acumular: [p => `let x = ${p.a};\nx += ${p.b};\nx *= 2;\nconsole.log(x);`, p => `$x = ${p.a};\n$x += ${p.b};\n$x *= 2;\necho $x;`],
+  comillas: [p => `const nombre = "${p.n}";\nconsole.log("nombre");\nconsole.log(nombre);`, p => `$nombre = "${p.n}";\necho "nombre\\n";\necho $nombre;`],
+  precedencia: [p => `console.log(${p.a} + ${p.b} * ${p.c});`, p => `echo ${p.a} + ${p.b} * ${p.c};`],
+  parentesis: [p => `console.log((${p.a} + ${p.b}) * ${p.c});`, p => `echo (${p.a} + ${p.b}) * ${p.c};`],
+  modulo: [p => `console.log(${p.a} % ${p.b});`, p => `echo ${p.a} % ${p.b};`],
+  'division-entera': [p => `console.log(Math.trunc(${p.a} / ${p.b}));`, p => `echo intdiv(${p.a}, ${p.b});`,
+    'La división entera conserva el cociente sin su parte decimal.'],
+  'leer-doble': [() => 'const n = Number(prompt());\nconsole.log(n * 2);', () => '$n = (int) readline();\necho $n * 2;',
+    'Se convierte la entrada de texto en un número antes de multiplicarla.'],
+  'input-texto': [() => 'const n = prompt();\nconsole.log(n + n);', () => '$n = readline();\necho $n . $n;',
+    'La lectura entrega texto y aquí se unen dos copias de ese texto.'],
+  saludo: [() => 'const nombre = prompt();\nconsole.log("Hola, " + nombre);', () => '$nombre = readline();\necho "Hola, " . $nombre;',
+    'Se lee un nombre y se le antepone el saludo con su espacio.'],
+  'suma-dos': [() => 'const a = Number(prompt());\nconst b = Number(prompt());\nconsole.log(a + b);', () => '$a = (int) readline();\n$b = (int) readline();\necho $a + $b;',
+    'Convierte las dos entradas en números y suma sus valores.'],
+  'si-sino': [p => `const x = ${p.x};\nif (x > ${p.lim}) {\n  console.log("grande");\n} else {\n  console.log("pequeño");\n}`, p => `$x = ${p.x};\nif ($x > ${p.lim}) {\n    echo "grande";\n} else {\n    echo "pequeño";\n}`],
+  'y-o': [p => `const x = ${p.x};\nif (x > ${p.a} ${p.o ? '||' : '&&'} x < ${p.b}) console.log("sí");\nelse console.log("no");`, p => `$x = ${p.x};\nif ($x > ${p.a} ${p.o ? '||' : '&&'} $x < ${p.b}) echo "sí";\nelse echo "no";`],
+  notas: [p => `const nota = ${p.nota};\nif (nota >= 90) console.log("A");\nelse if (nota >= 70) console.log("B");\nelse console.log("C");`, p => `$nota = ${p.nota};\nif ($nota >= 90) echo "A";\nelseif ($nota >= 70) echo "B";\nelse echo "C";`],
+  'par-impar': [p => `const n = ${p.n};\nconsole.log(n % 2 === 0 ? "par" : "impar");`, p => `$n = ${p.n};\necho $n % 2 === 0 ? "par" : "impar";`],
+  'cuenta-atras': [p => `let n = ${p.a};\nwhile (n > 0) {\n  console.log(n);\n  n -= ${p.s};\n}`, p => `$n = ${p.a};\nwhile ($n > 0) {\n    echo "$n\\n";\n    $n -= ${p.s};\n}`],
+  duplicar: [p => `let c = 0, x = 1;\nwhile (x < ${p.lim}) {\n  x *= 2;\n  c++;\n}\nconsole.log(c);`, p => `$c = 0;\n$x = 1;\nwhile ($x < ${p.lim}) {\n    $x *= 2;\n    $c++;\n}\necho $c;`],
+  digitos: [p => `let n = ${p.num}, suma = 0;\nwhile (n > 0) {\n  suma += n % 10;\n  n = Math.trunc(n / 10);\n}\nconsole.log(suma);`, p => `$n = ${p.num};\n$suma = 0;\nwhile ($n > 0) {\n    $suma += $n % 10;\n    $n = intdiv($n, 10);\n}\necho $suma;`,
+    'El resto da la última cifra y la división entera la elimina antes de la siguiente vuelta.'],
+  'mientras-nunca': [p => `let x = ${p.a};\nwhile (x < ${p.b}) {\n  console.log(x);\n  x++;\n}\nconsole.log("fin");`, p => `$x = ${p.a};\nwhile ($x < ${p.b}) {\n    echo "$x\\n";\n    $x++;\n}\necho "fin";`],
+  'suma-1-n': [p => `let suma = 0;\nfor (let i = 1; i <= ${p.n}; i++) suma += i;\nconsole.log(suma);`, p => `$suma = 0;\nfor ($i = 1; $i <= ${p.n}; $i++) $suma += $i;\necho $suma;`],
+  paso: [p => `for (let i = ${p.a}; i <= ${p.b}; i += ${p.s}) console.log(i);`, p => `for ($i = ${p.a}; $i <= ${p.b}; $i += ${p.s}) echo "$i\\n";`],
+  'range-cero': [p => `for (let i = 0; i < ${p.n}; i++) console.log(i);`, p => `for ($i = 0; $i < ${p.n}; $i++) echo "$i\\n";`,
+    p => `El contador empieza en 0 y la condición i < ${p.n} deja fuera el valor ${p.n}.`],
+  factorial: [p => `let f = 1;\nfor (let i = 1; i <= ${p.n}; i++) f *= i;\nconsole.log(f);`, p => `$f = 1;\nfor ($i = 1; $i <= ${p.n}; $i++) $f *= $i;\necho $f;`],
+  indice: [p => `const a = [${p.x}, ${p.y}, ${p.z}];\nconsole.log(a[1]);`, p => `$a = [${p.x}, ${p.y}, ${p.z}];\necho $a[1];`,
+    p => `El primer elemento está en a[0] y vale ${p.x}. La posición a[1] contiene el segundo valor, ${p.y}.`],
+  'suma-lista': [p => `const a = [${p.v.join(', ')}];\nlet suma = 0;\nfor (const x of a) suma += x;\nconsole.log(suma);`, p => `$a = [${p.v.join(', ')}];\n$suma = 0;\nforeach ($a as $x) $suma += $x;\necho $suma;`],
+  mayor: [p => `const a = [${p.v.join(', ')}];\nlet m = a[0];\nfor (const x of a) if (x > m) m = x;\nconsole.log(m);`, p => `$a = [${p.v.join(', ')}];\n$m = $a[0];\nforeach ($a as $x) if ($x > $m) $m = $x;\necho $m;`],
+  agregar: [p => `const a = [${p.x}, ${p.y}];\na.push(${p.z});\nconsole.log(a.length, a[a.length - 1]);`, p => `$a = [${p.x}, ${p.y}];\n$a[] = ${p.z};\necho count($a), " ", $a[count($a) - 1];`,
+    'Añadir al final aumenta la longitud en uno. El último índice es la longitud menos uno.'],
+  doble: [p => `function doble(x) {\n  return x * 2;\n}\nconsole.log(doble(${p.a}) + 1);`, p => `function doble($x) {\n    return $x * 2;\n}\necho doble(${p.a}) + 1;`],
+  copia: [p => `function sube(x) {\n  x++;\n}\nconst n = ${p.a};\nsube(n);\nconsole.log(n);`, p => `function sube($x) {\n    $x++;\n}\n$n = ${p.a};\nsube($n);\necho $n;`,
+    'La función cambia el valor local de su parámetro numérico. La variable original conserva su valor.'],
+  'mayor-de-dos': [p => `function mayor(a, b) {\n  if (a > b) return a;\n  return b;\n}\nconsole.log(mayor(${p.x}, ${p.y}) * 2);`, p => `function mayor($a, $b) {\n    if ($a > $b) return $a;\n    return $b;\n}\necho mayor(${p.x}, ${p.y}) * 2;`],
+  'return-corta': [p => `function f(n) {\n  if (n > 3) return "grande";\n  return "chico";\n}\nconsole.log(f(${p.n}));`, p => `function f($n) {\n    if ($n > 3) return "grande";\n    return "chico";\n}\necho f(${p.n});`],
+  longitud: [p => `const s = "${p.w}";\nconsole.log([ ...s ].length);`, p => `$s = "${p.w}";\necho preg_match_all("/./us", $s);`,
+    'Se cuentan los caracteres del texto, incluidas las letras con tilde.'],
+  mayusculas: [p => `const s = "${p.w}";\nconsole.log(s.toUpperCase());`, p => `$s = "${p.w}";\necho strtoupper($s);`,
+    'Se muestra la versión del texto convertida a mayúsculas.'],
+  concatenar: [p => `const a = "${p.a}", b = "${p.b}";\nconsole.log(a + " " + b);`, p => `$a = "${p.a}";\n$b = "${p.b}";\necho $a . " " . $b;`,
+    'Se unen las dos palabras con un espacio entre ellas.'],
+  subcadena: [p => `const s = "${p.w}";\nconsole.log(s.slice(${p.i - 1}, ${p.i - 1 + p.k}));`, p => `$s = "${p.w}";\necho implode("", array_slice(preg_split("//u", $s, -1, PREG_SPLIT_NO_EMPTY), ${p.i - 1}, ${p.k}));`,
+    (p, l) => l === 'js' ? 'slice incluye el índice inicial y excluye el índice final.' : 'Se separan los caracteres, se toma un tramo desde el índice inicial y se vuelve a unir.']
+};
+const plantillasNivel = lang => ['js', 'php'].includes(lang)
+  ? plantillas.filter(t => Object.hasOwn(consolaWeb, t.id)) : plantillas.filter(t => langsDe(t).includes(lang));
+function codigoNivel(t, lang, p) {
+  if (lang === 'js') return consolaWeb[t.id][0](p);
+  if (lang === 'php') return '<?php\n' + consolaWeb[t.id][1](p);
+  return t[lang](p);
+}
+
 /* ───────────── Generador de retos ───────────── */
 function rng(semilla) {
   let a = semilla >>> 0;
@@ -744,13 +814,22 @@ function distractoresSalida(t, p, lang, salida, r) {
   return [...fijos, ...resto].slice(0, 3);
 }
 
+function explicaConsola(t, p, lang) {
+  const explica = consolaWeb[t.id][2];
+  return typeof explica === 'function' ? explica(p, lang) : explica || t.explica(p, 'cpp');
+}
+
 function generar(spec) {
   const t = porId[spec.tpl]; if (!t) return null;
   const lang = spec.lang; const r = rng(spec.seed); const p = t.gen(r);
-  const codigo = t[lang](p); const entradas = t.entradas ? t.entradas(p).map(String) : [];
-  const base = ejecuta(codigo, lang, entradas);
+  const esWeb = ['js', 'php'].includes(lang);
+  if (esWeb && (!Object.hasOwn(consolaWeb, t.id) || spec.tipo !== 'salida')) return null;
+  const codigo = codigoNivel(t, lang, p); const entradas = t.entradas ? t.entradas(p).map(String) : [];
+  // Las variantes web de estas familias tienen la misma salida que su referencia.
+  const referencia = t.py ? 'py' : 'cpp';
+  const base = esWeb ? ejecuta(t[referencia](p), referencia, entradas) : ejecuta(codigo, lang, entradas);
   if (base.error) throw new Error(`La plantilla ${t.id} (${lang}) falla: ${base.error.message}`);
-  const reto = { spec: { ...spec }, tema: t.tema, lang, codigo, entradas, salida: base.salida, explica: t.explica(p, lang), tipo: spec.tipo };
+  const reto = { spec: { ...spec }, tema: t.tema, lang, codigo, entradas, salida: base.salida, explica: esWeb ? explicaConsola(t, p, lang) : t.explica(p, lang), tipo: spec.tipo };
   const conTipo = tipo => { reto.tipo = tipo; reto.spec.tipo = tipo; };
   const arma = { hueco: () => hueco(reto, r), ordenar: () => ordenar(reto, r), error: () => error(reto, r), traducir: () => traducir(reto, t, p, spec, r), completa: () => completaLinea(reto, r) };
   if (spec.tipo !== 'salida') {
@@ -852,7 +931,7 @@ function traducir(reto, t, p, spec, r) {
   return { origen, codigoOrigen: t[origen](p), opciones: opciones.map(o => o.codigo), motivos: opciones.map(o => o.motivo), correcta: opciones.findIndex(o => o.codigo === correcto) };
 }
 function completo(codigo, lang) {
-  if (lang === 'py') return codigo + '\n';
+  if (lang === 'py' || lang === 'js' || lang === 'php') return codigo + '\n';
   const ls = codigo.split('\n'); const fuera = [], dentro = [];
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i];
@@ -878,6 +957,6 @@ function compruebaEjercicio(codigo, lang, pruebas) {
 
 const ejercicioPorId = id => { for (const t of temas) for (const e of t.ejercicios) if (e.id === id) return { tema: t, ej: e }; return null; };
 
-raiz.Dojo = { compruebaEjercicio, compruebaCompleta, ejercicioPorId, temas, plantillas, html, porId, langsDe, generar, compruebaOrden, completo, limpia, rng, TIPOS, NOMBRE_TIPO, NOMBRE_LANG: L };
+raiz.Dojo = { compruebaEjercicio, compruebaCompleta, ejercicioPorId, temas, plantillas, plantillasNivel, codigoNivel, html, porId, langsDe, generar, compruebaOrden, completo, limpia, rng, TIPOS, NOMBRE_TIPO, NOMBRE_LANG: L };
 if (typeof module !== 'undefined' && module.exports) module.exports = raiz.Dojo;
 })(typeof window !== 'undefined' ? window : globalThis);

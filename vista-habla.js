@@ -134,6 +134,8 @@ raiz.VistaHabla = function (ctx) {
     if (!st.respondido && /^[1-4]$/.test(ev.key)) { ev.preventDefault(); responde(+ev.key - 1); }
     else if (st.respondido && ev.key === 'Enter' && !(ev.target.closest && ev.target.closest('button'))) { ev.preventDefault(); siguiente(); }
   });
-  return { pinta, practicar, inicio: () => { st.modo = 'inicio'; }, estado: st };
+  /* Abre un bloque (desde el perfil: lo que falta para el siguiente nivel) */
+  function abrirBloque(id) { if (!J.porId[id]) return; st.abierto = id; st.modo = 'bloque'; if (vista() !== 'habla') ir('habla'); else { pinta(); window.scrollTo(0, 0); } }
+  return { pinta, practicar, abrirBloque, inicio: () => { st.modo = 'inicio'; }, estado: st };
 };
 })(window);

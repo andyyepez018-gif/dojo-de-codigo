@@ -23,6 +23,7 @@ const srv = http.createServer((q, r) => {
   const p = await c.newPage();
   p.on('pageerror', e => errores.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|Failed to load/.test(m.text())) errores.push(m.text()); });
   await p.goto('http://localhost:8771/'); await p.waitForSelector('.bienvenida');
+  await p.getByRole('button', { name: 'Python' }).click(); await p.getByRole('button', { name: 'Seguir' }).click();
   await p.getByRole('button', { name: 'Empezar' }).click(); await p.waitForTimeout(2500);
   ok('guarda el progreso en la cuenta (base de datos)', await p.evaluate(() => window.__guardado.length > 0 && window.__guardado.at(-1).bienvenida === true));
   ok('el pie dice que se guarda en la cuenta', /en tu cuenta/.test(await p.textContent('#pie-lateral')));

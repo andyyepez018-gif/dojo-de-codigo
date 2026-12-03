@@ -626,6 +626,35 @@ details.desplegable[open] { display: grid; gap: 14px; }
 .bienvenida h1 { font-size: clamp(24px, 5vw, 30px); font-weight: 900; }
 .pasos { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
 .pasos li::marker { font: 700 16px var(--f-titulo); color: var(--ai); }
+/* Tus lenguajes (bienvenida y Plan): cada opción es un botón que se marca */
+.elige-rutas { display: grid; gap: var(--e5); }
+.grupo-rutas { border: 0; margin: 0; padding: 0; display: grid; gap: var(--e2); min-width: 0; }
+.grupo-rutas legend { font: 600 var(--t-md)/1.3 var(--f-texto); padding: 0; }
+.grupo-rutas > p { margin: 0; font-size: var(--t-sm); }
+.opciones-ruta { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--e2); }
+.opcion-ruta { display: flex; align-items: flex-start; gap: var(--e3); text-align: left; padding: 12px 14px; border-radius: var(--r-g);
+  border: 1px solid var(--linea-fuerte); background: var(--superficie); color: var(--tinta); font: inherit; cursor: pointer; min-height: 44px; position: relative; }
+.opcion-ruta:hover { border-color: var(--ai); }
+.opcion-ruta[aria-pressed="true"] { border-color: var(--ai); background: var(--ai-suave); box-shadow: inset 0 0 0 1px var(--ai); }
+.opcion-ruta[aria-pressed="true"]::after { content: "✓"; position: absolute; top: 8px; right: 10px; font-weight: 700; color: var(--ai); }
+.opcion-ruta .texto-opcion { display: grid; gap: 2px; padding-right: 16px; }
+.opcion-ruta small { color: var(--tinta-2); font-size: var(--t-sm); line-height: 1.4; }
+.siempre-rutas { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r-g); background: var(--hundido); }
+.siempre-rutas p { margin: 0; color: var(--tinta-2); }
+.error-campo { margin: 0; color: var(--mal); font-weight: 500; }
+/* Cómo funciona el Dojo */
+.guia-secciones { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e3); }
+.guia-seccion { display: grid; grid-template-columns: 36px 1fr; gap: var(--e3); align-items: start; }
+.guia-seccion p { margin: 2px 0 0; color: var(--tinta-2); }
+.icono-guia { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r); background: var(--hundido); color: var(--ai); }
+.icono-guia svg { width: 20px; height: 20px; }
+.guia-seccion-lab { padding: 12px 14px 14px; margin: 0 -14px; border-radius: var(--r-g); background: var(--ai-suave); }
+.guia-seccion-lab .icono-guia { background: var(--superficie); }
+.guia-lab { margin-top: var(--e2); }
+.guia-lab li { color: var(--tinta-2); }
+.guia-lab li b { color: var(--tinta); }
+.tag-asignado { font-size: var(--t-xs); font-weight: 600; color: var(--ai); background: var(--ai-suave); border-radius: var(--r-s); padding: 2px 6px; margin-left: auto; }
+
 .ajuste { display: grid; gap: 6px; font-size: 14px; }
 .ajustes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 .siguiente { box-shadow: inset 3px 0 0 var(--ai); }   /* lo siguiente que toca: una raya de acento, no un marco */
@@ -818,9 +847,49 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 .dato-perfil { display: grid; gap: 2px; padding: 12px 14px; border-radius: 12px; background: var(--hundido); }
 .dato-perfil b { font: 700 22px/1.1 var(--f-titulo); }
 .dato-perfil span { font-size: 13.5px; }
+.foco-nivel { justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--ai-suave); color: var(--tinta); }
+/* Tus niveles por lenguaje (perfil) */
+.nivel-lang { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--linea); border-radius: 12px; background: var(--superficie); }
+.nivel-lang h3 { gap: 8px; align-items: center; font-size: 17px; }
+.puntos-nivel { color: var(--tinta); white-space: nowrap; }
+.requisitos-nivel { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.requisitos-nivel li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+.marca-requisito { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--hundido); color: var(--tinta-2); }
+.requisitos-nivel li.hecho .marca-requisito { background: var(--bien-suave); color: var(--bien); }
+.enlaces-requisito { display: flex; flex-wrap: wrap; gap: 6px; }
+.enlaces-requisito .btn { min-height: 36px; }
+.marco-insignia { overflow-x: auto; max-width: 100%; }
+.marco-insignia .vista-insignia { display: block; min-height: 260px; }
+.herramienta-perfil .requisito-insignia { color: var(--tinta-2); font-size: 14px; }
+.nivel-pendiente { padding: 10px 12px; border-radius: 10px; background: var(--hundido); }
+.escalera-lenguaje { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 4px; font-size: 14px; color: var(--tinta-2); }
+.escalera-lenguaje li.actual { color: var(--tinta); }
+.escalera-lenguaje li.actual::marker { color: var(--ai); font-weight: 700; }
 .logros-perfil { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .logros-perfil li { display: flex; gap: 12px; align-items: center; }
 .logros-perfil li > span { display: grid; }
+/* Tu ficha: compañeros y panel del instructor (vista-perfil.js → VistaFicha) */
+.lista-companeros { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.companero h2 { font-size: var(--t-md); overflow-wrap: anywhere; }
+.niveles-ficha { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.niveles-ficha li { display: flex; gap: 8px; align-items: baseline; font-size: var(--t-sm); }
+.lista-fichas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e2); }
+.lista-fichas li { display: grid; gap: var(--e2); padding-bottom: var(--e3); border-bottom: 1px solid var(--linea); }
+.lista-fichas li:last-child { border-bottom: 0; padding-bottom: 0; }
+.codigo-ficha, .codigo-instructores { margin: 0; overflow-wrap: anywhere; }
+.codigo-ficha b, .codigo-instructores b { font: 700 var(--t-md) var(--f-codigo); letter-spacing: .08em; }
+.abrir-ficha { flex: 1; display: flex; justify-content: space-between; gap: var(--e3); flex-wrap: wrap; text-align: left; padding: 12px 14px; min-height: 48px;
+  border: 1px solid var(--linea-fuerte); border-radius: var(--r); background: var(--superficie); color: var(--tinta); font: inherit; cursor: pointer; }
+.abrir-ficha:hover { border-color: var(--ai); background: var(--ai-suave); }
+.abrir-ficha:focus-visible, .nombre-aprendiz:focus-visible, .tabla-desplaza:focus-visible { outline: 2px solid var(--ai); outline-offset: 2px; }
+.tabla-desplaza { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.tabla-ficha { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.tabla-ficha th, .tabla-ficha td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linea); white-space: nowrap; vertical-align: middle; }
+.tabla-ficha thead th { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tinta-3); font-weight: 600; }
+.tabla-ficha td.num { text-align: center; }
+.nombre-aprendiz { display: inline-flex; gap: 8px; align-items: center; border: 0; background: none; padding: 4px 0; color: var(--ai); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.nombre-aprendiz:hover span { text-decoration: underline; }
+.nombre-aprendiz .avatar { box-shadow: none; }
 @media (max-width: 520px) { .cuerpo-perfil { justify-content: center; text-align: center; } .rango-perfil { justify-content: center; } .cuerpo-perfil .fila { justify-content: center; } }
 .ide-solucion summary { cursor: pointer; font-size: 13px; color: var(--ai); }
 .ide-solucion ul { margin: 6px 0 0; padding-left: 18px; }
@@ -930,6 +999,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }   /* los tí
       <section id="v-plan" data-vista="plan" hidden></section>
       <section id="v-examen" data-vista="examen" hidden></section>
       <section id="v-perfil" data-vista="perfil" hidden></section>
+      <section id="v-entrega" data-vista="entrega" hidden></section>
+      <section id="v-insignia" data-vista="insignia" hidden></section>
+      <section id="v-ficha" data-vista="ficha" hidden></section>
     </div>
   </main>
   <nav class="pestanas" id="menu-pestanas" aria-label="Secciones"></nav>

@@ -6,7 +6,7 @@ let bien = 0, mal = 0; const ok = (n, c, d) => { if (c) { bien++; console.log(' 
   const b = await chromium.launch(), c = await b.newContext({ viewport: { width: 1280, height: 900 } });
   await c.addInitScript(() => { try { localStorage.setItem('dojo-pruebas', '1'); localStorage.setItem('dojo-cuenta-config', JSON.stringify({ url: '', anon: '' })); } catch (e) {} });
   const A = await c.newPage(), B = await c.newPage();
-  await A.goto(URL + '#hoy'); await A.getByRole('button', { name: 'Empezar', exact: true }).click(); await A.waitForTimeout(300);
+  await A.goto(URL + '#hoy'); await A.getByRole('button', { name: 'Python' }).click(); await A.getByRole('button', { name: 'Seguir' }).click(); await A.getByRole('button', { name: 'Empezar', exact: true }).click(); await A.waitForTimeout(300);
   await B.goto(URL + '#plan'); await B.waitForTimeout(500);
   const puntos = async p => Number((await p.locator('#rango-lateral .rango-texto small').innerText()).replace(/\D/g, ''));
   // A guarda un progreso más nuevo, como hace la app al acertar (aquí, sin azar: +120 puntos de código)

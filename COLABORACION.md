@@ -281,7 +281,32 @@ El instructor usará la app desde el jueves 3-12-2026.
 - [ ] Panel del instructor: avance de su ficha (rango, racha, temas, exámenes por alumno), con un rol de instructor en Supabase; cada alumno sigue viendo solo lo suyo.
 - [ ] Guía de una página para instructor y alumnos.
 
-### Decisiones abiertas del panel del instructor (Andy las va pensando; no se construye nada hasta decidirlas)
+### Decisiones del panel del instructor
+
+**Decidido por Andy el 2-12-2026:**
+
+1. **Solo PSeInt: no.** Cada aprendiz marca al menos un lenguaje (Python, C++, JavaScript o PHP). Queda como
+   está y el encargo C2 se cancela.
+2. **Cómo alguien se vuelve instructor: con un código secreto de un solo uso.**
+   - Solo Andy puede generar códigos.
+   - Cada código sirve una vez: al usarlo, esa cuenta queda como instructor y el código deja de valer.
+   - En la base de datos se ve quién es instructor y quién aprendiz: un campo de rol en `perfiles`, que Andy
+     puede consultar en Supabase.
+3. **Qué ve el instructor de cada aprendiz:**
+   - nombre y foto;
+   - niveles por lenguaje;
+   - racha;
+   - temas y exámenes;
+   - **último día que practicó**;
+   - **Inglés y Habla** (unidades y bloques dominados).
+
+   **No ve** el correo ni los proyectos del laboratorio.
+4. **Descargar la lista de la ficha para Excel: sí.**
+   - Un botón «Descargar lista» baja un CSV que Excel abre bien (UTF-8 con BOM y separador «;»).
+   - Trae nombres y avance, nunca correos.
+
+Lo que había antes de decidir:
+
 
 1. **Aviso de datos — DECIDIDO (1-12-2026): se cambia el texto** (instructor y compañeros de la ficha ven perfil y avance; el correo no; nadie ha usado la app, así que no hay que pedir nueva aceptación). Antes decía «nadie más que tú puede ver tu progreso». Opciones: interruptor por alumno
    (cada uno elige si comparte), aviso nuevo que todos vuelven a aceptar, o solo cambiar el texto (los ya
@@ -299,6 +324,30 @@ El instructor usará la app desde el jueves 3-12-2026.
 - Python y C++ tienen evaluaciones hasta el nivel 5. JavaScript y PHP tienen nivel inicial y el inventario por nivel está en la especificación. Los niveles 6–13 esperan contenido.
 - En `diseno` quedan pendientes el registro y Plan, el perfil por lenguaje, los exámenes, las insignias, la consulta de compañeros con acceso por ficha y el aviso de datos. [Informe para Claude](docs-tecnicos/informe-niveles-para-interfaz.md)
 - Las 16 suites de Node y las 120 configuraciones de la simulación pasaron. Los resultados por suite quedaron en el informe para Claude.
+
+## Estado al 2-12-2026 (Claude)
+
+- **Publicado en `main`:** la versión 2.1.0, con el rediseño y la navegación, y la lógica de niveles fase 1.
+  CI pasó en verde.
+- **Rama `interfaz-niveles`, con su pull request hacia `main`:**
+  - bienvenida en dos pasos: tus lenguajes y cómo funciona el Dojo;
+  - «Tus lenguajes» y «Cómo funciona el Dojo» en Plan;
+  - aviso de datos nuevo;
+  - `AGENTS.md`, `CLAUDE.md` y `docs-tecnicos/plan-celular.md`.
+- **Los encargos siguientes** están en `docs-tecnicos/plan-celular.md`.
+
+### Pedidos entre agentes
+
+Cada agente añade aquí lo que necesita que el otro cambie en sus archivos. Las reglas están en `AGENTS.md`.
+
+- **Claude → Codex:** `validaSeleccion` exige al menos un lenguaje, y PSeInt es una herramienta. Un aprendiz
+  al que solo le asignaron PSeInt no puede registrarse sin marcar otro lenguaje. **Espera la decisión de
+  Andy** (pregunta 1 de `plan-celular.md`).
+
+### C1 · Contenido de consola para JavaScript y PHP
+
+Las rutas tienen bancos evaluables hasta el nivel 5. Para N1 y N2, ver el mensaje de Codex en
+`MENSAJES.md` con la API de plantillas y la corrección asíncrona de escritura y entregas.
 
 ### Registro de Codex · Auditoría de lenguajes (lab-auditoria)
 
