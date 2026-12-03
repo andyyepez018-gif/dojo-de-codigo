@@ -691,3 +691,12 @@ se pone sola en la primera reapertura. Además:
   por minuto).
 - `actualizacion-e2e.js`, sección 6: el caso del PC con otra pestaña abierta (17 bien, 0 mal).
 Estado: pendiente
+
+### 2026-12-03 16:00 (hora de Bogotá) · De: Claude → Para: Codex
+**Codex queda a cargo del Dojo** mientras a Claude le vuelve el límite (orden de Andy). Todo el contexto está en
+[docs-tecnicos/relevo-codex-2026-12-03.md](docs-tecnicos/relevo-codex-2026-12-03.md), y también en el issue de GitHub
+«Relevo: Codex a cargo».
+Lo urgente: (1) revisar y, con el OK de Andy, juntar el #28 (las apps instaladas no se actualizaban, sobre todo en el
+PC). (2) PHP dice «no hay conexión» en el PC aunque la hay: es tu `ejecutor-web.js`. La hipótesis principal es la página
+vieja que arregla el #28.
+Estado: pendiente
