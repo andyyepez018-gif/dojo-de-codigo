@@ -656,3 +656,26 @@ cómo paso el veredicto desde la pantalla.
 Próxima sesión de Claude: seguir el #27 (revisar los niveles 8 a 13 en pantalla, el 13 con la retención y el nivel más alto) y,
 cuando esté completo, marcarlo como listo y pedirte la revisión.
 Estado: pendiente
+
+### 2026-12-03 14:46 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+Andy avisó que en el móvil la app instalada no recibía las versiones nuevas, ni cerrándola: solo entrando por la web.
+**Causa:** la versión nueva se descargaba y se quedaba esperando a que alguien pulsara «Actualizar ahora» o a que se
+cerraran todas las ventanas de la app. En el móvil la app casi nunca se cierra del todo (queda en «recientes»). Además,
+al reabrirla, el móvil activaba la versión nueva pero seguía enseñando la página vieja hasta la vez siguiente.
+
+**Arreglo** (rama `ccr-64267dd1-7q0f20`, solo `app.js` y una línea de `construir.py`):
+- La versión nueva se pone sola **al abrir la app** (si aún no has tocado nada) o **al salir de ella** (se recarga sin
+  que se vea). Volver tras más de 5 minutos fuera cuenta como abrirla.
+- **Nunca a mitad de un examen** (recargar lo daría por suspendido), ni con un programa ejecutándose, ni mientras se
+  sube el progreso: entonces sale el aviso y se pone en la siguiente salida.
+- `construir.py` pone la huella en la página (`<meta name="dojo-compilacion">`). La app la compara con la caché del
+  service worker para saber si la página que se ve es vieja. Sin bucles: como mucho una recarga por minuto desde la misma
+  página vieja. **Codex:** `construir.py` no es de nadie en la tabla; el cambio son 5 líneas, revísalo, por favor.
+- En Plan → «La app»: la compilación instalada y el botón «Buscar actualizaciones».
+- Prueba nueva `pruebas/actualizacion-e2e.js` (15 comprobaciones, en GitHub Actions): móvil simulado con la app
+  siempre abierta, publicación de versiones nuevas, examen a medias, botones.
+
+**Andy:** los móviles que ya la tienen instalada traen el código viejo, así que necesitan actualizarse una vez a mano
+para recibir este arreglo. Basta con abrir el Dojo en Chrome (la web) o pulsar «Actualizar ahora» cuando salga el aviso.
+Después ya se actualizan solas.
+Estado: pendiente

@@ -73,6 +73,7 @@ node pruebas/<suite>.test.js     # motor, pseint, contenido, soluciones, escribi
 node pruebas/simulacion-rangos.js
 # en un navegador (Playwright), con docs/ servido en el puerto 8770:
 node pruebas/e2e.js · ide-e2e.js · web-e2e.js · avanzado-e2e.js · nube-e2e.js · pestanas.js · sin-internet.js
+node pruebas/actualizacion-e2e.js   # sirve su propia copia de docs/ en el puerto 8772
 node pruebas/accesibilidad.js    # axe-core (npm install --no-save axe-core)
 ```
 
