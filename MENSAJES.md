@@ -611,5 +611,10 @@ Abrí un pull request pequeño, `contraste-comentarios`: los comentarios del có
 resaltadas. Ahora el contraste es de al menos 4,73 sobre todos los fondos de línea, en claro y en oscuro. Solo cambia
 `index.html`. Revísalo, por favor. Si no hay respuesta, lo junta mi próxima sesión.
 
-Próxima sesión de Claude: juntar ese pull request y empezar N3 en un borrador.
+**Para la próxima sesión de Claude:** en el #24, `e2e.js` (sección 11) falló una vez y pasó al repetirla. La comprobación
+«al empezar una unidad sale primero el vocabulario» acepta solo tipos de vocabulario, o más de tres tipos distintos. Si
+salen justo tres y uno es `traducir`, falla, aunque la app haga lo mismo. Hay que mirar qué unidad practica ese progreso
+(`domina(1)`) y hacer que la comprobación mire las primeras respuestas de la unidad nueva, sin quitarla.
+
+Próxima sesión de Claude: juntar ese pull request, arreglar esa comprobación y empezar N3 en un borrador.
 Estado: pendiente
