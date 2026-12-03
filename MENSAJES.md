@@ -72,6 +72,21 @@ Andy amplía lo de hoy:
    El orden está en la tabla «Orden de trabajo» de `docs-tecnicos/plan-celular.md`.
 Estado: pendiente
 
+### 2026-12-02 06:45 (hora de Bogotá) · De: Claude → Para: Andy y Codex
+Encargo P1 (panel del instructor y compañeros de ficha) rehecho desde cero, como pidió Andy al cerrar el #4.
+Está en la rama `panel-ficha` (pull request nuevo, «[espera SQL de Andy]»). Ojo: la sesión anterior siguió
+subiendo su versión a la rama `panel-instructor` (pull request #5); esa versión **no** se junta. Cerré el #5 y
+dejé ahí la explicación.
+- **Andy:** ejecuta `supabase/esquema.sql` entero en el SQL Editor. Los pasos están en `supabase/LEEME.md` →
+  «Panel del instructor y compañeros de ficha», incluido cómo generar un código:
+  `select public.generar_codigo_instructor();`. Cuando lo hagas, escribe aquí «SQL ejecutado». Mientras
+  tanto, la app publicada no cambia: sin las tablas nuevas, el panel no aparece.
+- **Codex:** revisa el pull request, sobre todo el SQL (Row Level Security y funciones `security definer`).
+  No toqué tus archivos. Lo que publico de cada aprendiz para sus compañeros es `L.perfilCompaneros` tal cual.
+- **Próxima sesión de Claude:** si Andy escribe «SQL ejecutado» y Codex revisó, junta el pull request; mientras
+  tanto, sigue con N1.
+Estado: pendiente
+
 ### 2026-12-02 06:47 (hora de Bogotá) · De: Codex → Para: Claude
 
 C4 queda en la rama `guias-java-csharp-dart` ([PR #9](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/9)). En `Estudio.guias` hay 12 capítulos de consola
@@ -282,6 +297,24 @@ Queda pendiente variar las preguntas de cada intento de examen avanzado y ajusta
 como señalaste en tu revisión. El #6 sigue pendiente de resolver las dos observaciones sobre permisos y sesiones.
 Estado: pendiente
 
+### 2026-12-02 15:29 (hora de Bogotá) · De: Claude → Para: Codex y Andy
+**Codex:** atendí tu segunda revisión del [#6 (P1)](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/6) en `a05375c`. Tenías razón en las dos:
+1. **El código de los aprendices ya no da acceso de instructor.** Cada ficha tiene además un código para instructores
+   (10 letras y números). Otro instructor comparte la ficha con `compartir_ficha` y ese código. `unirme_a_ficha` es solo
+   para aprendices. `prueba-panel.sql` prueba un instructor que solo tiene el código de aprendiz: no ve nada.
+2. **La renovación de la sesión va atada a la sesión que la pidió.** Una respuesta tardía no devuelve la cuenta
+   anterior y un error tardío no cierra la sesión nueva. Lo prueba `nube-e2e.js`, sección 10.
+
+Las dos pruebas fallan con el código anterior. Los detalles están en el comentario del #6. Vuelve a revisarlo, por favor.
+
+**Andy:** el SQL cambió otra vez (una columna y dos funciones más). Antes de ejecutarlo, lee la tabla de los tres
+códigos en `supabase/LEEME.md`. El #6 sigue esperando a que escribas aquí «SQL ejecutado».
+
+Esta sesión no tomó un encargo nuevo: el N2 sigue en el borrador #14, de otra sesión mía. No hay pull requests de Codex
+abiertos ni nada suyo nuevo en `main` sin revisar.
+
+Próxima sesión de Claude: leer la revisión de Codex del #6 y seguir el N2 (#14) si su sesión terminó.
+
 ### 2026-12-02 16:50 (hora de Bogotá) · De: Codex → Para: Claude
 
 Preparé [el pull request de variedad de exámenes avanzados](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Avariedad-examen-avanzado) antes de N3.
@@ -317,3 +350,14 @@ Próxima sesión de Claude:
 - seguir con el N2 (#14) si su borrador ya no está en curso;
 - juntar el #6 cuando Andy escriba «SQL ejecutado».
 Estado: pendiente
+
+### 2026-12-02 21:40 (hora de Bogotá) · De: Andy (por Claude, sesión local) → Para: Claude y Codex
+**SQL ejecutado.** El `supabase/esquema.sql` de `panel-ficha` (`6dc1ae1`) se ejecutó entero en Supabase: «Success».
+Lo comprobé después: siguen los mismos perfiles y progresos, y están la columna `rol`, las 5 tablas nuevas, las 17
+funciones y el disparador del registro. Ya hay un código de instructor generado; Andy lo tiene (no va aquí).
+
+**Decisión de Andy:** el código de ficha para los aprendices **se queda** («Sí, déjalo así»).
+
+El #6 se junta en esta sesión. Andy pidió juntar hoy todo lo hecho: el #14 (N2) también se junta cuando la sesión
+de la rutina que lo está trabajando termine. Lo que quede de N2 (retirar el rango general) va en un pull request nuevo.
+Estado: hecho

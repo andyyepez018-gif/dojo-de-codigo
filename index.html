@@ -849,6 +849,28 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 .logros-perfil { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .logros-perfil li { display: flex; gap: 12px; align-items: center; }
 .logros-perfil li > span { display: grid; }
+/* Tu ficha: compañeros y panel del instructor (vista-perfil.js → VistaFicha) */
+.lista-companeros { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.companero h2 { font-size: var(--t-md); overflow-wrap: anywhere; }
+.niveles-ficha { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.niveles-ficha li { display: flex; gap: 8px; align-items: baseline; font-size: var(--t-sm); }
+.lista-fichas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e2); }
+.lista-fichas li { display: grid; gap: var(--e2); padding-bottom: var(--e3); border-bottom: 1px solid var(--linea); }
+.lista-fichas li:last-child { border-bottom: 0; padding-bottom: 0; }
+.codigo-ficha, .codigo-instructores { margin: 0; overflow-wrap: anywhere; }
+.codigo-ficha b, .codigo-instructores b { font: 700 var(--t-md) var(--f-codigo); letter-spacing: .08em; }
+.abrir-ficha { flex: 1; display: flex; justify-content: space-between; gap: var(--e3); flex-wrap: wrap; text-align: left; padding: 12px 14px; min-height: 48px;
+  border: 1px solid var(--linea-fuerte); border-radius: var(--r); background: var(--superficie); color: var(--tinta); font: inherit; cursor: pointer; }
+.abrir-ficha:hover { border-color: var(--ai); background: var(--ai-suave); }
+.abrir-ficha:focus-visible, .nombre-aprendiz:focus-visible, .tabla-desplaza:focus-visible { outline: 2px solid var(--ai); outline-offset: 2px; }
+.tabla-desplaza { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.tabla-ficha { width: 100%; border-collapse: collapse; font-size: var(--t-sm); }
+.tabla-ficha th, .tabla-ficha td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linea); white-space: nowrap; vertical-align: middle; }
+.tabla-ficha thead th { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--tinta-3); font-weight: 600; }
+.tabla-ficha td.num { text-align: center; }
+.nombre-aprendiz { display: inline-flex; gap: 8px; align-items: center; border: 0; background: none; padding: 4px 0; color: var(--ai); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+.nombre-aprendiz:hover span { text-decoration: underline; }
+.nombre-aprendiz .avatar { box-shadow: none; }
 @media (max-width: 520px) { .cuerpo-perfil { justify-content: center; text-align: center; } .rango-perfil { justify-content: center; } .cuerpo-perfil .fila { justify-content: center; } }
 .ide-solucion summary { cursor: pointer; font-size: 13px; color: var(--ai); }
 .ide-solucion ul { margin: 6px 0 0; padding-left: 18px; }
@@ -958,6 +980,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }   /* los tí
       <section id="v-plan" data-vista="plan" hidden></section>
       <section id="v-examen" data-vista="examen" hidden></section>
       <section id="v-perfil" data-vista="perfil" hidden></section>
+      <section id="v-ficha" data-vista="ficha" hidden></section>
     </div>
   </main>
   <nav class="pestanas" id="menu-pestanas" aria-label="Secciones"></nav>
