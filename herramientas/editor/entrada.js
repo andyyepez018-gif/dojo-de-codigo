@@ -1,7 +1,7 @@
 // Lo que el laboratorio usa de CodeMirror 6. `npm run build` lo empaqueta en ../../vendor/editor.js (window.CM).
 export { EditorState, Compartment, StateEffect, StateField, EditorSelection } from '@codemirror/state';
 export { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, dropCursor,
-  rectangularSelection, crosshairCursor, highlightSpecialChars, placeholder, Decoration, ViewPlugin, showPanel } from '@codemirror/view';
+  rectangularSelection, crosshairCursor, highlightSpecialChars, placeholder, Decoration, ViewPlugin, showPanel, WidgetType, MatchDecorator } from '@codemirror/view';
 export { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment, undo, redo, selectAll } from '@codemirror/commands';
 export { searchKeymap, highlightSelectionMatches, openSearchPanel, search, SearchQuery, setSearchQuery } from '@codemirror/search';
 export { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, completeFromList, snippetCompletion, startCompletion } from '@codemirror/autocomplete';
