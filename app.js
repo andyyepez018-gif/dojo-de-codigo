@@ -236,9 +236,29 @@ function puedeRecargar() {
   try { const [de, t] = (sessionStorage.getItem('dojo-recarga-version') || '|0').split('|'); return de !== COMPILACION || Date.now() - (+t || 0) > 60e3; }
   catch (e) { return true; }
 }
-const enUso = () => !!ls.get('examen-en-curso', null) || !!(typeof ejec !== 'undefined' && ejec && ejec.activo) || !!(P.t || P.escribiendo);
-function aplicaVersion(sw) {
+/* Lo que una recarga echaría a perder: un examen a medias, un programa del Laboratorio o de Proyectos ejecutándose
+   (o esperando un dato) y el progreso subiéndose. Lo miran todas las formas de recargar, también justo antes de
+   hacerlo: entre pedir la versión nueva y que llegue puede empezar algo. */
+function enUso() {
+  if (ls.get('examen-en-curso', null) || P.t || P.escribiendo) return true;
+  try { if (ejec && ejec.activo) return true; } catch (e) { /* aún sin laboratorio */ }
+  try { if (VP._st.ejecutando) return true; } catch (e) { /* aún sin Proyectos */ }
+  return false;
+}
+/* Recarga para poner la versión nueva, salvo que mientras tanto haya empezado algo: entonces se espera a la
+   siguiente salida de la app (la página vieja se detecta entonces con paginaVieja) */
+function recargaVersion() {
+  if (!actualizando) return;
+  if (enUso()) { actualizando = false; mostrarActualizacion(null); return; }
+  location.reload();
+}
+/* pedida: la pidió el aprendiz con un botón; si hay algo a medias, se le dice por qué no se pone todavía */
+function aplicaVersion(sw, pedida = false) {
   if (actualizando) return;
+  if (enUso()) {
+    if (pedida) aviso('Termina primero lo que tienes a medias (el examen, el programa o la subida de tu progreso): la versión nueva se pondrá sola al salir de la app.', 5000);
+    mostrarActualizacion(sw); return;
+  }
   actualizando = true;
   const el = $('#actualizacion');
   if (el && document.visibilityState === 'visible') { el.hidden = false; el.textContent = 'Actualizando el Dojo…'; }
@@ -247,7 +267,7 @@ function aplicaVersion(sw) {
     location.reload(); return;
   }
   sw.postMessage('actualizar');
-  setTimeout(() => location.reload(), 10e3);   // por si el navegador no avisa del cambio
+  setTimeout(recargaVersion, 10e3);   // por si el navegador no avisa del cambio
 }
 /* ¿Se puede poner ya? Al abrir (sin tocar nada aún) o con la app en segundo plano, y sin nada a medias */
 async function intentaAplicar() {
@@ -273,8 +293,7 @@ async function buscaVersion() {
   } catch (e) { fallo = true; }
   hay = !!registroSW.waiting || await paginaVieja();
   buscandoVersion = false;
-  if (hay && !ls.get('examen-en-curso', null)) return aplicaVersion(registroSW.waiting);
-  if (hay) mostrarActualizacion(registroSW.waiting);
+  if (hay) aplicaVersion(registroSW.waiting, true);
   else aviso(fallo ? 'No se pudo mirar si hay una versión nueva. Revisa la conexión a internet.' : 'Ya tienes la última versión del Dojo.', 4000);
   if (vista === 'plan') PINTA.plan();
 }
@@ -308,12 +327,12 @@ if (!enClaude && 'serviceWorker' in navigator && (location.protocol === 'https:'
     if (Date.now() - ultimaBusqueda > 60e3) { ultimaBusqueda = Date.now(); registroSW.update().catch(() => {}); }
   });
   window.addEventListener('pageshow', e => { if (e.persisted && registroSW) registroSW.update().catch(() => {}); });   // vuelve de la caché del navegador
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) location.reload(); else intentaAplicar(); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) recargaVersion(); else intentaAplicar(); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 function mostrarActualizacion(sw) {
   const el = $('#actualizacion'); if (!el || actualizando) return; el.hidden = false; el.textContent = '';
-  el.append(h('span', null, 'Hay una versión nueva del Dojo. Se pondrá sola al salir de la app.'), h('button', { class: 'btn chico', onclick: () => aplicaVersion(sw) }, 'Actualizar ahora'));
+  el.append(h('span', null, 'Hay una versión nueva del Dojo. Se pondrá sola al salir de la app.'), h('button', { class: 'btn chico', onclick: () => aplicaVersion(sw, true) }, 'Actualizar ahora'));
 }
 
 /* ───────────── Cabecera: tu foto, tus niveles por lenguaje y la racha ─────────────

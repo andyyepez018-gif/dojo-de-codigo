@@ -86,6 +86,40 @@ const servidor = spawn('python3', ['-m', 'http.server', String(PUERTO)], { cwd: 
   await visibilidad('hidden');
   ok('terminado el examen, se pone al salir de la app', await esperaVersion(4));
 
+  console.log('4b. Nunca con un programa de Proyectos ejecutándose (esperando un dato)');
+  await p.goto(URL + '#lab'); await p.waitForSelector('#v-lab .chips');
+  await p.locator('#v-lab .chip-proyectos').click(); await p.waitForSelector('.plantillas-ide', { timeout: 20000 });
+  await p.locator('.plantilla-ide', { hasText: 'Python' }).click();
+  await p.locator('.dialogo-ide input').fill('Saludo'); await p.locator('.dialogo-ide button[type=submit]').click();
+  await p.waitForSelector('.cm-editor', { timeout: 20000 });
+  await p.locator('#ide-ejecutar').click(); await p.waitForSelector('.ide-panel input.campo.mono', { timeout: 15000 });
+  publica(9); await llegaVersionNueva();
+  await visibilidad('hidden'); await pausa(4000);
+  ok('con un programa de Proyectos esperando un dato no recarga al salir', await version() === '4');
+  await visibilidad('visible');
+  await p.locator('#actualizacion button', { hasText: 'Actualizar ahora' }).click(); await pausa(1500);
+  ok('«Actualizar ahora» tampoco lo corta y explica por qué', await version() === '4' && /Termina primero/.test(await p.locator('#aviso').innerText()));
+  await p.locator('.ide-panel input.campo.mono').fill('Ana'); await p.keyboard.press('Enter');
+  const finPrograma = Date.now() + 10000;
+  while (Date.now() < finPrograma && !/Hola, Ana/.test(await p.locator('.ide-consola').innerText())) await pausa(200);
+  ok('el programa terminó con su dato', /Hola, Ana/.test(await p.locator('.ide-consola').innerText()));
+  await visibilidad('hidden');
+  ok('terminado el programa, se pone al salir de la app', await esperaVersion(9));
+
+  console.log('4c. Algo empieza entre pedir la versión nueva y recargar');
+  await p.goto(URL + '#hoy'); await p.waitForSelector('#v-hoy *', { state: 'attached' });
+  await toca(); publica(10); await llegaVersionNueva();
+  /* Justo cuando la app pide la versión nueva (al salir), el aprendiz vuelve y empieza un examen */
+  await p.evaluate(async () => {
+    const w = (await navigator.serviceWorker.getRegistration()).waiting, envia = w.postMessage.bind(w);
+    w.postMessage = m => { localStorage.setItem('dojo-examen-en-curso', JSON.stringify({ nivel: 'prueba', dueno: 'local', total: 0, inicio: Date.now() })); envia(m); };
+  });
+  await visibilidad('hidden'); await pausa(12000);   // más que los 10 s de reserva de aplicaVersion
+  ok('si empezó un examen mientras tanto, no recarga', await version() === '9' && await p.evaluate(() => !!localStorage.getItem('dojo-examen-en-curso')));
+  await p.evaluate(() => localStorage.removeItem('dojo-examen-en-curso'));
+  await visibilidad('hidden');
+  ok('terminado el examen, se pone al salir de la app', await esperaVersion(10));
+
   console.log('5. «Actualizar ahora» y «Buscar actualizaciones»');
   await toca(); publica(5); await llegaVersionNueva();
   await p.locator('#actualizacion button', { hasText: 'Actualizar ahora' }).click();
