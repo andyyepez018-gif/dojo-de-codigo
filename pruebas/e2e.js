@@ -825,13 +825,13 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('#examen tampoco pide nada para un nivel sin contenido', /nivel 6 todavía no está disponible/.test(tx5) && !/se abre cuando tengas/.test(tx5)
       && await p.locator('#v-examen .examen-lenguaje', { hasText: 'JavaScript' }).getByRole('button').count() === 0, tx5);
     await c.close();
-    // Python 5 (con C3, el nivel 6 tiene contenido): enseña lo que falta para el 6; los grupos avanzados van sin enlace hasta N3
+    // Python 5 (con C3, el nivel 6 tiene contenido): enseña lo que falta para el 6; con N3, cada grupo avanzado abre su práctica
     const n5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')); n5.bienvenida = true;
     ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, n5));
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
     const tp5 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
-    ok('Python 5 enseña lo que falta para el nivel 6, con sus grupos avanzados sin enlace', /Nivel 5/.test(tp5) && /Para el nivel 6/.test(tp5) && /faltan \d+ temas/.test(tp5) && !/Todavía no disponible: su contenido/.test(tp5)
-      && await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).getByRole('button', { name: /^Practicar en Python/ }).count() === 0, tp5);
+    ok('Python 5 enseña lo que falta para el nivel 6, con un enlace a cada grupo avanzado', /Nivel 5/.test(tp5) && /Para el nivel 6/.test(tp5) && /faltan \d+ grupos/.test(tp5) && !/Todavía no disponible: su contenido/.test(tp5)
+      && await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).getByRole('button', { name: /^Practicar en Python/ }).count() === require('../avanzado.js').planNivel(6).grupos.length, tp5);
     await c.close();
   }
 
@@ -987,11 +987,15 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     ok('trae preguntas de leer y de escribir código del nivel 6', vistos6.has('av-lectura') && (vistos6.has('av-escribe-av') || vistos6.has('av-algoritmo')), [...vistos6]);
     await p.waitForSelector('.resultado-examen', { timeout: 90000 });
     ok('fallar una de leer: suspendido, con esa para repasar', /Suspendido/.test(await p.textContent('.resultado-examen')) && (await rutaPy()).repaso.pendientes.length === 1);
+    const lecturaFallada = await p.evaluate(i => { const x = window.__examen().preguntas[i]; return x.p.opciones[x.p.correcta]; }, lecturas[0]);
+    const txRes = await p.locator('#v-examen').innerText();
+    ok('el resultado no enseña la respuesta de la de leer fallada', /No te decimos cuál era/.test(txRes) && !txRes.includes('Era: ' + lecturaFallada), txRes.slice(0, 600));
     await p.click('#ex-repasar'); await p.waitForSelector('#v-examen .pregunta');
     const qR = await p.evaluate(() => { const x = window.__examen().preguntas[0]; return { av: !!x.av, area: x.area, correcta: x.p && x.p.correcta, n: x.p ? x.p.opciones.length : 0 }; });
     ok('el repaso enseña una pregunta de leer código', qR.av && qR.area === 'lectura' && qR.n > 1, qR);
     await p.locator('#v-examen .opcion').nth((qR.correcta + 1) % qR.n).click(); await p.locator('#ex-siguiente').click();
     await p.waitForSelector('#v-examen .respuesta.no');
+    ok('fallarla en el repaso tampoco enseña la respuesta', /No te decimos cuál era/.test(await p.locator('#v-examen .respuesta.no').innerText()) && !/^Era: /m.test(await p.locator('#v-examen .respuesta.no').innerText()));
     await p.locator('#ex-siguiente').click(); await p.waitForSelector('#v-examen .respuesta');
     const txB = await p.locator('#v-examen').innerText();
     ok('fallarla en el repaso la deja para mañana, sin poder responder hoy', /Esta vuelve mañana/.test(txB)
@@ -1082,6 +1086,133 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.getByRole('button', { name: 'Conseguir la insignia de CSS' }).click(); await p.waitForSelector('#hoja-insignia');
     await p.getByRole('button', { name: 'Computador (1024 px)' }).click(); await pausa(200);
     ok('móvil · la insignia de CSS no se sale de la pantalla', await sinDesbordar(p));
+    await c.close();
+  }
+
+  console.log('25. La práctica de los niveles 6 a 13: grupos, tareas y preguntas desde el perfil (Python nivel 5 → 6)');
+  {
+    const Am = require('../avanzado.js'), plan6 = Am.planNivel(6), g1 = plan6.grupos[0], g2 = plan6.grupos[1];
+    const n5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8')); n5.bienvenida = true;
+    const rutaPy = () => p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.python);
+    const hechos6 = async () => ((await rutaPy()).avanzadas || {})['6'] || [];
+    /* la opción buena de la pregunta en pantalla, con el banco del núcleo de la página (misma semilla del día) */
+    const correctaDe = qid => p.evaluate(q => { const L = window.Nucleo.niveles, d = JSON.parse(localStorage.getItem('dojo-progreso'));
+      const x = L.practicaAvanzada(window.Nucleo.normaliza(d, window.Dojo, window.Ingles, window.Habla), 'python').flatMap(g => g.preguntas).find(y => y.id === q);
+      const pr = L.preguntaAvanzada('python', 6, q, x.semilla); return { correcta: pr.correcta, n: pr.opciones.length, texto: pr.opciones[pr.correcta] }; }, qid);
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, n5));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const tp = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('el perfil pide los grupos del nivel 6, cada uno con su enlace', new RegExp(`faltan ${plan6.grupos.length} grupos`).test(tp)
+      && await p.locator('#niveles-lenguaje').getByRole('button', { name: /^Practicar en Python: / }).count() === plan6.grupos.length, tp.slice(0, 500));
+    await p.getByRole('button', { name: `Practicar en Python: ${g1.titulo}` }).click(); await p.waitForSelector('#v-avanzada .items-avanzados');
+    const txG = await p.locator('#v-avanzada').innerText();
+    ok('abre la práctica de ese grupo, con sus tareas de escribir y su pregunta de leer', /#avanzada$/.test(p.url()) && txG.includes(g1.titulo) && /Hechos: 0 de 3/.test(txG)
+      && await p.locator('#v-avanzada .item-avanzado').count() === g1.tareas.length + g1.preguntas.length, txG.slice(0, 400));
+    // una tarea: mal y bien
+    await p.locator('#v-avanzada .item-avanzado').first().click(); await p.waitForSelector('#hoja-avanzada');
+    ok('la tarea enseña su enunciado y un editor', (await p.locator('#v-avanzada').innerText()).includes(g1.tareas[0].enunciado.split('\n')[0]));
+    await p.fill('#hoja-avanzada', 'print(0)'); await p.locator('#comprobar-avanzada').click(); await p.waitForSelector('#resultado-avanzada');
+    ok('un programa que no funciona lo dice, enseña qué pruebas fallan y no cuenta', await p.locator('#resultado-avanzada.no').count() === 1
+      && await p.locator('#resultado-avanzada .prueba.no').count() > 0 && !(await hechos6()).includes(g1.tareas[0].id));
+    ok('no enseña la solución', !(await p.locator('#v-avanzada').innerText()).includes(g1.tareas[0].sol.py.split('\n').slice(-1)[0]));
+    await p.fill('#hoja-avanzada', g1.tareas[0].sol.py); await p.locator('#comprobar-avanzada').click(); await p.waitForSelector('#resultado-avanzada.si');
+    ok('el programa correcto pasa y cuenta para el nivel 6', (await hechos6()).includes(g1.tareas[0].id) && /Hechos: 1 de 3/.test(await p.locator('#v-avanzada').innerText())
+      && await p.locator('#v-avanzada .items-avanzados li.hecho').count() === 1);
+    await p.reload(); await p.waitForSelector('#v-avanzada .items-avanzados');
+    await p.locator('#v-avanzada .item-avanzado').first().click(); await p.waitForSelector('#hoja-avanzada');
+    ok('tras recargar sigue en el grupo, con la tarea hecha y su programa guardado', /Hechos: 1 de 3/.test(await p.locator('#v-avanzada').innerText()) && (await p.locator('#hoja-avanzada').inputValue()) === g1.tareas[0].sol.py);
+    // la pregunta de leer: fallarla no enseña la buena y la deja para mañana
+    const q1 = g1.preguntas[0].id, r1 = await correctaDe(q1);
+    await p.locator('#v-avanzada .item-avanzado').last().click(); await p.waitForSelector('#v-avanzada .opcion');
+    await p.screenshot({ path: path.join(CAPTURAS, '50-avanzada-pregunta.png'), fullPage: true });
+    await p.locator('#v-avanzada .opcion').nth((r1.correcta + 1) % r1.n).click(); await p.waitForSelector('#resultado-avanzada.no');
+    const txF = await p.locator('#resultado-avanzada').innerText();
+    ok('fallar la pregunta no dice cuál era la buena y la deja para mañana', /No te decimos cuál era/.test(txF) && await p.locator('#v-avanzada .opcion.correcta').count() === 0
+      && await p.locator('#v-avanzada .opcion.fallada').count() === 1 && ((await rutaPy()).preguntasFalladas || {})['6'] && !!(await rutaPy()).preguntasFalladas['6'][q1], txF);
+    await p.reload(); await p.waitForSelector('#v-avanzada .items-avanzados');
+    ok('en la lista sale cuándo vuelve', /vuelve el /.test(await p.locator('#v-avanzada .items-avanzados').innerText()));
+    await p.locator('#v-avanzada .item-avanzado').last().click(); await p.waitForSelector('#v-avanzada .respuesta');
+    ok('hoy ya no se puede responder', /Esta vuelve mañana/.test(await p.locator('#v-avanzada').innerText()) && await p.locator('#v-avanzada .opcion').count() === 0);
+    // otro grupo, entero: deja de faltar en el perfil
+    await p.getByRole('button', { name: 'Todos los grupos del nivel 6' }).click(); await p.waitForSelector('#v-avanzada .grupos-avanzados');
+    ok('la portada enseña todos los grupos del nivel con lo hecho', await p.locator('#v-avanzada .grupos-avanzados li').count() === plan6.grupos.length
+      && /1 de 3 hechos/.test(await p.locator('#v-avanzada .grupos-avanzados li').first().innerText()));
+    await p.locator('#v-avanzada .grupos-avanzados .item-av', { hasText: g2.titulo }).click(); await p.waitForSelector('#v-avanzada .items-avanzados');
+    for (const [k, t] of g2.tareas.entries()) {
+      await p.locator('#v-avanzada .item-avanzado').nth(k).click(); await p.waitForSelector('#hoja-avanzada');
+      await p.fill('#hoja-avanzada', t.sol.py); await p.locator('#comprobar-avanzada').click(); await p.waitForSelector('#resultado-avanzada.si');
+    }
+    const q2 = g2.preguntas[0].id, r2 = await correctaDe(q2);
+    await p.locator('#v-avanzada .item-avanzado').last().click(); await p.waitForSelector('#v-avanzada .opcion');
+    await p.locator('#v-avanzada .opcion').nth(r2.correcta).click(); await p.waitForSelector('#resultado-avanzada.si');
+    ok('acertar la pregunta cuenta y completa el grupo', /Hechos: 3 de 3/.test(await p.locator('#v-avanzada').innerText()) && (await hechos6()).includes(q2));
+    await p.setViewportSize({ width: 390, height: 800 }); await pausa(200);
+    ok('en el móvil nada se sale de la pantalla', await sinDesbordar(p));
+    await p.screenshot({ path: path.join(CAPTURAS, '51-avanzada-movil.png'), fullPage: true });
+    await p.setViewportSize({ width: 1280, height: 900 });
+    await p.getByRole('button', { name: '← Tu perfil' }).click(); await p.waitForSelector('#niveles-lenguaje');
+    const tp2 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('en el perfil ese grupo ya no falta', new RegExp(`faltan ${plan6.grupos.length - 1} grupos`).test(tp2)
+      && await p.locator('#niveles-lenguaje').getByRole('button', { name: `Practicar en Python: ${g2.titulo}` }).count() === 0, tp2.slice(0, 500));
+    await c.close();
+  }
+
+  console.log('25b. Los niveles 12 → 13 y el más alto: un solo grupo, la retención y «Llegaste al nivel más alto»');
+  {
+    const Am = require('../avanzado.js'), base5 = JSON.parse(fs.readFileSync(path.join(__dirname, 'progreso-nivel5.json'), 'utf8'));
+    /* Python aprobado hasta el nivel `hasta`: en cada nivel avanzado, la práctica, la entrega y el examen */
+    const hastaNivel = hasta => { const d = JSON.parse(JSON.stringify(base5)), r = d.niveles.rutas.python; d.bienvenida = true; r.avanzadas = {};
+      for (let n = 6; n <= hasta; n++) { const pl = Am.planNivel(n); r.pagos[n] = ['dominio', 'entrega', 'ingles', 'habla', 'examen'];
+        r.entregas[n] = pl.proyecto.pasos.map(() => true); r.avanzadas[n] = pl.grupos.flatMap(g => [...g.tareas, ...g.preguntas]).map(x => x.id); }
+      return d; };
+    const g13 = Am.planNivel(13).grupos;
+    /* con los retos puestos en C++: «Repasar con retos de Python» tiene que dar retos de Python */
+    const d12 = hastaNivel(12); d12.ajustes = Object.assign({}, d12.ajustes, { lang: 'cpp' });
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d12));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const t12 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('nivel 12: el perfil pide el grupo del nivel 13 con su enlace', /Nivel 12/.test(t12) && /falta 1 grupo/.test(t12) && g13.length === 1
+      && await p.locator('#niveles-lenguaje').getByRole('button', { name: `Practicar en Python: ${g13[0].titulo}` }).count() === 1, t12.slice(0, 600));
+    ok('nivel 12: pide «Recuerda lo aprendido» con código, inglés y habla', /Recuerda lo aprendido/.test(t12) && /Código en Python:\s*0 bien de 0 repasos/.test(t12)
+      && /Inglés:\s*0 bien de 0 repasos/.test(t12) && /Habla:\s*0 bien de 0 repasos/.test(t12), t12.slice(0, 900));
+    ok('cada parte de la retención que falta lleva a repasarla', await p.locator('#niveles-lenguaje .retencion-nivel .btn').count() === 3
+      && await p.getByRole('button', { name: 'Repasar con retos de Python' }).count() === 1);
+    await p.getByRole('button', { name: 'Repasar inglés' }).click(); await pausa(300);
+    ok('«Repasar inglés» abre Inglés', /#ingles$/.test(p.url()), p.url());
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: 'Repasar con retos de Python' }).click(); await p.waitForSelector('#v-retos .reto .insignia.ai');
+    const trep = await p.locator('#v-retos').innerText(), langRep = (await p.locator('#v-retos .reto .insignia.ai').innerText()).trim();
+    ok('«Repasar con retos de Python» abre retos de Python aunque los retos estuvieran en C++', /#retos$/.test(p.url()) && langRep === 'Python'
+      && /Repasas lo aprendido en Python/.test(trep) && /Recuerda/.test(trep), `${langRep} · ${trep.slice(0, 400)}`);
+    ok('el repaso no da «Traduce», que no cuenta para la retención (ni como alternativa: con `estricto` cae en «¿Qué muestra?»)',
+      !/Traduce/.test(await p.locator('#v-retos .reto .reto-cab .etiqueta').innerText())
+      && await p.evaluate(() => ['ordenar', 'hueco', 'error'].every(tipo => { for (let seed = 1; seed <= 5; seed++) { const r = window.Dojo.generar({ tpl: 'comas', lang: 'py', tipo, seed, estricto: true }); if (!r || r.tipo === 'traducir') return false; } return true; })));
+    ok('el repaso no cambia el lenguaje elegido para los retos', await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).ajustes.lang) === 'cpp');
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    await p.getByRole('button', { name: `Practicar en Python: ${g13[0].titulo}` }).click(); await p.waitForSelector('#v-avanzada .items-avanzados');
+    const tx13 = await p.locator('#v-avanzada').innerText();
+    ok('con un solo grupo, abre el grupo directamente, sin «Todos los grupos»', tx13.includes(g13[0].titulo) && new RegExp(`Hechos: 0 de ${g13[0].preguntas.length}`).test(tx13)
+      && /Pregunta 1/.test(tx13) && await p.getByRole('button', { name: /^Todos los grupos del nivel/ }).count() === 0, tx13.slice(0, 500));
+    const q = g13[0].preguntas[0].id, r = await p.evaluate(qid => { const L = window.Nucleo.niveles, d = JSON.parse(localStorage.getItem('dojo-progreso'));
+      const x = L.practicaAvanzada(window.Nucleo.normaliza(d, window.Dojo, window.Ingles, window.Habla), 'python').flatMap(g => g.preguntas).find(y => y.id === qid);
+      return L.preguntaAvanzada('python', 13, qid, x.semilla).correcta; }, q);
+    await p.locator('#v-avanzada .item-avanzado').first().click(); await p.waitForSelector('#v-avanzada .opcion');
+    await p.locator('#v-avanzada .opcion').nth(r).click(); await p.waitForSelector('#resultado-avanzada.si');
+    ok('acertar una pregunta del nivel 13 cuenta', new RegExp(`Hechos: 1 de ${g13[0].preguntas.length}`).test(await p.locator('#v-avanzada').innerText())
+      && ((await p.evaluate(() => JSON.parse(localStorage.getItem('dojo-progreso')).niveles.rutas.python.avanzadas))['13'] || []).includes(q));
+    await p.setViewportSize({ width: 390, height: 800 }); await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje'); await pausa(200);
+    ok('móvil · el perfil con la retención no se sale de la pantalla', await sinDesbordar(p));
+    await p.screenshot({ path: path.join(CAPTURAS, '52-nivel13-retencion.png'), fullPage: true });
+    await c.close();
+    /* como quien practicaba el grupo del nivel 13 y aprobó el examen: la práctica guardada sigue apuntando a Python */
+    ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, hastaNivel(13),
+      () => { try { localStorage.setItem('dojo-avanzada-ruta', '"python"'); localStorage.setItem('dojo-avanzada-grupo', '"decisiones-13"'); } catch (e) { /* nada */ } }));
+    await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
+    const t13 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();
+    ok('nivel 13: el perfil dice que es el nivel más alto y no pide nada más', /Nivel 13/.test(t13) && /Llegaste al nivel más alto de Python/.test(t13)
+      && !/Recuerda lo aprendido|Practicar en Python/.test(t13), t13.slice(0, 500));
+    await p.goto(URL + '#avanzada'); await p.waitForSelector('#v-avanzada h1');
+    ok('nivel 13: la práctica del nivel lo dice en lugar de hablar del nivel 5', /Llegaste al nivel más alto de Python/.test(await p.locator('#v-avanzada').innerText()));
     await c.close();
   }
 

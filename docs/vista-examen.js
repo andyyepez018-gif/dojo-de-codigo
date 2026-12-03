@@ -270,6 +270,8 @@ raiz.VistaExamen = function (ctx) {
   function correctaTexto(q) {
     if (q.av) {
       if (q.area !== 'lectura') return 'Alguna de las pruebas no pasó. En el repaso vuelves a escribirlo y ves qué datos fallan.';
+      /* una lectura de los niveles 6 a 13 fallada no enseña la respuesta: la versión que vuelve otro día podría ser la misma */
+      if (!q.ok) return st.fase === 'repaso' ? 'No te decimos cuál era. Mañana te sale otra versión para quitarla del repaso.' : 'No te decimos cuál era: en el repaso te sale otra versión de esta pregunta.';
       const ok = q.p.opciones[q.p.correcta], ex = q.p.explica && q.p.explica !== ok ? '\n' + q.p.explica : '';
       return 'Era: ' + (ok === '' ? '(no muestra nada)' : ok) + ex;
     }
@@ -418,7 +420,7 @@ raiz.VistaExamen = function (ctx) {
     const sigue = () => { if (pendientesNivel().length) empiezaRepasoNivel(q.k); else { st.fase = 'intro'; pinta(); window.scrollTo(0, 0); const e = NV.estado(P.d, x.id); aviso(e && e.examenDisponible ? '¡Repaso hecho! Ya puedes repetir el examen.' : 'Repaso hecho. Completa lo que falte del nivel y repite el examen.', 5000); } };
     return h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Repaso del examen'),
       h('div', { class: 'tarjeta examen-cab' }, h('div', { class: 'entre' }, h('span', { class: 'etiqueta' }, `Repaso del examen de ${x.nombre} · nivel ${x.nivel}`), h('span', { class: 'insignia num' }, `Quedan ${quedan}`)),
-        h('p', { class: 'tenue', style: 'font-size:13px' }, 'Lo que fallaste en el examen. Aquí sí ves la corrección: acierta cada una para quitarla del repaso.')),
+        h('p', { class: 'tenue', style: 'font-size:13px' }, q.av && q.area === 'lectura' ? 'Lo que fallaste en el examen, en otra versión: acierta cada una para quitarla del repaso.' : 'Lo que fallaste en el examen. Aquí sí ves la corrección: acierta cada una para quitarla del repaso.')),
       h('article', { class: 'tarjeta reto pregunta' + (st.pintada !== q ? ' entra' : '') },
         h('div', { class: 'reto-cab' }, h('span', { class: 'etiqueta' }, NOMBRE_AREA[q.area]), insigniaLang(q)),
         ...(c || bloqueada ? [h('div', { class: 'tapa-pregunta', inert: true }, ...partes)] : partes),

@@ -827,6 +827,18 @@ kbd { font: 12px var(--f-codigo); padding: 1px 6px; border-radius: 4px; border: 
 .requisitos-nivel li.hecho .marca-requisito { background: var(--bien-suave); color: var(--bien); }
 .enlaces-requisito { display: flex; flex-wrap: wrap; gap: 6px; }
 .enlaces-requisito .btn { min-height: 36px; }
+/* La práctica de los niveles 6 a 13 (#avanzada) y la retención del nivel 13 */
+.grupos-avanzados { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.grupos-avanzados .item-av { width: 100%; display: grid; gap: 4px; }
+.items-avanzados { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.items-avanzados li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: center; }
+.items-avanzados li.hecho .marca-requisito { background: var(--bien-suave); color: var(--bien); }
+.items-avanzados .item-avanzado { justify-content: flex-start; text-align: left; white-space: normal; min-height: 44px; height: auto; }
+.items-avanzados .item-avanzado[aria-pressed="true"] { background: var(--ai-suave, var(--hundido)); }
+.retencion-nivel { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; }
+.retencion-nivel li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.retencion-nivel li.hecho b { color: var(--bien); }
+.retencion-nivel .btn { min-height: 36px; }
 .marco-insignia { overflow-x: auto; max-width: 100%; }
 .marco-insignia .vista-insignia { display: block; min-height: 260px; }
 .herramienta-perfil .requisito-insignia { color: var(--tinta-2); font-size: 14px; }
@@ -1006,6 +1018,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }   /* los tí
       <section id="v-examen" data-vista="examen" hidden></section>
       <section id="v-perfil" data-vista="perfil" hidden></section>
       <section id="v-entrega" data-vista="entrega" hidden></section>
+      <section id="v-avanzada" data-vista="avanzada" hidden></section>
       <section id="v-insignia" data-vista="insignia" hidden></section>
       <section id="v-ficha" data-vista="ficha" hidden></section>
     </div>
