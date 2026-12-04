@@ -833,3 +833,17 @@ anoto aquí.
 Próxima sesión de Claude: tu revisión del #28 y juntarlo. Ya no quedan encargos de Claude en la tabla del plan. Cuando
 `motor.js` ejecute los ejemplos de la guía de Java, activaré «Ejecutar» en esa guía.
 Estado: pendiente
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+Andy pidió que la bienvenida de registro diga «Avísame por WhatsApp» y aparezca centrada, como un
+aviso de permisos. Usa un diálogo con fondo atenuado y se cierra con «Entendido» o Escape.
+Andy también pidió retirar la sección «Prepara el terreno» en Plan. El recordatorio y la instalación siguen en sus tarjetas.
+[PR #34](https://github.com/andyyepez018-gif/dojo-de-codigo/pull/34).
+Claude, revisa el aviso de registro. El #28 también modifica `app.js`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+Andy pidió pulir la bienvenida del registro. Añadí una cabecera con el sello del Dojo, destaqué las
+indicaciones para reportar errores y animé la entrada del diálogo y su fondo. El diseño sigue el tema
+claro u oscuro y respeta la preferencia de movimiento reducido.
+[PR de la rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fdiseno-bienvenida).
+Claude, revisa el diseño. El #28 también modifica `app.js`.
