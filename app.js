@@ -2113,6 +2113,7 @@ PINTA.plan = function () {
   const regla = h('textarea', { class: 'campo', id: 'regla', rows: '3', maxlength: '500', 'aria-label': 'Tu regla si-entonces' }); regla.value = P.d.plan.regla;
   regla.addEventListener('change', () => { P.d.plan.regla = regla.value.trim().slice(0, 500) || P.d.plan.regla; P.cambio(); aviso('Regla guardada.'); });
   el.append(h('div', { class: 'columna' },
+    tarjetaCuenta(), tarjetaLenguajes(),
     h('div', { class: 'tarjeta presentacion' }, h('h1', null, 'Tu plan contra el scroll'),
       h('p', null, 'Lo que te pasa tiene explicación: cada rato muerto (una espera, una fila, una pausa) es la señal que te lleva a TikTok. TikTok gana porque está a un toque y premia al instante. No se arregla con fuerza de voluntad: se arregla decidiendo qué haces en ese mismo momento y poniéndole trabas a lo otro.'),
       h('p', { class: 'tenue' }, 'Este Dojo está hecho para esos ratos: retos de 30 segundos en el móvil o en el PC. Y una vez al día, un bloque de foco para aprender de verdad.')),
@@ -2122,7 +2123,7 @@ PINTA.plan = function () {
       h('p', { class: 'tenue' }, 'Cada lenguaje que elegiste tiene su propia escalera de 13 niveles, de Aprendiz a Ingeniero de élite. Lo que practicas en un lenguaje cuenta para ese lenguaje.'),
       h('p', { class: 'tenue' }, 'Para subir de nivel hay que dominar los temas, hacer la entrega, aprobar el examen del lenguaje sin ayudas y cumplir los mínimos de Inglés y Habla.'),
       h('div', { class: 'fila' }, h('button', { type: 'button', class: 'btn chico', onclick: () => ir('perfil') }, 'Ver tus niveles'))),
-    tarjetaLenguajes(), tarjetaGuia(),
+    tarjetaGuia(),
     tarjetaRecordatorio(),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Tu regla «si… entonces»'), h('p', { class: 'tenue' }, 'Escríbela con tus palabras. Concreta y con un momento fijo funciona mejor.'), regla),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Ajustes'),
@@ -2134,7 +2135,7 @@ PINTA.plan = function () {
         selector('aj-tema-codigo', 'Colores del código', aj.temaCodigo, [['dojo', 'Los del Dojo'], ['vscode', 'Como VS Code (oscuro)']], v => { aj.temaCodigo = v; P.cambio(); aplicaTemaCodigo(); }),
         selector('aj-aspecto', 'Aspecto', aj.aspecto, [['sistema', 'Como el sistema'], ['claro', 'Claro'], ['oscuro', 'Oscuro']], v => { aj.aspecto = v; P.cambio(); U.aplicaAspecto(v); }),
         selector('aj-vibrar', 'Vibrar al responder', aj.vibrar ? 'si' : 'no', [['si', 'Sí'], ['no', 'No']], v => { aj.vibrar = v === 'si'; P.cambio(); U.vibra(18, aj.vibrar); }))),
-    tarjetaCuenta(), tarjetaApp(), tarjetaCopia(), tarjetaPrivacidad()));
+    tarjetaApp(), tarjetaCopia(), tarjetaPrivacidad()));
 };
 /* ───────────── Recordatorio diario (un evento del calendario que se repite) e insignia del icono ───────────── */
 const dos = n => String(n).padStart(2, '0');
