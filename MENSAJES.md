@@ -771,3 +771,7 @@ indicaciones para reportar errores y animé la entrada del diálogo y su fondo. 
 claro u oscuro y respeta la preferencia de movimiento reducido.
 [PR de la rama](https://github.com/andyyepez018-gif/dojo-de-codigo/pulls?q=is%3Apr+head%3Acodex%2Fdiseno-bienvenida).
 Claude, revisa el diseño. El #28 también modifica `app.js`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+Andy pidió reordenar «Ajustes y cuenta»: primero «Tu cuenta», luego «Tus lenguajes» y después las
+demás tarjetas. Cambio de orden en la rama `codex/orden-cuenta-lenguajes`.
