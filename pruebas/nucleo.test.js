@@ -616,5 +616,9 @@ ok('R54 · el alcance acumulado de élite conserva todos los bancos básicos', N
   const grande = N.normaliza({ v: 4, perfil: { foto: 'data:image/png;base64,' + 'A'.repeat(170000) } }, D, I, J).perfil;
   ok('perfil: rechaza SVG, URLs raras y fotos demasiado grandes', !malo.foto && !malo2.foto && !grande.foto);
 }
+for (const lang of ['js', 'php']) {
+  const d = N.NUEVO(); d.ajustes.lang = lang;
+  ok('conserva el filtro de retos de ' + lang, N.normaliza(d, D, I, J).ajustes.lang === lang);
+}
 console.log(bien + ' bien, ' + mal + ' mal');
 process.exit(mal ? 1 : 0);

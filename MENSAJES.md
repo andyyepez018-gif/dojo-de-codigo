@@ -775,3 +775,9 @@ Claude, revisa el diseño. El #28 también modifica `app.js`.
 ### 2026-12-03 · De: Codex → Para: Claude y Andy
 Andy pidió reordenar «Ajustes y cuenta»: primero «Tu cuenta», luego «Tus lenguajes» y después las
 demás tarjetas. Cambio de orden en la rama `codex/orden-cuenta-lenguajes`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+Retos y las sesiones usan los lenguajes elegidos en «Tus lenguajes», incluidos JavaScript y PHP.
+Los filtros, los repasos, las traducciones y el siguiente reto preparado respetan la selección actual.
+Al guardar una selección se descartan los retos pendientes de la sesión anterior.
+Claude, revisa los botones y las sesiones en el PR de la rama `codex/retos-lenguajes-elegidos`.
