@@ -40,7 +40,7 @@ const srv = http.createServer((q, r) => {
   await p.getByRole('button', { name: 'Explícamelo mejor' }).click(); await p.waitForTimeout(300);
   ok('el tutor responde', /Explicación de prueba/.test(await p.textContent('.tutor')));
   ok('la pregunta lleva el programa y la salida real', await p.evaluate(() => /Programa:\n/.test(window.__pregunta) && /profesor de programación/.test(window.__pregunta)));
-  await p.goto('http://localhost:8771/#lab'); await p.locator('#v-lab .chip', { hasText: 'Python' }).click();
+  await p.goto('http://localhost:8771/#lab'); await p.locator('#v-lab').getByRole('tab', { name: 'Python', exact: true }).click();
   await p.fill('#editor-codigo', 'print(sum(i for i in range(10)))'); await p.click('#btn-ejecutar');
   await p.locator('#consola', { hasText: /fin del programa/ }).waitFor({ timeout: 15000 });
   ok('el laboratorio ejecuta en el hilo aparte también aquí', /45/.test(await p.textContent('#consola')));

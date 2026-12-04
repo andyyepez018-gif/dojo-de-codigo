@@ -1706,7 +1706,8 @@ function detalleTema(t) {
 
 /* ───────────── LABORATORIO ───────────── */
 const lab = { lang: ls.get('lab-lang', 'py'), ejercicio: null, html: ls.get('lab-html', 'html-1'), modo: 'editar', traza: null, paso: 0, datos: '' };
-if (!['ps', 'py', 'cpp', 'html', 'proyectos'].includes(lab.lang)) lab.lang = 'py';
+if (lab.lang === 'css') lab.lang = 'html';
+if (!['ps', 'py', 'cpp', 'js', 'php', 'html', 'proyectos'].includes(lab.lang)) lab.lang = 'py';
 let editor = null, ejec = null, resultados = null, ultimoFallo = null, entradasRun = [], avisosRun = [];
 const claveBorrador = () => lab.lang === 'html' ? 'html-' + lab.html : lab.ejercicio ? `ej-${lab.ejercicio}-${lab.lang}` : 'libre-' + lab.lang;
 const INICIO_LIBRE = {
@@ -1989,12 +1990,56 @@ function pantallaCompleta(forzar) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && labCompleto && !e.defaultPrevented && !document.querySelector('.cm-tooltip-autocomplete, .cm-panel.cm-search')) pantallaCompleta(false); });
 function estadoConsola(texto, clase) { const e = $('#estado-consola'); if (e) { e.textContent = texto; e.className = 'estado-consola' + (clase ? ' ' + clase : ''); } }
+/* Editores de un archivo para los motores web ya disponibles en Proyectos. */
+function pintaLaboratorioWeb(el, tabs) {
+  const lang = lab.lang;
+  const inicial = {
+    js: 'const nombre = prompt("¿Cómo te llamas?");\nconsole.log("Hola,", nombre);\n',
+    php: '<?php\n$nombre = trim(readline("¿Cómo te llamas? "));\necho "Hola, " . $nombre . PHP_EOL;\n'
+  };
+  if (editor && editor.destruir) editor.destruir();
+  const borrador = ls.get('borrador-libre-' + lang, inicial[lang]);
+  editor = (window.EditorLab ? window.EditorLab.crear : U.editor)({
+    valor: borrador, lang,
+    alCambiar: texto => ls.set('borrador-libre-' + lang, texto),
+    alEjecutar: () => boton.click()
+  });
+  const datos = h('textarea', { class: 'campo mono', id: 'lab-web-entrada', rows: '3', 'aria-label': 'Datos de entrada, uno por línea',
+    oninput: e => ls.set('lab-entrada-' + lang, e.target.value) });
+  datos.value = ls.get('lab-entrada-' + lang, '');
+  const salida = h('pre', { class: 'consola', id: 'consola', role: 'region', 'aria-label': 'Consola', tabindex: '0' });
+  const estado = h('span', { class: 'tenue', role: 'status' });
+  const boton = h('button', { class: 'btn primario', id: 'btn-ejecutar', onclick: async () => {
+    const codigo = editor.ta.value;
+    if (ejec && ejec.activo) { ejec.detener(); return; }
+    const control = { activo: true, detener() { this.activo = false; boton.textContent = 'Ejecutar'; estado.textContent = 'Detenido'; } };
+    ejec = control; boton.textContent = 'Detener'; estado.textContent = 'Ejecutando…'; salida.textContent = '';
+    try {
+      const r = await window.EjecutorWeb.ejecutar({ lang, codigo, entradas: datos.value ? datos.value.replace(/\n$/, '').split('\n') : [],
+        limiteMs: 8000, alProgreso: texto => { if (control.activo) estado.textContent = texto; } });
+      if (!control.activo || !el.contains(salida)) return;
+      salida.textContent = [r.salida, ...(r.errores || []).map(e => (e.linea ? 'Línea ' + e.linea + ': ' : '') + e.mensaje)].filter(Boolean).join('\n');
+      estado.textContent = r.errores && r.errores.length ? 'Terminó con un error' : 'Terminó bien';
+    } catch (error) {
+      if (control.activo && el.contains(salida)) { salida.textContent = error.message || 'No se pudo ejecutar el programa.'; estado.textContent = 'Error'; }
+    } finally {
+      control.activo = false;
+      if (ejec === control) { ejec = null; boton.textContent = 'Ejecutar'; }
+    }
+  } }, 'Ejecutar');
+  el.append(h('div', { class: 'columna' }, tabs,
+    h('div', { class: 'lab lab-web', id: 'lab-web-caja' },
+      h('div', { class: 'lab-editor' }, h('div', { class: 'fila barra-editor' }, boton, estado), editor.el),
+      h('div', { class: 'lab-salida' }, h('div', { class: 'pila' },
+        h('label', { for: 'lab-web-entrada' }, 'Datos de entrada, uno por línea'), datos, salida)))));
+}
+
 PINTA.lab = function () {
   const el = $('#v-lab'); reinicioArmado = false;
-  const tabs = h('div', { class: 'chips pestanas-seccion', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'html', 'proyectos'].map(l => h('button', { class: 'chip' + (l === 'proyectos' ? ' chip-proyectos' : ''), role: 'tab', 'aria-selected': String(lab.lang === l), onclick: () => {
+  const tabs = h('div', { class: 'chips pestanas-seccion', role: 'tablist', 'aria-label': 'Lenguaje' }, ...[...LANGS, 'js', 'php', 'html', 'proyectos'].map(l => h('button', { class: 'chip' + (l === 'proyectos' ? ' chip-proyectos' : ''), role: 'tab', 'aria-label': l === 'proyectos' ? 'Proyectos' : l === 'html' ? 'HTML y CSS' : NL[l], title: l === 'proyectos' ? 'Proyectos' : l === 'html' ? 'HTML y CSS' : NL[l], 'aria-selected': String(lab.lang === l), onclick: () => {
     if (lab.lang === l) return; detenerEjecucion(); if (lab.lang === 'proyectos') VP.salir(); lab.lang = l; ls.set('lab-lang', l); resultados = null; ultimoFallo = null; avisosRun = []; lab.modo = 'editar';
-    if (l === 'html' || l === 'proyectos') lab.ejercicio = null; PINTA.lab();
-  } }, l === 'proyectos' ? h('span', { class: 'marca-lenguaje proyectos', 'aria-hidden': 'true', html: ICONOS.lab }) : U.marcaLang(l), l === 'proyectos' ? 'Proyectos' : NL[l])));
+    lab.ejercicio = null; PINTA.lab();
+  } }, l === 'proyectos' ? h('span', { class: 'marca-lenguaje proyectos', 'aria-hidden': 'true', html: ICONOS.lab }) : l === 'html' ? [U.marcaLang('html'), U.marcaLang('css')] : U.marcaLang(l))));
   el.classList.toggle('ancho', lab.lang === 'proyectos');
   /* Proyectos: el IDE de varios archivos (vista-proyectos.js). No se repinta si ya está montado. */
   if (lab.lang === 'proyectos') {
@@ -2002,6 +2047,7 @@ PINTA.lab = function () {
     el.textContent = ''; const caja = h('div', { id: 'ide-raiz' }); el.append(tabs, caja); VP.mostrar(caja); return;
   }
   el.textContent = '';
+  if (['js', 'php'].includes(lab.lang)) { pintaLaboratorioWeb(el, tabs); return; }
   if (lab.lang === 'html') { el.append(h('div', { class: 'columna' }, tabs, ...pintaHtml())); return; }
   const x = lab.ejercicio ? D.ejercicioPorId(lab.ejercicio) : null;
   const nTema = x ? D.temas.indexOf(x.tema) + 1 : 0;
@@ -2073,7 +2119,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* HTML: vista previa al momento, en una caja aislada (sin scripts) */
-let vistaT = null;
+let vistaT = null, editorCss = null;
 function limpiaHtml(src) {
   // 1.º se quitan del texto los atributos on…= (así el navegador ni siquiera los lee); 2.º se limpia el árbol;
   // 3.º la política de seguridad de la página bloquearía cualquier script que quedara.
@@ -2089,7 +2135,11 @@ function pintaVistaHtml() {
   const caja = $('#vista-html'); if (!caja || !editor) return;
   const src = editor.ta.value, doc = limpiaHtml(src);
   const raiz = caja.shadowRoot || caja.attachShadow({ mode: 'open' });
-  raiz.innerHTML = '<style>:host{all:initial;display:block;font:16px/1.5 system-ui,sans-serif;color:#111;background:#fff}</style>' + [...doc.head.querySelectorAll('style')].map(s => s.outerHTML).join('') + doc.body.innerHTML;
+  raiz.innerHTML = '<style>:host{all:initial;display:block;font:16px/1.5 system-ui,sans-serif;color:#111;background:#fff}</style>' + [...doc.head.querySelectorAll('style')].map(s => s.outerHTML).join('');
+  raiz.append(doc.body.cloneNode(true));
+  const estiloCss = document.createElement('style');
+  estiloCss.textContent = editorCss ? editorCss.ta.value : '';
+  raiz.append(estiloCss);
   raiz.querySelectorAll('form').forEach(f => f.addEventListener('submit', e => e.preventDefault()));
   const lec = D.html.find(x => x.id === lab.html), checks = lec.comprobar(doc, src);
   const lista = $('#checks-html'); lista.textContent = '';
@@ -2099,11 +2149,13 @@ function pintaVistaHtml() {
 function pintaHtml() {
   const lec = D.html.find(x => x.id === lab.html) || D.html[0];
   editor = U.editor({ valor: codigoInicial(), lang: 'html', alCambiar: v => { ls.set('borrador-' + claveBorrador(), v); clearTimeout(vistaT); vistaT = setTimeout(pintaVistaHtml, 250); } });
+  editorCss = U.editor({ id: 'editor-css', etiqueta: 'Tu CSS', lang: 'css', valor: ls.get('borrador-libre-css', ''),
+    alCambiar: v => { ls.set('borrador-libre-css', v); clearTimeout(vistaT); vistaT = setTimeout(pintaVistaHtml, 250); } });
   const chips = h('div', { class: 'chips' }, ...D.html.map((x, k) => h('button', { class: 'chip', 'aria-pressed': String(x.id === lab.html), onclick: () => { lab.html = x.id; ls.set('lab-html', x.id); PINTA.lab(); } }, `${k + 1}. ${x.titulo}${P.d.html[x.id] ? ' ✓' : ''}`)));
   setTimeout(pintaVistaHtml, 0);
   return [h('div', { class: 'tarjeta' }, h('span', { class: 'etiqueta' }, 'Rama extra: HTML'), chips, h('h1', null, lec.titulo), ...lec.idea.map(p => h('p', null, p)),
       h('p', null, h('b', null, 'Tu tarea: '), lec.tarea), h('ul', { class: 'checks', id: 'checks-html' })),
-    h('div', { class: 'dos' }, h('div', { class: 'lab' }, h('span', { class: 'etiqueta' }, 'Tu HTML'), editor.el), h('div', { class: 'lab' }, h('span', { class: 'etiqueta' }, 'Así se ve'), h('div', { class: 'vista-html', id: 'vista-html' })))];
+    h('div', { class: 'dos' }, h('div', { class: 'lab' }, h('span', { class: 'etiqueta' }, 'Tu HTML'), editor.el, h('span', { class: 'etiqueta' }, 'Tu CSS'), editorCss.el), h('div', { class: 'lab' }, h('span', { class: 'etiqueta' }, 'Así se ve'), h('div', { class: 'vista-html', id: 'vista-html' })))];
 }
 
 /* ───────────── PLAN ───────────── */

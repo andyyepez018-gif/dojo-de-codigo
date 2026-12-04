@@ -147,7 +147,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   console.log('3. Laboratorio: hilo aparte, datos, detener, avisos');
   await p.locator('#menu-lateral a[href="#lab"]').click(); await p.waitForSelector('#editor-codigo');
   ok('el menú lleva al editor aunque estuviera el paso a paso', true);
-  await p.locator('#v-lab .chip', { hasText: 'Python' }).click();
+  await p.locator('#v-lab').getByRole('tab', { name: 'Python', exact: true }).click();
   await p.fill('#editor-codigo', 'nombre = input("¿Nombre? ")\nd = {"a": 1}\nfor i in range(2):\n    print(i, nombre, d["a"])\n');
   await p.click('#btn-ejecutar'); await p.waitForSelector('.consola input');
   await p.fill('.consola input', 'Ana'); await p.press('.consola input', 'Enter');
@@ -161,7 +161,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('la pantalla no se congela durante un bucle infinito', clicable < 400, clicable);
   await p.click('#btn-ejecutar'); await p.locator('#consola', { hasText: /detenido/ }).waitFor({ timeout: 15000 });
   ok('Detener para el programa', true);
-  await p.locator('#v-lab .chip', { hasText: 'C++' }).click();
+  await p.locator('#v-lab').getByRole('tab', { name: 'C++', exact: true }).click();
   await p.fill('#editor-codigo', '#include <iostream>\n#include <iomanip>\nusing namespace std;\nint main() {\n    int a = 5;\n    if (a = 3) cout << fixed << setprecision(2) << 10.0 / 3 << endl;\n    return 0;\n}\n');
   await p.click('#btn-ejecutar'); await p.locator('#consola', { hasText: /fin del programa/ }).waitFor({ timeout: 15000 });
   ok('C++ con setprecision', /3\.33/.test(await p.textContent('#consola')));
@@ -172,7 +172,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   await p.screenshot({ path: path.join(CAPTURAS, '04-lab-error.png'), fullPage: true });
 
   // PSeInt completo en el laboratorio: Borrar Pantalla, Para Cada y el aviso del Para hacia atrás
-  await p.locator('#v-lab .chip', { hasText: 'PSeInt' }).click();
+  await p.locator('#v-lab').getByRole('tab', { name: 'PSeInt', exact: true }).click();
   await p.fill('#editor-codigo', 'Algoritmo prueba\n    Escribir "antes"\n    Borrar Pantalla\n    Dimension v[3]\n    v[1] <- 4\n    v[2] <- 5\n    v[3] <- 6\n    Para Cada x de v Hacer\n        Escribir x Sin Saltar\n    FinPara\n    Para i <- 3 Hasta 1 Hacer\n        Escribir i\n    FinPara\nFinAlgoritmo\n');
   await p.click('#btn-ejecutar'); await p.locator('#consola', { hasText: /fin del programa/ }).waitFor({ timeout: 15000 });
   { const c = await p.textContent('#consola'); ok('PSeInt: Borrar Pantalla limpia la consola y Para Cada recorre', /^456/.test(c) && !/antes/.test(c), c); }
@@ -193,7 +193,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   ok('con 30 líneas el editor muestra la última al ir al final', await p.locator('.editor-lab .cm-line', { hasText: 'línea 30' }).isVisible());
 
   console.log('4. Paso a paso');
-  await p.locator('#v-lab .chip', { hasText: 'Python' }).click();
+  await p.locator('#v-lab').getByRole('tab', { name: 'Python', exact: true }).click();
   await p.fill('#editor-codigo', 'def doble(x):\n    y = x * 2\n    return y\n\nn = int(input())\nm = doble(n)\nprint("Resultado:", m)\n');
   await p.getByRole('button', { name: 'Paso a paso' }).click(); await p.waitForSelector('.traza, #datos-traza');
   ok('pide los datos que necesita', await p.locator('#datos-traza').count() === 1);
@@ -258,11 +258,15 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
 
   console.log('8. HTML');
   const erroresAntesHtml = errores.length;
-  await p.goto(URL + '#lab'); await p.locator('#v-lab .chip', { hasText: 'HTML' }).click();
+  await p.goto(URL + '#lab'); await p.locator('#v-lab').getByRole('tab', { name: 'HTML y CSS', exact: true }).click();
   await p.fill('#editor-codigo', '<h1>Ana</h1><p>Hola</p><p>Aprendo</p><img src=x onerror="document.title=\'hackeado\'"><img/onerror="document.title=\'hackeado2\'" src=y><svg><a xlink:href="javascript:alert(1)">s</a></svg><a href="javascript:alert(1)">x</a>');
   await pausa(600);
   ok('la vista previa se pinta', await p.evaluate(() => document.querySelector('#vista-html').shadowRoot.querySelector('h1').textContent) === 'Ana');
   ok('no ejecuta código metido en el HTML', !/hackeado/.test(await p.title()) && await p.evaluate(() => { const r = document.querySelector('#vista-html').shadowRoot; return ![...r.querySelectorAll('*')].some(n => [...n.attributes].some(a => /^on/i.test(a.name) || /javascript:/i.test(a.value))); }));
+
+  await p.fill('#editor-css', 'h1 { color: rgb(30, 90, 150); }');
+  await pausa(400);
+  ok('HTML y CSS comparten la vista previa', await p.evaluate(() => getComputedStyle(document.querySelector('#vista-html').shadowRoot.querySelector('h1')).color) === 'rgb(30, 90, 150)');
 
   // las imágenes x / y no existen a propósito (para provocar onerror): sus 404 son esperados
   for (let k = errores.length - 1; k >= erroresAntesHtml; k--) if (/404/.test(errores[k])) errores.splice(k, 1);
@@ -274,7 +278,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
   const cdp = await c.newCDPSession(p);
   ok('el navegador la acepta como instalable', (await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.length === 0);
   await c.setOffline(true); await p.reload(); await p.waitForSelector('.portada');
-  await p.goto(URL + '#lab'); await p.locator('#v-lab .chip', { hasText: 'PSeInt' }).click();
+  await p.goto(URL + '#lab'); await p.locator('#v-lab').getByRole('tab', { name: 'PSeInt', exact: true }).click();
   await p.click('#btn-ejecutar'); await p.locator('#consola', { hasText: /fin del programa/ }).waitFor({ timeout: 15000 });
   ok('sin internet: carga y ejecuta código (hilo aparte incluido)', /Hola desde PSeInt/.test(await p.textContent('#consola')));
   ok('sin internet: usa las fuentes propias', await p.evaluate(() => document.fonts.check('16px "IBM Plex Sans"')));
