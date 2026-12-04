@@ -258,11 +258,15 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
 
   console.log('8. HTML');
   const erroresAntesHtml = errores.length;
-  await p.goto(URL + '#lab'); await p.locator('#v-lab').getByRole('tab', { name: 'HTML', exact: true }).click();
+  await p.goto(URL + '#lab'); await p.locator('#v-lab').getByRole('tab', { name: 'HTML y CSS', exact: true }).click();
   await p.fill('#editor-codigo', '<h1>Ana</h1><p>Hola</p><p>Aprendo</p><img src=x onerror="document.title=\'hackeado\'"><img/onerror="document.title=\'hackeado2\'" src=y><svg><a xlink:href="javascript:alert(1)">s</a></svg><a href="javascript:alert(1)">x</a>');
   await pausa(600);
   ok('la vista previa se pinta', await p.evaluate(() => document.querySelector('#vista-html').shadowRoot.querySelector('h1').textContent) === 'Ana');
   ok('no ejecuta código metido en el HTML', !/hackeado/.test(await p.title()) && await p.evaluate(() => { const r = document.querySelector('#vista-html').shadowRoot; return ![...r.querySelectorAll('*')].some(n => [...n.attributes].some(a => /^on/i.test(a.name) || /javascript:/i.test(a.value))); }));
+
+  await p.fill('#editor-css', 'h1 { color: rgb(30, 90, 150); }');
+  await pausa(400);
+  ok('HTML y CSS comparten la vista previa', await p.evaluate(() => getComputedStyle(document.querySelector('#vista-html').shadowRoot.querySelector('h1')).color) === 'rgb(30, 90, 150)');
 
   // las imágenes x / y no existen a propósito (para provocar onerror): sus 404 son esperados
   for (let k = errores.length - 1; k >= erroresAntesHtml; k--) if (/404/.test(errores[k])) errores.splice(k, 1);
