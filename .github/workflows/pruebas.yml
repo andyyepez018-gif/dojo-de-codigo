@@ -80,6 +80,8 @@ jobs:
         run: node pruebas/pestanas.js
       - name: Sin internet (editor y PHP tras el primer uso)
         run: node pruebas/sin-internet.js
+      - name: Versiones nuevas en la app instalada (llegan solas, nunca a mitad de un examen)
+        run: node pruebas/actualizacion-e2e.js
       - name: Accesibilidad (axe-core, WCAG 2.1 AA)
         run: node pruebas/accesibilidad.js
       - name: La versión dentro de Claude (con Claude simulado)

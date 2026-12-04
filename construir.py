@@ -43,6 +43,7 @@ cabeza = f'''<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="{csp}">
 <meta name="referrer" content="no-referrer">
+<meta name="dojo-compilacion" content="__COMPILACION__">
 {titulo}
 <meta name="description" content="Retos de 30 segundos de PSeInt, Python y C++, inglés para programar desde cero (escucharlo y hablarlo), diez rangos de Aprendiz a Ingeniero de élite y un laboratorio que ejecuta código paso a paso.">
 <meta name="theme-color" content="#2B4C9B" media="(prefers-color-scheme: light)">
@@ -84,6 +85,10 @@ def bytes_para_huella(a):
     # texto (sin bytes nulos al principio): se cuenta con LF, sea cual sea su extensión (LICENSE, NOTICE…)
     return datos if b'\x00' in datos[:8192] else datos.replace(b'\r\n', b'\n')
 huella = hashlib.sha256(b''.join(bytes_para_huella(a) for a in publicados if a != './')).hexdigest()[:10]
+# La página lleva la huella de su versión: así la app sabe si la que se ve es más vieja que la guardada en el móvil
+# (la huella se calcula con el marcador sin rellenar, así que no depende de sí misma)
+indice = docs / 'index.html'
+indice.write_text(indice.read_text(encoding='utf-8').replace('__COMPILACION__', huella, 1), encoding='utf-8')
 sw = (raiz / 'plantillas' / 'sw.js').read_text(encoding='utf-8')
 sw = sw.replace('__VERSION__', f'{version}-{huella}').replace('__ARCHIVOS__', json.dumps(archivos, ensure_ascii=False))
 red = '.then(g => g || fetch(r))'
