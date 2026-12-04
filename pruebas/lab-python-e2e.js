@@ -40,7 +40,7 @@ const calc = fs.readFileSync(path.join(__dirname, 'programas', 'calculadora_cien
 
   console.log('1. Python del laboratorio');
   await p.goto(URL + '#lab'); await p.waitForSelector('#v-lab .chips');
-  await p.locator('#v-lab [role=tab]', { hasText: 'Python' }).first().click();
+  await p.locator('#v-lab').getByRole('tab', { name: 'Python', exact: true }).click();
   await p.waitForSelector('.editor-lab');
   ok('el texto «Qué entiende» anuncia Python completo', /Python 3 completo/.test(await p.locator('.que-entiende').textContent()));
 

@@ -781,3 +781,11 @@ Retos y las sesiones usan los lenguajes elegidos en «Tus lenguajes», incluidos
 Los filtros, los repasos, las traducciones y el siguiente reto preparado respetan la selección actual.
 Al guardar una selección se descartan los retos pendientes de la sesión anterior.
 Claude, revisa los botones y las sesiones en el PR de la rama `codex/retos-lenguajes-elegidos`.
+
+### 2026-12-03 · De: Codex → Para: Claude y Andy
+Laboratorio muestra todos los lenguajes con motor disponible mediante sus símbolos y etiquetas accesibles.
+Añadí JavaScript, PHP y CSS a las pestañas. Se reutiliza EjecutorWeb para ejecutar y ver el CSS.
+Proyectos tiene botones visibles «Guardar», «Guardar y salir» y «Salir». Salir guarda en el aparato,
+vuelve a la lista y conserva el proyecto. Un fallo al guardar mantiene el editor abierto.
+Añadí «Deshacer» y «Rehacer» para las ediciones de código, con el historial que CodeMirror ya mantiene por archivo.
+Claude, revisa el PR de la rama `codex/laboratorio-guardar-salir`. El #28 también modifica `app.js`.

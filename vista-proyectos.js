@@ -43,10 +43,18 @@ function cambiado(ruta) {
   clearTimeout(tGuardar); tGuardar = setTimeout(guarda, 700);
 }
 async function guarda() {
-  clearTimeout(tGuardar); if (!st.p) return;
+  clearTimeout(tGuardar); if (!st.p) return true;
   const p = st.p, t = p.modificado; st.guardado = 'guardando'; pintaEstado();
-  try { await almacen.guarda(p); diario.limpia(p.id, t); programaSubida(p); if (st.p === p && p.modificado === t) { st.guardado = 'guardado'; pintaEstado(); } }
-  catch (e) { st.guardado = 'error'; pintaEstado(); aviso('No se pudo guardar el proyecto: ' + (e.message || e) + '. Exporta una copia (.zip) para no perder el trabajo.', 7000); }
+  try { await almacen.guarda(p); diario.limpia(p.id, t); programaSubida(p); if (st.p === p && p.modificado === t) { st.guardado = 'guardado'; pintaEstado(); } return st.p === p && p.modificado === t; }
+  catch (e) { st.guardado = 'error'; pintaEstado(); aviso('No se pudo guardar el proyecto: ' + (e.message || e) + '. Exporta una copia (.zip) para no perder el trabajo.', 7000); return false; }
+}
+async function guardaProyecto(cerrar = false) {
+  const p = st.p;
+  if (!p || !await guarda() || st.p !== p) return;
+  if (!cerrar) { aviso('Proyecto guardado en este aparato.'); return; }
+  if (st.ejecutando) detener();
+  st.p = null; st.estados.clear(); ls.set('ide-ultimo', null);
+  await refrescaLista(); pinta();
 }
 /* ── Copia en la cuenta (Supabase): cada proyecto se sube al guardarse y se baja en los otros aparatos.
    El aparato es la caché (y funciona sin internet); la cuenta, la copia que no se pierde. Gana la versión
@@ -266,7 +274,7 @@ function extensiones(ruta) {
   const a = st.ajustes;
   const teclas = [
     { key: 'Mod-Enter', run: () => { ejecutar(); return true; } },
-    { key: 'Mod-s', run: () => { guarda().then(() => aviso('Guardado.')); return true; } },
+    { key: 'Mod-s', run: () => { guardaProyecto(); return true; } },
     { key: 'Mod-p', run: () => { abreRapido(); return true; } },
     { key: 'Shift-Alt-f', run: () => { formatea(); return true; } },
     { key: 'Mod-Shift-f', run: () => { muestraPanel('buscar'); setTimeout(() => { const i = $('#ide-q'); if (i) i.focus(); }, 0); return true; } }
@@ -289,6 +297,12 @@ function estadoDe(ruta) {
   let s = st.estados.get(ruta);
   if (!s || s.doc.toString() !== st.p.archivos[ruta]) { s = CM.EditorState.create({ doc: st.p.archivos[ruta], extensions: extensiones(ruta) }); st.estados.set(ruta, s); }
   return s;
+}
+function historialEditor(rehacer = false) {
+  if (!CM || !st.vista) return;
+  const aplicado = (rehacer ? CM.redo : CM.undo)(st.vista);
+  if (!aplicado) aviso(rehacer ? 'No hay cambios para rehacer.' : 'No hay cambios para deshacer.');
+  st.vista.focus();
 }
 function guardaEstadoActual() { if (st.vista && st.p && st.p.activo && st.vistaRuta === st.p.activo) st.estados.set(st.vistaRuta, st.vista.state); }
 function montaEditor(caja) {
@@ -623,7 +637,7 @@ function pintaPanel() {
       h('label', { class: 'casilla' }, h('input', { type: 'checkbox', checked: A.ajuste, onchange: e => cambia('ajuste', e.target.checked) }), ' Ajustar líneas largas'),
       h('label', { class: 'casilla' }, h('input', { type: 'checkbox', checked: A.autocompletar, onchange: e => cambia('autocompletar', e.target.checked) }), ' Autocompletar mientras escribes'),
       h('h3', null, 'Atajos'),
-      h('dl', { class: 'atajos-ide' }, ...[['Ctrl + Enter', 'Ejecutar'], ['Ctrl + S', 'Guardar ahora (se guarda solo)'], ['Ctrl + P', 'Abrir archivo por nombre'], ['Ctrl + F / Ctrl + H', 'Buscar / reemplazar en el archivo'], ['Ctrl + Shift + F', 'Buscar en todo el proyecto'], ['Shift + Alt + F', 'Formatear'], ['Ctrl + /', 'Comentar'], ['Ctrl + Espacio', 'Sugerencias'], ['Alt + clic', 'Varios cursores'], ['Ctrl + Shift + [ / ]', 'Plegar / desplegar']].flatMap(([k, v]) => [h('dt', null, h('kbd', null, k)), h('dd', null, v)])),
+      h('dl', { class: 'atajos-ide' }, ...[['Ctrl + Z', 'Deshacer edición'], ['Ctrl + Shift + Z', 'Rehacer edición'], ['Ctrl + Enter', 'Ejecutar'], ['Ctrl + S', 'Guardar ahora (se guarda solo)'], ['Ctrl + P', 'Abrir archivo por nombre'], ['Ctrl + F / Ctrl + H', 'Buscar / reemplazar en el archivo'], ['Ctrl + Shift + F', 'Buscar en todo el proyecto'], ['Shift + Alt + F', 'Formatear'], ['Ctrl + /', 'Comentar'], ['Ctrl + Espacio', 'Sugerencias'], ['Alt + clic', 'Varios cursores'], ['Ctrl + Shift + [ / ]', 'Plegar / desplegar']].flatMap(([k, v]) => [h('dt', null, h('kbd', null, k)), h('dd', null, v)])),
       st.fallo ? h('p', { class: 'mal' }, 'El editor avanzado no pudo cargar (' + st.fallo + '): se usa uno sencillo.') : null));
   }
 }
@@ -760,11 +774,16 @@ function pinta() {
   menuProyecto.append(h('div', { class: 'menu-flotante', role: 'menu' },
     op('Nuevo archivo', () => nuevoArchivo('')), op('Nueva carpeta', () => nuevaCarpeta('')), op('Importar archivos o .zip aquí', () => importa(false)),
     op('Exportar el proyecto (.zip)', exporta), op('Renombrar el proyecto', async () => { const n = await pregunta('Nombre del proyecto', p.nombre); if (n) { p.nombre = n.slice(0, 80); cambiado(); pinta(); } }),
-    op('Otros proyectos…', async () => { await guarda(); st.p = null; ls.set('ide-ultimo', null); await refrescaLista(); pinta(); }),
+    op('Otros proyectos…', () => guardaProyecto(true)),
     op('Borrar el proyecto', async () => { if (await confirma(`¿Borrar el proyecto «${p.nombre}»? Se borra también de tu cuenta y de tus otros aparatos. No se puede deshacer.`)) { const id = p.id; st.p = null; await borraProyecto(id); await refrescaLista(); pinta(); } }, 'peligro')));
   const barra = h('div', { class: 'ide-barra' },
     h('button', { class: 'btn chico icono-solo', 'aria-label': st.explorador ? 'Ocultar el explorador' : 'Mostrar el explorador', 'aria-pressed': String(st.explorador), title: 'Explorador', html: ICO.carpeta, onclick: () => { st.explorador = !st.explorador; ls.set('ide-explorador', st.explorador); pinta(); } }),
     menuProyecto,
+    h('button', { class: 'btn chico', id: 'ide-deshacer', disabled: !CM, title: 'Deshacer edición (Ctrl + Z)', onclick: () => historialEditor() }, 'Deshacer'),
+    h('button', { class: 'btn chico', id: 'ide-rehacer', disabled: !CM, title: 'Rehacer edición (Ctrl + Shift + Z)', onclick: () => historialEditor(true) }, 'Rehacer'),
+    h('button', { class: 'btn chico', id: 'ide-guardar', onclick: () => guardaProyecto() }, 'Guardar'),
+    h('button', { class: 'btn chico', id: 'ide-guardar-salir', onclick: () => guardaProyecto(true) }, 'Guardar y salir'),
+    h('button', { class: 'btn chico', id: 'ide-salir', onclick: () => guardaProyecto(true), title: 'Volver a tus proyectos. Los cambios se guardan automáticamente.' }, 'Salir'),
     h('button', { id: 'ide-ejecutar', class: 'btn primario', onclick: () => st.ejecutando ? detener() : ejecutar() }),
     h('span', { class: 'tenue ide-destino', title: 'Lo que ejecuta «Ejecutar»' }, d.ruta ? '▶ ' + d.ruta : ''),
     d.tipo === 'motor' && d.lang === 'py' ? h('select', { class: 'campo selector-motor', 'aria-label': 'Motor de Python', title: 'Dojo: errores explicados y paso a paso (lo de un primer curso). Completo: CPython de verdad, con toda la biblioteca estándar.',
@@ -809,7 +828,7 @@ document.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'p' && !e.shiftKey) { e.preventDefault(); abreRapido(); }
   else if (k === 'enter') { e.preventDefault(); st.ejecutando ? detener() : ejecutar(); }
-  else if (k === 's') { e.preventDefault(); guarda().then(() => aviso('Guardado.')); }
+  else if (k === 's') { e.preventDefault(); guardaProyecto(); }
   else if (k === 'f' && e.shiftKey) { e.preventDefault(); muestraPanel('buscar'); setTimeout(() => { const i = $('#ide-q'); if (i) i.focus(); }, 0); }
 });
 /* Consola de la vista previa: lo que la página manda con console.log */
