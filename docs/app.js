@@ -502,7 +502,7 @@ function empiezaSesion(tipo) {
   const x = N.leeDia(P.d);
   sesion = { tipo, inicio: Date.now(), minutos: SESIONES[tipo].minutos, base: { retos: x.retos, ingles: x.ingles, jerga: x.jerga }, cumplida: false };
   ls.set('sesion-estudio', sesion); pintaBandas();
-  if (tipo === 'corta' && N.pendientes(P.d, D).length >= 3) { P.d.ajustes.tema = 'repaso'; P.cambio(); aviso('Empezamos por tus repasos de hoy: es lo que más rinde en 5 minutos.', 4000); }
+  if (tipo === 'corta' && N.pendientes(P.d, D).filter(x => langsRetos().includes(x.lang)).length >= 3) { P.d.ajustes.tema = 'repaso'; P.cambio(); aviso('Empezamos por tus repasos de hoy: es lo que más rinde en 5 minutos.', 4000); }
   nuevoReto(); ir('retos');
 }
 function terminaSesion(porTiempo) {
@@ -622,9 +622,7 @@ const DESC_RUTA = {
   js: 'Lo que hace interactiva una página web.', php: 'Lo que responde desde el servidor web.',
   pseint: 'Pseudocódigo en español para pensar el algoritmo.', html: 'La estructura de una página web.', css: 'Cómo se ve una página web.'
 };
-/* Los retos: PSeInt, Python y C++ con todos sus formatos; JavaScript y PHP con retos de salida para su nivel.
-   «mezcla» son los lenguajes elegidos que tienen retos. Un solo lenguaje de los tres de siempre se fija; con
-   JavaScript o PHP elegidos queda la mezcla (el ajuste guardado solo admite los tres de siempre). */
+/* Los retos y sus filtros siguen la selección actual de lenguajes y herramientas. */
 const RETOS_WEB = ['js', 'php'];
 let practicaFoco = null;
 /* Mientras se ejecuta un programa escrito en JavaScript o PHP para corregirlo */
@@ -633,7 +631,9 @@ const PISTA_HOJA = { cpp: ' En C++ basta con lo de dentro de main.', js: ' Para 
 function aplicaSeleccion(sel) {
   const motores = [...sel.lenguajes, ...sel.herramientas].map(id => CATALOGO_RUTAS.find(x => x.id === id).motor);
   const retos = LANGS.filter(l => motores.includes(l)), web = RETOS_WEB.filter(l => motores.includes(l));
-  P.d.ajustes.lang = retos.length === 1 && !web.length ? retos[0] : 'mezcla'; reto = null; practicaFoco = null;
+  const disponibles = [...retos, ...web];
+  P.d.ajustes.lang = disponibles.length === 1 ? disponibles[0] : 'mezcla';
+  reto = null; retoListo = null; practicaFoco = null; retoDirigido = null; colaSesion.length = 0;
   const labLang = retos.find(l => l !== 'ps') || retos[0] || (motores.includes('html') ? 'html' : null);
   if (labLang && labLang !== lab.lang && vista !== 'lab') { lab.lang = labLang; ls.set('lab-lang', labLang); }
 }
@@ -1015,8 +1015,20 @@ function acreditaNiveles() {
   if (total > 0) P.cambio();
   return total;
 }
-/* Los lenguajes de «mezcla»: los elegidos que tienen retos; si ninguno, los tres de siempre */
-function langsMezcla() { const m = [...LANGS, ...RETOS_WEB].filter(l => asignados().includes(l)); return m.length ? m : LANGS; }
+/* Las rutas elegidas son la fuente de los botones, la mezcla y los repasos. */
+function langsMezcla() { return [...LANGS, ...RETOS_WEB].filter(l => asignados().includes(l)); }
+function langsRetos() {
+  const seleccionados = langsMezcla();
+  return seleccionados.includes(P.d.ajustes.lang) ? [P.d.ajustes.lang] : seleccionados;
+}
+function sincronizaLenguajesRetos() {
+  const seleccionados = langsMezcla(), aj = P.d.ajustes;
+  if (aj.lang !== 'mezcla' && !seleccionados.includes(aj.lang)) aj.lang = 'mezcla';
+  if (practicaFoco && !seleccionados.includes(practicaFoco.lang)) practicaFoco = null;
+  if (retoDirigido && retoDirigido.lang && !langsRetos().includes(retoDirigido.lang)) retoDirigido = null;
+  if (reto && !(practicaFoco ? [practicaFoco.lang] : langsRetos()).includes(reto.lang)) { reto = null; retoListo = null; }
+}
+
 const asignados = () => { const n = P.d.niveles || {}; return [...(n.lenguajes || []), ...(n.herramientas || [])].map(id => (CATALOGO_RUTAS.find(x => x.id === id) || {}).motor).filter(Boolean); };
 /* El selector: lenguajes y herramientas por separado; Inglés y Habla van siempre. sel = { lenguajes, herramientas } */
 function eligeRutas(sel, alCambiar) {
@@ -1242,6 +1254,7 @@ function tareaNivel(lang, tema) {
   return ts.length ? azar(ts) : null;
 }
 function elegirSpec() {
+  sincronizaLenguajesRetos();
   const aj = P.d.ajustes;
   colaSesion.forEach(x => { x.tras++; });
   if (practicaFoco && practicaFoco.repaso) {
@@ -1260,18 +1273,18 @@ function elegirSpec() {
       practicaFoco = null;
     }
   }
-  const todos = aj.lang === 'mezcla' ? langsMezcla() : [aj.lang], web = todos.filter(l => RETOS_WEB.includes(l));
+  const todos = langsRetos(), web = todos.filter(l => RETOS_WEB.includes(l));
   const langsOk = todos.filter(l => LANGS.includes(l));
   /* JavaScript y PHP: su parte de la mezcla son retos de salida para su nivel */
   /* Si se eligió un tema concreto («Qué practicar» o «Retos de este tema» en la Ruta), también para ellos */
   const temaElegido = !['auto', 'repaso', 'todo'].includes(aj.tema) && D.temas.some(t => t.id === aj.tema) ? aj.tema : null;
   /* Los fallos vuelven «Otra vez» tres retos después (también los de JavaScript y PHP) */
-  const k = colaSesion.findIndex(x => x.tras >= 3);
+  const k = colaSesion.findIndex(x => x.tras >= 3 && todos.includes(x.lang));
   if (!retoDirigido && k >= 0 && Math.random() < 0.6) { const x = colaSesion.splice(k, 1)[0]; return { tpl: x.tpl, lang: x.lang, tipo: x.tipo, seed: x.seed, marca: 'Otra vez' }; }
   if (web.length && (!langsOk.length || Math.random() < web.length / todos.length)) return specWeb(azar(web), temaElegido);
   if (retoDirigido && retoDirigido.pieza) { retoDirigido = null; return { pieza: true, tema: temaActual().id, marca: 'Los colores' }; }
   if (retoDirigido) { const r = retoDirigido; retoDirigido = null; return { tpl: r.tpl, lang: r.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Práctica dirigida' }; }
-  const pend = N.pendientes(P.d, D);
+  const pend = N.pendientes(P.d, D).filter(x => todos.includes(x.lang));
   if (aj.tema === 'repaso') {
     if (pend.length) { const x = pend[0]; return { tpl: x.tpl, lang: x.lang, tipo: tipoAlAzar(), seed: semilla(), marca: 'Repaso' }; }
     aj.tema = 'auto'; P.cambio(); aviso('No quedan repasos para hoy. Seguimos con tu tema actual.');
@@ -1281,7 +1294,7 @@ function elegirSpec() {
     : aj.tema !== 'auto' && aj.tema !== 'repaso' ? aj.tema
     : actual > 0 && Math.random() < 0.25 ? D.temas[Math.floor(Math.random() * actual)].id : D.temas[actual].id;
   let cands = D.plantillas.filter(t => t.tema === temaId && D.langsDe(t).some(l => langsOk.includes(l)));
-  if (!cands.length) cands = D.plantillas.filter(t => t.tema === temaId);
+  if (!cands.length) cands = D.plantillas.filter(t => D.langsDe(t).some(l => langsOk.includes(l)));
   const cajaMin = t => Math.min(...D.langsDe(t).filter(l => langsOk.includes(l)).map(l => (P.d.tarjetas[t.id + '|' + l] || { caja: -1 }).caja), 9);
   const t = sorteo(cands, x => (x.id === ultimaPlantilla && cands.length > 1 ? 0.15 : cajaMin(x) < 0 ? 4 : 1 + (5 - cajaMin(x)) * 0.6));
   ultimaPlantilla = t.id;
@@ -1299,7 +1312,7 @@ function generaReto() {
     const spec = elegirSpec();
     if (spec.pieza) { const r = generaPieza(spec.tema, P.d.ajustes.lang === 'mezcla' ? azar(langsMezcla().filter(l => LANGS.includes(l))) : P.d.ajustes.lang); if (r) { r.marca = spec.marca || ''; return r; } continue; }
     if (spec.escribe) { const ta = W.porId[spec.escribe]; return { tipo: 'escribe', tema: spec.tema, lang: spec.lang, tarea: ta, spec, entradas: [], marca: spec.marca || '' }; }
-    let r = null; try { r = D.generar(spec) || D.generar(Object.assign({}, spec, { tipo: 'salida' })); } catch (e) { try { r = D.generar(Object.assign({}, spec, { tipo: 'salida' })); } catch (x) { r = null; } }
+    let r = null; try { r = D.generar({ ...spec, lenguajes: langsMezcla() }) || D.generar(Object.assign({}, spec, { tipo: 'salida', lenguajes: langsMezcla() })); } catch (e) { try { r = D.generar(Object.assign({}, spec, { tipo: 'salida', lenguajes: langsMezcla() })); } catch (x) { r = null; } }
     if (r) { r.marca = spec.marca || ''; return r; }
   }
   return null;
@@ -1311,7 +1324,7 @@ function nuevoReto() {
 }
 /* El siguiente reto se prepara en segundo plano mientras respondes el actual: «Siguiente» sale al instante */
 let retoListo = null;
-const claveAjustes = () => P.d.ajustes.lang + '|' + P.d.ajustes.tema + '|' + (practicaFoco ? practicaFoco.lang + ':' + (practicaFoco.repaso ? 'repaso' : practicaFoco.tema) : '');
+const claveAjustes = () => langsMezcla().join(',') + '|' + P.d.ajustes.lang + '|' + P.d.ajustes.tema + '|' + (practicaFoco ? practicaFoco.lang + ':' + (practicaFoco.repaso ? 'repaso' : practicaFoco.tema) : '');
 function preparaSiguiente() {
   if (retoListo || retoDirigido) return;
   const hazlo = () => { if (retoListo || retoDirigido) return; const r = generaReto(); if (r) retoListo = { reto: r, clave: claveAjustes() }; };
@@ -1592,9 +1605,10 @@ function respuestaReto() {
 }
 PINTA.retos = function () {
   const el = $('#v-retos'); el.textContent = '';
+  sincronizaLenguajesRetos();
   if (!reto) nuevoReto();
-  const aj = P.d.ajustes, pend = N.pendientes(P.d, D).length;
-  const chipLang = (v, n) => h('button', { class: 'chip', 'aria-pressed': String(!practicaFoco && aj.lang === v), onclick: () => { aj.lang = v; practicaFoco = null; P.cambio(); if (!respondido) nuevoReto(); PINTA.retos(); } }, n);
+  const aj = P.d.ajustes, pend = N.pendientes(P.d, D).filter(x => langsRetos().includes(x.lang)).length;
+  const chipLang = (v, n) => h('button', { class: 'chip', 'aria-pressed': String(!practicaFoco && aj.lang === v), onclick: () => { aj.lang = v; practicaFoco = null; P.cambio(); retoDirigido = null; nuevoReto(); PINTA.retos(); } }, n);
   const sel = h('select', { class: 'campo', id: 'tema-retos', 'aria-label': 'Qué practicar', onchange: e => { aj.tema = e.target.value; practicaFoco = null; P.cambio(); nuevoReto(); PINTA.retos(); } },
     h('option', { value: 'auto' }, `Tu tema actual (${temaActual().titulo})`), h('option', { value: 'repaso' }, `Solo repasos de hoy (${pend})`), h('option', { value: 'todo' }, 'Mezcla de todo lo visto'),
     ...D.temas.map((t, k) => h('option', { value: t.id }, `${k + 1}. ${t.titulo}`)));
@@ -1606,7 +1620,7 @@ PINTA.retos = function () {
     ...cuerpoReto(), respondido ? respuestaReto() : null);
   retoPintado = r;   // la animación de entrada solo con un reto nuevo
   el.append(h('div', { class: 'columna' }, h('h1', { class: 'sr-only' }, 'Retos'),
-    h('div', { class: 'entre' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Lenguaje de los retos' }, chipLang('mezcla', 'Tus lenguajes'), chipLang('ps', 'PSeInt'), chipLang('py', 'Python'), chipLang('cpp', 'C++')), sel),
+    h('div', { class: 'entre' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Lenguaje de los retos' }, chipLang('mezcla', 'Tus lenguajes'), ...langsMezcla().map(l => chipLang(l, NL[l]))), sel),
     practicaFoco && practicaFoco.repaso ? h('p', { class: 'foco-nivel fila' }, h('span', null, `Repasas lo aprendido en ${NL[practicaFoco.lang] || practicaFoco.lang}. `,
       retosRetencion(practicaFoco.lang).viejas.length ? 'Cuentan los retos que viste hace más de dos semanas.' : 'Aún no hay retos que vieras hace más de dos semanas: los de hoy contarán como repaso dentro de dos semanas.'),
       h('button', { type: 'button', class: 'btn chico plano', onclick: () => { practicaFoco = null; nuevoReto(); PINTA.retos(); } }, 'Volver a la mezcla'))
@@ -1685,7 +1699,7 @@ function detalleTema(t) {
     h('section', { class: 'tarjeta' }, h('div', { class: 'entre' }, h('h2', null, 'El mismo programa en los tres'), pestanas), zona),
     h('section', { class: 'tarjeta' }, h('h2', null, 'Lo que cambia entre lenguajes'), h('ul', { class: 'lista' }, ...t.diferencias.map(d => h('li', null, d)))),
     ...ejercicios,
-    h('section', { class: 'tarjeta' }, h('h2', null, 'Practicar este tema'), h('p', { class: 'tenue' }, 'Retos solo de este tema, en los tres lenguajes, hasta que lo domines.'),
+    h('section', { class: 'tarjeta' }, h('h2', null, 'Practicar este tema'), h('p', { class: 'tenue' }, 'Retos de este tema en tus lenguajes seleccionados, hasta que lo domines.'),
       h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: () => { P.d.ajustes.tema = t.id; practicaFoco = null; P.cambio(); nuevoReto(); ir('retos'); } }, 'Retos de este tema'),
         P.d.ajustes.tema === t.id ? h('button', { class: 'btn plano', onclick: () => { P.d.ajustes.tema = 'auto'; P.cambio(); nuevoReto(); aviso('Los retos vuelven a seguir tu tema actual.'); PINTA.ruta(); } }, 'Volver al tema automático') : null)));
 }
@@ -2131,7 +2145,7 @@ PINTA.plan = function () {
         selector('aj-meta', 'Retos al día', aj.meta, [[10, '10'], [20, '20'], [30, '30'], [50, '50']], v => { aj.meta = +v; P.cambio(); }),
         selector('aj-meta-ingles', 'Ejercicios de inglés al día', aj.metaIngles, [[5, '5'], [10, '10'], [15, '15'], [20, '20']], v => { aj.metaIngles = +v; P.cambio(); }),
         selector('aj-foco', 'Bloque de foco', aj.foco, [[15, '15 min'], [25, '25 min'], [45, '45 min'], [60, '60 min']], v => { aj.foco = +v; P.cambio(); }),
-        selector('aj-lang', 'Lenguaje de los retos', aj.lang, [['mezcla', 'Tus lenguajes'], ['ps', 'PSeInt'], ['py', 'Python'], ['cpp', 'C++']], v => { aj.lang = v; P.cambio(); reto = null; }),
+        selector('aj-lang', 'Lenguaje de los retos', aj.lang, [['mezcla', 'Tus lenguajes'], ...langsMezcla().map(l => [l, NL[l]])], v => { aj.lang = v; P.cambio(); reto = null; }),
         selector('aj-tema-codigo', 'Colores del código', aj.temaCodigo, [['dojo', 'Los del Dojo'], ['vscode', 'Como VS Code (oscuro)']], v => { aj.temaCodigo = v; P.cambio(); aplicaTemaCodigo(); }),
         selector('aj-aspecto', 'Aspecto', aj.aspecto, [['sistema', 'Como el sistema'], ['claro', 'Claro'], ['oscuro', 'Oscuro']], v => { aj.aspecto = v; P.cambio(); U.aplicaAspecto(v); }),
         selector('aj-vibrar', 'Vibrar al responder', aj.vibrar ? 'si' : 'no', [['si', 'Sí'], ['no', 'No']], v => { aj.vibrar = v === 'si'; P.cambio(); U.vibra(18, aj.vibrar); }))),

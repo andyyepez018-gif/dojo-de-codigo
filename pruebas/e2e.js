@@ -123,6 +123,8 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
 
   console.log('2. Retos (todas las clases), espera y paso a paso desde un reto');
   await p.locator('#menu-lateral a[href="#retos"]').click(); await p.waitForSelector('.reto');
+  ok('Retos muestra solo el lenguaje seleccionado en la bienvenida',
+    JSON.stringify(await p.getByRole('group', { name: 'Lenguaje de los retos', exact: true }).getByRole('button').allTextContents()) === JSON.stringify(['Tus lenguajes', 'Python']));
   ok('ya no existe el modo «esperas de Claude»', await p.getByRole('button', { name: /escribir a Claude|Esperar a Claude/ }).count() === 0 && await p.locator('.banda.espera').count() === 0);
   const vistos = new Set();
   for (let i = 0; i < 16; i++) {
@@ -1183,7 +1185,7 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
       return d; };
     const g13 = Am.planNivel(13).grupos;
     /* con los retos puestos en C++: «Repasar con retos de Python» tiene que dar retos de Python */
-    const d12 = hastaNivel(12); d12.ajustes = Object.assign({}, d12.ajustes, { lang: 'cpp' });
+    const d12 = hastaNivel(12); d12.niveles.lenguajes.push('cpp'); d12.ajustes = Object.assign({}, d12.ajustes, { lang: 'cpp' });
     ({ c, p } = await nueva(b, { viewport: { width: 1280, height: 900 } }, d12));
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
     const t12 = await p.locator('#niveles-lenguaje .nivel-lang', { hasText: 'Python' }).innerText();

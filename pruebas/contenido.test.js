@@ -37,5 +37,14 @@ for (const t of D.plantillas) for (const l of D.langsDe(t)) {
   const a = Motor.correr(frag, l, ent), b = Motor.correr(D.completo(frag, l), l, ent);
   if (b.error || a.salida !== b.salida) fallo(`completo ${t.id} [${l}]: ${b.error ? b.error.message : 'otra salida'}\n${D.completo(frag, l)}`); else bien++;
 }
+// Una traducción y las alternativas de formato solo pueden usar lenguajes seleccionados.
+for (const lenguajes of [['py'], ['py', 'cpp']]) {
+  for (const t of D.plantillas.slice(0, 8)) {
+    if (!D.langsDe(t).includes('py')) continue;
+    const r = D.generar({ tpl: t.id, lang: 'py', tipo: 'traducir', seed: 81, lenguajes });
+    if (r && (!r.origen || lenguajes.includes(r.origen))) bien++;
+    else fallo('traducción fuera de la selección: ' + t.id);
+  }
+}
 console.log('Retos por clase:', JSON.stringify(cuenta));
 console.log(`${bien} bien, ${mal} mal`); process.exit(mal ? 1 : 0);
