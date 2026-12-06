@@ -1202,8 +1202,8 @@ const { vozFalsa, resuelveIngles, resuelveExamen, cierraFiesta, CURSO } = requir
     await p.getByRole('button', { name: 'Repasar inglés' }).click(); await pausa(300);
     ok('«Repasar inglés» abre Inglés', /#ingles$/.test(p.url()), p.url());
     await p.goto(URL + '#perfil'); await p.waitForSelector('#niveles-lenguaje');
-    await p.getByRole('button', { name: 'Repasar con retos de Python' }).click(); await p.waitForSelector('#v-retos .reto .insignia.ai');
-    const trep = await p.locator('#v-retos').innerText(), langRep = (await p.locator('#v-retos .reto .insignia.ai').innerText()).trim();
+    await p.getByRole('button', { name: 'Repasar con retos de Python' }).click(); await p.waitForSelector('#v-retos .reto .reto-cab .insignia.ai');
+    const trep = await p.locator('#v-retos').innerText(), langRep = (await p.locator('#v-retos .reto .reto-cab .insignia.ai').innerText()).trim();
     ok('«Repasar con retos de Python» abre retos de Python aunque los retos estuvieran en C++', /#retos$/.test(p.url()) && langRep === 'Python'
       && /Repasas lo aprendido en Python/.test(trep) && /Recuerda/.test(trep), `${langRep} · ${trep.slice(0, 400)}`);
     ok('el repaso no da «Traduce», que no cuenta para la retención (ni como alternativa: con `estricto` cae en «¿Qué muestra?»)',
