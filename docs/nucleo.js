@@ -467,7 +467,7 @@ function normaliza(d, D, I, J) {
   }
   const a = d.ajustes || {};
   n.ajustes = {
-    meta: elige(a.meta, [10, 20, 30, 50], 20), metaIngles: elige(a.metaIngles, [5, 10, 15, 20], 10), foco: elige(a.foco, [15, 25, 45, 60], 25), lang: elige(a.lang, ['mezcla', ...LANGS], 'mezcla'),
+    meta: elige(a.meta, [10, 20, 30, 50], 20), metaIngles: elige(a.metaIngles, [5, 10, 15, 20], 10), foco: elige(a.foco, [15, 25, 45, 60], 25), lang: elige(a.lang, ['mezcla', ...LANGS, 'js', 'php'], 'mezcla'),
     tema: a.tema === 'auto' || a.tema === 'todo' || a.tema === 'repaso' || D.temas.some(t => t.id === a.tema) ? a.tema : 'auto',
     aspecto: elige(a.aspecto, ['sistema', 'claro', 'oscuro'], 'sistema'), temaCodigo: elige(a.temaCodigo, ['dojo', 'vscode'], 'dojo'), vibrar: a.vibrar !== false, voz: elige(a.voz, [0.75, 1], 1)
   };

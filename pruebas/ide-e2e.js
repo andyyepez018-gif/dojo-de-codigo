@@ -198,13 +198,30 @@ print(Punto(n, 2).suma(), sorted({3, 1, 2}, key=lambda v: -v))
   await ponCM(codigoPs); await pausa(400);
   ok('Proyectos (.psc): se ven ← ≥ ≤ ≠, no dentro del texto ni del comentario', (await p.locator('.cm-simbolo-ps').allTextContents()).join('') === '←≥≤≠', await p.locator('.cm-simbolo-ps').allTextContents());
   ok('el archivo sigue guardando <- >= <= <>', await textoCM() === codigoPs, await textoCM());
-  await p.locator('#v-lab [role=tab]', { hasText: 'PSeInt' }).first().click(); await p.waitForSelector('.editor-lab.con-cm .cm-content');
+  await p.locator('#v-lab').getByRole('tab', { name: 'PSeInt', exact: true }).click(); await p.waitForSelector('.editor-lab.con-cm .cm-content');
   await ponCM(['Algoritmo b', '    x ', 'FinAlgoritmo', ''].join('\n'), 18);
   await p.keyboard.type('<='); await pausa(250);
   ok('Laboratorio: al escribir «<=» se ve ≤ y el código dice <=', (await p.locator('.editor-lab .cm-simbolo-ps').allTextContents()).join('') === '≤' && /x <=/.test(await textoCM()), [await p.locator('.editor-lab .cm-simbolo-ps').allTextContents(), await textoCM()]);
   await p.keyboard.press('Backspace'); await pausa(150);
   ok('Laboratorio: borrar quita el símbolo entero', (await textoCM()).split('\n')[1] === '    x ', await textoCM());
   await p.locator('#v-lab .chip-proyectos').click(); await p.waitForSelector('.cm-editor, .plantillas-ide');
+
+  console.log('10c. Guardar y salir sin borrar el proyecto');
+  const antesDeEditar = await textoCM();
+  await ponCM('Algoritmo temporal\nFinAlgoritmo\n');
+  await p.click('#ide-deshacer');
+  ok('Deshacer recupera la edición anterior', await textoCM() === antesDeEditar);
+  await p.click('#ide-rehacer');
+  ok('Rehacer recupera la edición deshecha', /Algoritmo temporal/.test(await textoCM()));
+  const codigoGuardado = await textoCM();
+  await p.click('#ide-guardar');
+  await p.locator('#ide-estado', { hasText: 'Guardado' }).waitFor();
+  await p.click('#ide-guardar-salir'); await p.waitForSelector('.lista-proyectos');
+  await p.locator('.proyecto-ide', { hasText: 'Símbolos' }).click(); await p.waitForSelector('.cm-editor');
+  ok('Guardar y salir conserva el proyecto y su código', await textoCM() === codigoGuardado);
+  await p.click('#ide-salir'); await p.waitForSelector('.lista-proyectos');
+  ok('Salir vuelve a la lista sin borrar el proyecto', await p.locator('.proyecto-ide', { hasText: 'Símbolos' }).count() === 1);
+  await p.locator('.proyecto-ide', { hasText: 'Símbolos' }).click(); await p.waitForSelector('.cm-editor');
 
   console.log('11. Móvil');
   await p.setViewportSize({ width: 390, height: 800 }); await pausa(400);

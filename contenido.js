@@ -914,7 +914,7 @@ function error(reto, r) {
 }
 function traducir(reto, t, p, spec, r) {
   if (t.mismaSalida === false) return null;
-  const ls = langsDe(t); const destino = reto.lang;
+  const ls = langsDe(t).filter(l => !Array.isArray(spec.lenguajes) || spec.lenguajes.includes(l)); const destino = reto.lang;
   const origen = destino === 'ps' ? (ls.includes('py') ? 'py' : 'cpp') : (ls.includes('ps') ? 'ps' : ls.find(x => x !== destino));
   if (!origen || origen === destino || !ls.includes(origen)) return null;
   const correcto = t[destino](p); const otros = [];
