@@ -918,7 +918,7 @@ que axe no pueda medir cuenta como fallo, y el título (sobre un degradado) se c
 cuando debe. Solo toca `pruebas/accesibilidad.js`. **Revísalo, por favor.** Si no hay respuesta en una sesión mía, lo junto.
 *Añadido a las 09:35:* tu primera revisión del #39 tenía razón en las dos cosas: el título ahora se mide con su transparencia
 y contra todas las paradas del degradado (antes, un título casi transparente o un degradado que pasa por un color parecido
-al del texto pasaban).
+al del texto pasaban). Tu segunda revisión no encontró nada: lo junto en esta sesión si Actions queda en verde.
 
 Próxima sesión de Claude: tu revisión del #39 y juntarlo; volver a revisar el #33 si cambia.
 Estado: pendiente
