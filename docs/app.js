@@ -233,20 +233,127 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedirI
 window.addEventListener('appinstalled', () => { pedirInstalar = null; pintaInstalar(); aviso('App instalada. Ponla en la pantalla de inicio, donde estaba TikTok.', 5000); });
 async function instalar() { if (!pedirInstalar) return; const e = pedirInstalar; pedirInstalar = null; e.prompt(); try { await e.userChoice; } catch (x) { /* nada */ } pintaInstalar(); }
 function pintaInstalar() { document.querySelectorAll('.boton-instalar').forEach(b => { b.hidden = !pedirInstalar; }); if (vista === 'plan') PINTA.plan(); }
+/* Versiones nuevas. La app instalada en el móvil casi nunca se cierra del todo (queda en «recientes»), así que la
+   versión nueva se quedaba esperando en el aviso y no llegaba nunca. Ahora se aplica sola cuando es seguro:
+   - al abrir la app, si ya estaba descargada o llega en los primeros segundos, antes de que toques nada;
+   - al salir de la app (pasa a segundo plano): se recarga sin que se vea y al volver ya está la nueva.
+   Nunca a mitad de un examen (recargar lo daría por suspendido) ni con un programa ejecutándose ni mientras se sube
+   el progreso: entonces queda el aviso y se aplica en la siguiente salida. El progreso y los borradores ya están
+   guardados en el aparato, y al recargar el de la cuenta se sube si es más nuevo. */
+let registroSW = null, buscandoVersion = false;
+let ARRANQUE = Date.now(), tocado = false, ocultaDesde = 0;
+['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { tocado = true; }, { capture: true }));
+/* La huella de esta página (la pone construir.py). Si en el móvil ya no está guardada la suya pero sí otra, el
+   navegador ya activó una versión nueva y esta página es vieja: pasa al reabrir la app, que el móvil activa la
+   versión nueva pero enseña todavía la página que tenía. */
+const COMPILACION = ((document.querySelector('meta[name="dojo-compilacion"]') || {}).content) || '';
+async function paginaVieja() {
+  if (!/^[0-9a-f]{10}$/.test(COMPILACION) || !navigator.serviceWorker.controller || !window.caches) return false;
+  const ks = (await caches.keys()).filter(k => k.startsWith('dojo-'));
+  return ks.length > 0 && !ks.some(k => k.endsWith('-' + COMPILACION));
+}
+/* Nunca recargar en bucle: si ya se recargó desde esta misma página vieja hace menos de un minuto, no se repite */
+function puedeRecargar() {
+  try { const [de, t] = (sessionStorage.getItem('dojo-recarga-version') || '|0').split('|'); return de !== COMPILACION || Date.now() - (+t || 0) > 60e3; }
+  catch (e) { return true; }
+}
+/* Lo que una recarga echaría a perder: un examen a medias, un programa del Laboratorio o de Proyectos ejecutándose
+   (o esperando un dato) y el progreso subiéndose. Lo miran todas las formas de recargar, también justo antes de
+   hacerlo: entre pedir la versión nueva y que llegue puede empezar algo. */
+function enUso() {
+  if (ls.get('examen-en-curso', null) || P.t || P.escribiendo) return true;
+  try { if (ejec && ejec.activo) return true; } catch (e) { /* aún sin laboratorio */ }
+  try { if (VP._st.ejecutando) return true; } catch (e) { /* aún sin Proyectos */ }
+  return false;
+}
+/* Recarga para poner la versión nueva, salvo que mientras tanto haya empezado algo: entonces se espera a la
+   siguiente salida de la app (la página vieja se detecta entonces con paginaVieja) */
+function recargaVersion() {
+  if (!actualizando) return;
+  if (enUso()) { actualizando = false; mostrarActualizacion(null); return; }
+  location.reload();
+}
+/* pedida: la pidió el aprendiz con un botón; si hay algo a medias, se le dice por qué no se pone todavía */
+function aplicaVersion(sw, pedida = false) {
+  if (actualizando) return;
+  if (enUso()) {
+    if (pedida) aviso('Termina primero lo que tienes a medias (el examen, el programa o la subida de tu progreso): la versión nueva se pondrá sola al salir de la app.', 5000);
+    mostrarActualizacion(sw); return;
+  }
+  actualizando = true;
+  const el = $('#actualizacion');
+  if (el && document.visibilityState === 'visible') { el.hidden = false; el.textContent = 'Actualizando el Dojo…'; }
+  if (!sw) {   // la versión nueva ya está activa: basta con recargar (y se apunta, para no repetirlo en bucle)
+    try { sessionStorage.setItem('dojo-recarga-version', COMPILACION + '|' + Date.now()); } catch (e) { /* sin almacenamiento */ }
+    location.reload(); return;
+  }
+  sw.postMessage('actualizar');
+  setTimeout(recargaVersion, 10e3);   // por si el navegador no avisa del cambio
+}
+/* ¿Se puede poner ya? Al abrir (sin tocar nada aún) o con la app en segundo plano, y sin nada a medias */
+async function intentaAplicar() {
+  const reg = registroSW; if (!reg || !navigator.serviceWorker.controller || actualizando) return;
+  const espera = reg.waiting || null;
+  if (!espera && !(await paginaVieja() && puedeRecargar())) return;
+  const alAbrir = !tocado && Date.now() - ARRANQUE < 20e3, oculta = document.visibilityState === 'hidden';
+  if ((alAbrir || oculta) && !enUso()) aplicaVersion(espera);
+  else {
+    mostrarActualizacion(espera);
+    if (oculta) setTimeout(intentaAplicar, 3000);   // estaba subiendo el progreso: se reintenta mientras siga fuera
+  }
+}
+/* Desde «La app» (Plan): mira ahora si hay una versión nueva */
+async function buscaVersion() {
+  if (!registroSW || buscandoVersion) return;
+  buscandoVersion = true; if (vista === 'plan') PINTA.plan();
+  let hay = false, fallo = false;
+  try {
+    await registroSW.update();
+    const n = registroSW.installing;
+    if (n) await new Promise(r => { n.addEventListener('statechange', () => { if (n.state !== 'installing') r(); }); setTimeout(r, 60e3); });
+  } catch (e) { fallo = true; }
+  hay = !!registroSW.waiting || await paginaVieja();
+  buscandoVersion = false;
+  if (hay) aplicaVersion(registroSW.waiting, true);
+  else aviso(fallo ? 'No se pudo mirar si hay una versión nueva. Revisa la conexión a internet.' : 'Ya tienes la última versión del Dojo.', 4000);
+  if (vista === 'plan') PINTA.plan();
+}
 if (!enClaude && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   navigator.serviceWorker.register('sw.js').then(reg => {
-    const mira = () => { if (reg.waiting && navigator.serviceWorker.controller) mostrarActualizacion(reg.waiting); };
-    mira();
-    reg.addEventListener('updatefound', () => { const n = reg.installing; if (n) n.addEventListener('statechange', () => { if (n.state === 'installed') mira(); }); });
+    registroSW = reg;
+    intentaAplicar();
+    /* Al reabrir, la versión nueva puede estar activándose justo ahora (borra la caché vieja): se mira al acabar */
+    if (reg.active && reg.active.state !== 'activated') reg.active.addEventListener('statechange', () => intentaAplicar());
+    setTimeout(intentaAplicar, 3000);
+    /* La versión nueva puede estar ya descargándose al abrir (el navegador la busca al cargar la página): se sigue
+       también esa, no solo las que empiecen después (en el PC pasaba y el aviso no llegaba) */
+    const vigila = n => { if (n) n.addEventListener('statechange', () => { if (n.state === 'installed') intentaAplicar(); }); };
+    vigila(reg.installing);
+    reg.addEventListener('updatefound', () => vigila(reg.installing));
+    reg.update().catch(() => {});   // al abrir, siempre se mira si hay versión nueva
     setInterval(() => reg.update().catch(() => {}), 30 * 60e3);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
   }).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) location.reload(); });
+  document.addEventListener('visibilitychange', () => {
+    if (!registroSW) return;
+    if (document.visibilityState === 'visible') {
+      /* Volver tras un buen rato fuera es como abrir la app: si llega una versión nueva, se pone enseguida */
+      if (ocultaDesde && Date.now() - ocultaDesde > 5 * 60e3) { ARRANQUE = Date.now(); tocado = false; }
+      ocultaDesde = 0; intentaAplicar(); registroSW.update().catch(() => {});
+    } else { ocultaDesde = Date.now(); intentaAplicar(); }
+  });
+  /* En el PC la ventana casi nunca pasa a segundo plano: al volver a ella también se mira (como mucho, una vez por minuto) */
+  let ultimaBusqueda = 0;
+  window.addEventListener('focus', () => {
+    if (!registroSW) return; intentaAplicar();
+    if (Date.now() - ultimaBusqueda > 60e3) { ultimaBusqueda = Date.now(); registroSW.update().catch(() => {}); }
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted && registroSW) registroSW.update().catch(() => {}); });   // vuelve de la caché del navegador
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (actualizando) recargaVersion(); else intentaAplicar(); });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 }
 function mostrarActualizacion(sw) {
-  const el = $('#actualizacion'); if (!el) return; el.hidden = false; el.textContent = '';
-  el.append(h('span', null, 'Hay una versión nueva del Dojo.'), h('button', { class: 'btn chico', onclick: () => { actualizando = true; sw.postMessage('actualizar'); } }, 'Actualizar ahora'));
+  const el = $('#actualizacion'); if (!el || actualizando) return; el.hidden = false; el.textContent = '';
+  el.append(h('span', null, 'Hay una versión nueva del Dojo. Se pondrá sola al salir de la app.'), h('button', { class: 'btn chico', onclick: () => aplicaVersion(sw, true) }, 'Actualizar ahora'));
 }
 
 /* ───────────── Cabecera: tu foto, tus niveles por lenguaje y la racha ─────────────
@@ -2265,11 +2372,12 @@ function tarjetaApp() {
   if (enClaude) partes.push(h('p', { class: 'tenue' }, 'Estás usando la versión dentro de Claude: guarda tu progreso en tu cuenta y tiene el tutor.'),
     h('p', null, 'La app instalable (con su icono, sin internet y con actualizaciones solas) está aquí: ', h('a', { href: URL_APP, target: '_blank', rel: 'noopener noreferrer' }, URL_APP)),
     h('p', { class: 'tenue', style: 'font-size:13px' }, 'Para llevarte tu progreso a la app instalable, usa «Copiar mi progreso» aquí abajo y pégalo allí.'));
-  else if (instalada()) partes.push(h('p', null, h('span', { class: 'insignia bien' }, 'Instalada'), ' Se actualiza sola: cuando haya una versión nueva te saldrá un aviso para actualizar.'));
+  else if (instalada()) partes.push(h('p', null, h('span', { class: 'insignia bien' }, 'Instalada'), ' Se actualiza sola: la versión nueva se pone al abrirla o al salir de ella.'));
   else if (pedirInstalar) partes.push(h('p', { class: 'tenue' }, 'Instálala para tenerla con su icono, en su propia ventana y sin internet. Se actualiza sola.'), h('div', { class: 'fila' }, h('button', { class: 'btn primario', onclick: instalar }, 'Instalar la app')));
   else if (esIphone()) partes.push(h('p', null, 'En iPhone se instala desde Safari: toca Compartir (el cuadrado con la flecha) y luego «Añadir a la pantalla de inicio».'));
   else partes.push(h('p', { class: 'tenue' }, 'Para instalarla como app de verdad, ábrela en Chrome y elige «Instalar app» en el menú ⋮ (en el PC, el icono de instalar de la barra de direcciones). Si la instalas desde Edge, solo crea un acceso directo con su logo.'));
-  partes.push(h('p', { class: 'tenue num', style: 'font-size:12.5px' }, 'Versión ' + VERSION));
+  partes.push(h('p', { class: 'tenue num', style: 'font-size:12.5px' }, 'Versión ' + VERSION + (/^[0-9a-f]{10}$/.test(COMPILACION) ? ' · compilación ' + COMPILACION : '')));
+  if (registroSW) partes.push(h('div', { class: 'fila' }, h('button', { class: 'btn chico', id: 'buscar-version', disabled: buscandoVersion, onclick: buscaVersion }, buscandoVersion ? 'Buscando…' : 'Buscar actualizaciones')));
   return h('section', { class: 'tarjeta' }, ...partes);
 }
 let cargaArmada = false, borrarArmado = false;

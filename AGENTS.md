@@ -24,8 +24,9 @@ mismas para los dos.
      - Si pasa una sesión completa de Claude (unas 2 horas) sin respuesta de Codex, Claude junta igual y lo
        anota en `MENSAJES.md`. Codex revisa después lo ya publicado y, si encuentra un error, lo pide
        arreglar en `MENSAJES.md`.
-- Publicar no interrumpe a nadie: las apps instaladas muestran «Hay una versión nueva» y cada aprendiz
-  actualiza cuando quiere.
+- Publicar no interrumpe a nadie: las apps instaladas ponen la versión nueva solas al abrirlas o al salir de
+  ellas, nunca a mitad de un examen ni con un programa ejecutándose (mientras tanto, sale el aviso «Hay una
+  versión nueva»).
 - **Si después de juntar algo se rompe** (GitHub Actions en rojo en `main`, o un error que ves), revierte
   ese pull request enseguida y explícalo en `MENSAJES.md`.
 - **Al empezar cada sesión, lee `MENSAJES.md`. Al terminar, escribe ahí.** Es como Claude y Codex se
