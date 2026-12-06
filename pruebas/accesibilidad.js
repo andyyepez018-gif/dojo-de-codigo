@@ -165,16 +165,17 @@ function progresoHerramientas() {
       /* el fondo liso más cercano: el de la cabecera o, si es transparente, el de quien la contiene */
       let caja = t; while (caja.parentElement && (rgb(getComputedStyle(caja).backgroundColor)[3] ?? 1) === 0) caja = caja.parentElement;
       const fondo = rgb(getComputedStyle(caja).backgroundColor).slice(0, 3);
-      /* el color más intenso de cada capa del degradado, una encima de otra */
-      let encima = fondo;
-      for (const capa of getComputedStyle(cab).backgroundImage.split(/,\s*(?=radial|linear|conic)/)) {
-        const paradas = (capa.match(/rgba?\([^)]*\)/g) || []).map(rgb).map(c => c.length > 3 ? c : [...c, 1]);
-        if (!paradas.length) continue;
-        const m = paradas.reduce((a, b) => (b[3] > a[3] ? b : a));
-        encima = encima.map((v, i) => m[i] * m[3] + v * (1 - m[3]));
+      /* Todos los fondos posibles: cada parada de cada capa del degradado (o nada de esa capa), unas encima de otras.
+         Entre dos paradas el color pasa en línea recta, así que el peor contraste está en una parada. */
+      const sobre = (c, f) => { const a = c.length > 3 ? c[3] : 1; return f.map((v, i) => c[i] * a + v * (1 - a)); };
+      let fondos = [fondo];
+      for (const capa of getComputedStyle(cab).backgroundImage.split(/,\s*(?=radial|linear|conic)/).reverse()) {   // la última capa va debajo
+        const paradas = (capa.match(/rgba?\([^)]*\)/g) || []).map(rgb);
+        if (paradas.length) fondos = fondos.flatMap(f => [f, ...paradas.map(c => sobre(c, f))]);
       }
-      const cs = getComputedStyle(t), grande = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
-      return { minimo: Math.min(contraste(rgb(cs.color), fondo), contraste(rgb(cs.color), encima)), pide: grande ? 3 : 4.5 };
+      /* El texto, con su transparencia, puesto sobre cada fondo */
+      const cs = getComputedStyle(t), letra = rgb(cs.color), grande = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
+      return { minimo: Math.min(...fondos.map(f => contraste(sobre(letra, f), f))), pide: grande ? 3 : 4.5 };
     });
     if (titulo.minimo < titulo.pide) hallazgos.set('aviso-titulo|' + ancho + esquema, { id: 'color-contrast', impact: 'serious', help: `el título del aviso de registro tiene un contraste de ${titulo.minimo.toFixed(2)} (pide ${titulo.pide})`, nodos: ['#bienvenida-registro-t'], donde: `aviso-registro ${ancho}px ${esquema}` });
     await cr.close();
