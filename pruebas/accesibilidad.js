@@ -2,6 +2,7 @@
 //   node pruebas/accesibilidad.js   (docs/ en el puerto 8770; npm install --no-save axe-core)
 const { chromium } = require('playwright');
 const fs = require('fs');
+const { supabaseFalso } = require('./supabase-falso.js');
 const AXE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const URL = 'http://localhost:8770/';
 const VISTAS = ['hoy', 'hoy-2', 'retos', 'estudio', 'ruta', 'ingles', 'habla', 'lab', 'plan', 'perfil', 'perfil-entrega'];
@@ -139,6 +140,44 @@ function progresoHerramientas() {
     await pi.waitForTimeout(400);
     await revisa(pi, `insignia-pseint ${ancho}px ${esquema}`);
     await ci.close();
+    /* El aviso que sale al crear la cuenta (diálogo modal), con el Supabase de mentira */
+    const cr = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: esquema, bypassCSP: true, serviceWorkers: 'block' });
+    await supabaseFalso(cr);
+    const pr = await cr.newPage();
+    await pr.goto(URL + '#hoy'); await pr.waitForSelector('#acceso');
+    await pr.getByRole('tab', { name: 'Crear cuenta' }).click(); await pr.waitForSelector('#acceso-ficha');
+    for (const [k, v] of Object.entries({ nombre: 'Ana Pérez', correo: 'ana@correo.com', ficha: '2834567', clave: 'clave1234', clave2: 'clave1234' })) await pr.fill('#acceso-' + k, v);
+    await pr.check('#acceso-acepta'); await pr.click('#acceso-crear'); await pr.waitForSelector('#acceso', { state: 'detached' });
+    await pr.locator('#bienvenida-registro:modal').waitFor();
+    await pr.waitForTimeout(700);   // que termine la animación de entrada (el contraste se mide sin transparencias)
+    /* axe no mide el contraste dentro de un diálogo modal si la app de detrás queda debajo («se solapa con otros
+       elementos»): se oculta lo de detrás para que lo mida. El título va sobre un degradado, que axe no mide: se
+       comprueba aparte contra el fondo y contra el degradado más intenso puesto encima. */
+    await pr.evaluate(() => document.querySelectorAll('body > :not(dialog)').forEach(x => { x.style.visibility = 'hidden'; }));
+    await revisa(pr, `aviso-registro ${ancho}px ${esquema}`);
+    const sinMedir = await pr.evaluate(async () => (await axe.run('#bienvenida-registro', { runOnly: ['color-contrast'] })).incomplete
+      .flatMap(v => v.nodes.map(n => n.target.join(' '))).filter(t => t !== '#bienvenida-registro-t'));
+    if (sinMedir.length) hallazgos.set('aviso-sin-medir|' + ancho + esquema, { id: 'color-contrast', impact: 'serious', help: 'axe no pudo medir el contraste en el aviso de registro', nodos: sinMedir, donde: `aviso-registro ${ancho}px ${esquema}` });
+    const titulo = await pr.evaluate(() => {
+      const rgb = t => (t.match(/[\d.]+/g) || []).map(Number), lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const contraste = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+      const t = document.querySelector('#bienvenida-registro-t'), cab = t.closest('header');
+      /* el fondo liso más cercano: el de la cabecera o, si es transparente, el de quien la contiene */
+      let caja = t; while (caja.parentElement && (rgb(getComputedStyle(caja).backgroundColor)[3] ?? 1) === 0) caja = caja.parentElement;
+      const fondo = rgb(getComputedStyle(caja).backgroundColor).slice(0, 3);
+      /* el color más intenso de cada capa del degradado, una encima de otra */
+      let encima = fondo;
+      for (const capa of getComputedStyle(cab).backgroundImage.split(/,\s*(?=radial|linear|conic)/)) {
+        const paradas = (capa.match(/rgba?\([^)]*\)/g) || []).map(rgb).map(c => c.length > 3 ? c : [...c, 1]);
+        if (!paradas.length) continue;
+        const m = paradas.reduce((a, b) => (b[3] > a[3] ? b : a));
+        encima = encima.map((v, i) => m[i] * m[3] + v * (1 - m[3]));
+      }
+      const cs = getComputedStyle(t), grande = parseFloat(cs.fontSize) >= 24 || (parseFloat(cs.fontSize) >= 18.66 && Number(cs.fontWeight) >= 700);
+      return { minimo: Math.min(contraste(rgb(cs.color), fondo), contraste(rgb(cs.color), encima)), pide: grande ? 3 : 4.5 };
+    });
+    if (titulo.minimo < titulo.pide) hallazgos.set('aviso-titulo|' + ancho + esquema, { id: 'color-contrast', impact: 'serious', help: `el título del aviso de registro tiene un contraste de ${titulo.minimo.toFixed(2)} (pide ${titulo.pide})`, nodos: ['#bienvenida-registro-t'], donde: `aviso-registro ${ancho}px ${esquema}` });
+    await cr.close();
   }
   for (const x of hallazgos.values()) console.log(`✗ [${x.impact}] ${x.id}: ${x.help} (${x.donde})\n    ${x.nodos.join('\n    ')}`);
   console.log(`\n${hallazgos.size ? 0 : 1} bien, ${hallazgos.size} mal`); await b.close(); process.exit(hallazgos.size ? 1 : 0);
